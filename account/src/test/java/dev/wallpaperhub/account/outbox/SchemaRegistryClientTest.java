@@ -63,10 +63,14 @@ class SchemaRegistryClientTest {
             requests.incrementAndGet();
             String body = status == 200
                     ? JSON.writeValueAsString(Map.of(
-                            "subject", TOPIC + "-value",
-                            "version", 1,
-                            "id", schemaId,
-                            "schema", ContractSchemas.text(TOPIC)))
+                            "subject",
+                            TOPIC + "-value",
+                            "version",
+                            1,
+                            "id",
+                            schemaId,
+                            "schema",
+                            ContractSchemas.text(TOPIC)))
                     : "{\"error_code\":" + status + "}";
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/vnd.schemaregistry.v1+json");

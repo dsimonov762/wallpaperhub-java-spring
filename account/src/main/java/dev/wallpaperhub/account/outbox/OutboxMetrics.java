@@ -59,7 +59,8 @@ public class OutboxMetrics {
         try {
             sink.accept(snapshot());
         } catch (RuntimeException e) {
-            LOG.debug("outbox gauges: the table cannot be read ({})", e.getClass().getSimpleName());
+            LOG.debug(
+                    "outbox gauges: the table cannot be read ({})", e.getClass().getSimpleName());
         }
     }
 

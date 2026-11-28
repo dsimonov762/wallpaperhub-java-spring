@@ -86,8 +86,9 @@ class OutboxRelayTest {
         OutboxRelay.BatchResult result = relay.publishBatch();
 
         assertThat(result).isEqualTo(new OutboxRelay.BatchResult(3, 3, 0, false));
-        assertThat(broker.sent).extracting(FakePublisher.Sent::eventId).containsExactly(
-                first.toString(), second.toString(), third.toString());
+        assertThat(broker.sent)
+                .extracting(FakePublisher.Sent::eventId)
+                .containsExactly(first.toString(), second.toString(), third.toString());
         FakePublisher.Sent sent = broker.sent.get(0);
         assertThat(sent.topic()).isEqualTo(UserEvents.PROFILE_UPDATED_TOPIC);
         assertThat(sent.key()).isEqualTo(ALICE.toString()); // the aggregate id: one user, one partition
@@ -114,7 +115,8 @@ class OutboxRelayTest {
         profileUpdated(BOB, "b");
         profileUpdated(UUID.randomUUID(), "c");
 
-        OutboxRelay.BatchResult result = relay(topic -> new SchemaLookup.Registered(SCHEMA_ID, ContractSchemas.schema(topic)), 2)
+        OutboxRelay.BatchResult result = relay(
+                        topic -> new SchemaLookup.Registered(SCHEMA_ID, ContractSchemas.schema(topic)), 2)
                 .publishBatch();
 
         assertThat(result.selected()).isEqualTo(2);
@@ -134,7 +136,8 @@ class OutboxRelayTest {
         assertThat(result.failed()).isEqualTo(1);
         assertThat(published(other)).isTrue();
         assertThat(published(refused)).isFalse();
-        assertThat(published(successor)).isFalse(); // acknowledged by the broker, but not marked: it must follow `refused`
+        assertThat(published(successor))
+                .isFalse(); // acknowledged by the broker, but not marked: it must follow `refused`
         assertThat(row(refused)).containsEntry("attempts", 1);
         assertThat(row(refused).get("last_error").toString()).contains("rejected by the broker");
         assertThat(row(successor)).containsEntry("attempts", 0);
@@ -145,8 +148,9 @@ class OutboxRelayTest {
         OutboxRelay.BatchResult retry = relay.publishBatch();
 
         assertThat(retry.published()).isEqualTo(2);
-        assertThat(broker.sent).extracting(FakePublisher.Sent::eventId).containsExactly(
-                refused.toString(), successor.toString());
+        assertThat(broker.sent)
+                .extracting(FakePublisher.Sent::eventId)
+                .containsExactly(refused.toString(), successor.toString());
         assertThat(row(refused)).containsEntry("attempts", 2).containsEntry("last_error", null);
     }
 
@@ -206,7 +210,9 @@ class OutboxRelayTest {
         assertThat(result.infrastructureDown()).isFalse(); // retrying cannot help, and the broker is fine
         assertThat(published(good)).isTrue();
         assertThat(published(badEventId)).isFalse();
-        assertThat(row(badEventId).get("last_error").toString()).contains("InvalidEventException").contains("userId");
+        assertThat(row(badEventId).get("last_error").toString())
+                .contains("InvalidEventException")
+                .contains("userId");
     }
 
     @Test
@@ -231,7 +237,8 @@ class OutboxRelayTest {
     void theMetricsSeeThePendingRowsAndTheirAge() {
         profileUpdated(ALICE, "Alice");
         profileUpdated(BOB, "Bob");
-        jdbc.sql("update outbox_event set created_at = now() - interval '90 seconds'").update();
+        jdbc.sql("update outbox_event set created_at = now() - interval '90 seconds'")
+                .update();
 
         OutboxMetrics.Snapshot pending = new OutboxMetrics(jdbc, Clock.systemUTC()).snapshot();
 

@@ -33,7 +33,8 @@ public class SchemaRegistryClient implements SchemaLookup {
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
     public SchemaRegistryClient(String baseUrl, Duration ttl, Clock clock, JsonMapper mapper) {
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        this.http =
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.ttl = ttl;
         this.clock = clock;
@@ -53,7 +54,9 @@ public class SchemaRegistryClient implements SchemaLookup {
             return fresh;
         } catch (IOException | RuntimeException e) {
             if (cached != null) {
-                return cached.registered(); // the registry is not reachable: the schema that we know is still the newest we know
+                return cached
+                        .registered(); // the registry is not reachable: the schema that we know is still the newest we
+                // know
             }
             throw e instanceof IOException io ? io : new IOException(e);
         }

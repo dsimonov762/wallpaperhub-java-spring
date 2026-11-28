@@ -108,7 +108,8 @@ public class OutboxRelay {
                 blocked.add(row.aggregateId());
                 errors.put(row.id(), describe(e));
             } catch (IOException | RuntimeException e) {
-                // the registry, or the producer (it blocks up to max.block.ms for metadata): the next rows would wait the same
+                // the registry, or the producer (it blocks up to max.block.ms for metadata): the next rows would wait
+                // the same
                 errors.put(row.id(), describe(e));
                 infrastructureDown = true;
                 break;
@@ -144,16 +145,12 @@ public class OutboxRelay {
                             update outbox_event
                                set published_at = now(), attempts = attempts + 1, last_error = null
                              where id in (:ids)
-                            """)
-                    .param("ids", published)
-                    .update();
+                            """).param("ids", published).update();
         }
-        errors.forEach((id, error) -> jdbc.sql("""
+        errors.forEach((id, error) ->
+                jdbc.sql("""
                         update outbox_event set attempts = attempts + 1, last_error = :error where id = :id
-                        """)
-                .param("error", error)
-                .param("id", id)
-                .update());
+                        """).param("error", error).param("id", id).update());
 
         return new BatchResult(rows.size(), published.size(), errors.size(), infrastructureDown);
     }

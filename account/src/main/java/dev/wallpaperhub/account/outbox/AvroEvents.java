@@ -76,7 +76,8 @@ public final class AvroEvents {
                 }
                 throw wrong(path, "a string", value);
             case INT:
-                return integral(path, value, Integer.MIN_VALUE, Integer.MAX_VALUE).intValue();
+                return integral(path, value, Integer.MIN_VALUE, Integer.MAX_VALUE)
+                        .intValue();
             case LONG:
                 return integral(path, value, Long.MIN_VALUE, Long.MAX_VALUE).longValue();
             case FLOAT:
@@ -123,7 +124,8 @@ public final class AvroEvents {
             }
         }
         if (!unknown.isEmpty()) {
-            throw new InvalidEventException(path + ": fields that the schema does not have: " + new ArrayList<>(unknown).stream().sorted().toList());
+            throw new InvalidEventException(path + ": fields that the schema does not have: "
+                    + new ArrayList<>(unknown).stream().sorted().toList());
         }
         return record;
     }

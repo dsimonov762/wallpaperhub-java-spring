@@ -69,7 +69,8 @@ public class KafkaEventPublisher implements EventPublisher {
         ProducerRecord<byte[], byte[]> record =
                 new ProducerRecord<>(topic, key.getBytes(StandardCharsets.UTF_8), value);
         headers.forEach((name, header) -> record.headers().add(name, header.getBytes(StandardCharsets.UTF_8)));
-        // The trace of the request that made the change (stored as the traceparent header) becomes the parent of the producer
+        // The trace of the request that made the change (stored as the traceparent header) becomes the parent of the
+        // producer
         // span that the OpenTelemetry Java agent opens inside send(): one trace from the HTTP request to the consumer.
         Context parent = W3CTraceContextPropagator.getInstance().extract(Context.root(), headers, HEADERS);
         try (Scope ignored = parent.makeCurrent()) {

@@ -115,7 +115,8 @@ public class OutboxRelayLoop implements SmartLifecycle {
                 if (!running) {
                     break;
                 }
-                // Kafka not reachable (probe), the database not reachable, or an interrupted batch: nothing is lost, the rows wait
+                // Kafka not reachable (probe), the database not reachable, or an interrupted batch: nothing is lost,
+                // the rows wait
                 backoff = nextBackoff(backoff, maxBackoff);
                 wait = backoff;
                 LOG.warn("outbox relay: batch failed ({}), next try in {}", OutboxRelay.describe(e), wait);

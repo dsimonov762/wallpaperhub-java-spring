@@ -101,8 +101,7 @@ class OutboxRelayKafkaTest {
     }
 
     private UUID add(UUID user, String displayName) {
-        OutboxMessage message =
-                UserEvents.profileUpdated(UUID.randomUUID(), user, "user", displayName, null, AT);
+        OutboxMessage message = UserEvents.profileUpdated(UUID.randomUUID(), user, "user", displayName, null, AT);
         transaction.executeWithoutResult(status -> new OutboxWriter(jdbc, JSON).add(message));
         return message.eventId();
     }
@@ -163,7 +162,9 @@ class OutboxRelayKafkaTest {
         assertThat(records).hasSize(2);
         // one user is one key, so one partition, so the order of the table
         assertThat(records).extracting(r -> header(r, "event-id")).containsExactly(first.toString(), second.toString());
-        assertThat(records).extracting(r -> new String(r.key(), StandardCharsets.UTF_8)).containsOnly(user.toString());
+        assertThat(records)
+                .extracting(r -> new String(r.key(), StandardCharsets.UTF_8))
+                .containsOnly(user.toString());
         GenericRecord record = decode(records.get(1).value());
         assertThat(record.get("displayName")).hasToString("Alice B.");
         assertThat(record.get("occurredAt")).isEqualTo(AT.toEpochMilli());
