@@ -69,6 +69,19 @@ grpcurl -plaintext -H "authorization: Bearer $TOKEN" -d '{"id":"<uuid>"}' localh
 
 A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, no token with `UNAUTHENTICATED`. The classes are generated from `contracts/proto` by `protobuf-maven-plugin` into `account/target/generated-sources/protobuf`; there is no copy of the `.proto` under `src/`.
 
+## Outbox and Kafka
+
+The relay publishes the rows of `outbox_event` as Avro (Confluent wire format) to the topic of each row. Change a display name, then look:
+
+```
+TOKEN=$(.template/scripts/token.sh alice)
+curl -s -X PATCH localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"displayName":"Alice B."}'
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts, last_error from outbox_event order by id desc limit 5"
+docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic account.user.profile-updated.v1 --from-beginning --property schema.registry.url=http://localhost:8081 --timeout-ms 5000
+```
+
+`published_at` is set within a second. `last_error` explains a row that stays (a broker that is down, a payload that does not fit the schema). The three metrics: `outbox_pending`, `outbox_oldest_age_seconds`, `outbox_publish_failures_total` (Grafana, Explore, Prometheus). `OUTBOX_RELAY_ENABLED=false` stops publishing and the service no longer waits for Kafka. The container names above are the template's; `docker ps` shows the real ones. Kafka UI (`make up-tools T=kafka-ui`) shows the topics too.
+
 ## The template
 
 | What | Command |

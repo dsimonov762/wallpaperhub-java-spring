@@ -1,10 +1,10 @@
 # Status
 
-**As of 2026-11-27.** Update this file in the same change as the work it describes. Verification levels: **Confirmed** (the owner ran it, or CI is green), **Sandbox** (run for real by an AI agent, not on the owner's machine), **Design only** (written, never run).
+**As of 2026-11-29.** Update this file in the same change as the work it describes. Verification levels: **Confirmed** (the owner ran it, or CI is green), **Sandbox** (run for real by an AI agent, not on the owner's machine), **Design only** (written, never run).
 
 ## In one paragraph
 
-The repository has the build, the `platform` module and an `account` module. The scaffold and the observability and quality increments are confirmed by the owner. The account core (profiles on PostgreSQL) is new and **has never been compiled**: see the WP-S1 section below.
+The repository has the build, the `platform` module and an `account` module. The scaffold and the observability and quality increments are confirmed by the owner. The account core, the Redis cache and the gRPC server are confirmed by the owner. The outbox relay with the Avro producer is new and **has never been compiled**: see the WP-S1 increment 3 section below.
 
 ## WP-S1, increment 1 (account core): confirmed
 
@@ -14,13 +14,13 @@ What it contains: `users` on JPA (`ddl-auto=validate`, the schema of `contracts/
 
 Known gaps, on purpose, for later increments:
 
-- Nothing publishes the outbox rows yet (the relay and the Avro producer are increment 3).
+- (Closed by increment 3, below: the relay publishes the outbox rows.)
 - `avatarUrl` and `bannerUrl` are always `null`; avatar and banner need the media client.
 - Registration, the token endpoints, Redis cache-aside, the gRPC server, the purge job and the metrics of README section 11 are not started.
 - Deleting a user does not yet disable them in Keycloak.
 - Unknown JSON properties in a request body are ignored, not rejected (the contract says `additionalProperties: false`).
 - A non-numeric `page` or `size` gives the generic 400, not a field-specific one.
-- The nullable `avatarUrl` is written as plain JSON in the payload; whether the relay needs the Avro JSON union form is decided there.
+- The nullable `avatarUrl` is written as plain JSON in the payload; the relay reads it against the schema, so the plain form is what it expects (increment 3).
 
 ## Integration test on PostgreSQL: confirmed
 
@@ -39,9 +39,24 @@ Merged in pull request #9; **confirmed** by the owner (local run with Docker, CI
 - **Known limits:** a reader that loaded the old row just before a commit can store it just after the eviction; it lives until its TTL (at most 6 minutes). The metric `cache_hit_ratio` (README section 11) comes with the metrics increment. Deletion by another instance needs no Kafka consumer: all instances share one Redis and the eviction is done by the instance that commits.
 - **Chaos:** `make up-chaos` of this repository (the template's one tries to build all four services) starts the real account and the gateway behind Toxiproxy and Prism mocks for the other three; then `make chaos-run S=redis-down`. Written without running it. Its probes also read `/wallpapers/{id}` and `/notifications`, which the mocks answer. The load test is not run.
 
-## WP-S1, increment 2b (gRPC server): written, not run
+## WP-S1, increment 3 (outbox relay with the Avro producer): written, not run
 
-Branch `wp/s1-account-grpc`. **Verification: nothing was compiled or run** (no Docker, no Maven Central in the sandbox; only a `javac` syntax check). Expect compile errors first. Everything below the first bullet is a guess about Spring Boot 4.2's gRPC support, taken from its reference documentation.
+Branch `wp/s1-account-relay`. **Verification: nothing was compiled or run** (no Docker, no Maven Central, JDK 21 only in the sandbox; only a `javac -proc:none` syntax check that ignores every error about a missing library). Expect compile errors first; the Avro, Kafka and OpenTelemetry calls are written from memory of their APIs.
+
+- **What it does** (README 4.3, ADR 0003): `OutboxRelayLoop` (a thread, started with the application) runs `OutboxRelay.publishBatch()` every 500 ms: in one transaction it takes up to 100 rows `WHERE published_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, encodes each as Avro, sends it with the aggregate id as key and the stored `traceparent`, `correlation-id` and `event-id` as headers, waits for the acknowledgements, and sets `published_at` (and `attempts`) of the rows that were acknowledged; `last_error` holds the class and short message of a failure, never the payload. A full batch is followed by the next at once; failures back off 0.5 s, 1 s, 2 s ... 30 s, and never give up. `outbox.relay.enabled=false` (`OUTBOX_RELAY_ENABLED`) switches it all off, including the readiness check.
+- **Avro without Confluent's libraries:** Confluent's serializer is not on Maven Central, so `AvroEvents` writes the wire format itself (byte 0, the 4-byte schema id, Avro binary) with Apache Avro 1.12.2 (`avro.version` in the root POM: Boot does not manage it). The schema and its id come from Schema Registry (`GET /subjects/<topic>-value/versions/latest`, `SchemaRegistryClient`, cached 60 s, the last known schema is used when the registry is down). The JSON of the row is read **against that schema**: an unknown field, a missing field without default, or a value of another type is an `InvalidEventException` and the row stays (this is where "compatibility is enforced at publish" shows). A nullable field is plain JSON (`null` or `"x"`).
+- **Producer:** plain `kafka-clients` (version managed by Boot), `enable.idempotence=true`, `acks=all`, `delivery.timeout.ms` = `send-timeout` (10 s), created on first use so the service starts without Kafka. The stored `traceparent` is made the current context while `send` runs, so the agent's producer span continues the trace of the request.
+- **Order and failures:** the events of one user are sent in `id` order; if one fails, the later events of that user stay unmarked in this batch and are sent after it in the next. A user whose event does not fit its schema blocks only that user. A broker or registry that cannot be reached ends the batch after the first row (every other row would wait for the same timeout). Not guaranteed: when a broker failure hits an event whose successor was already acknowledged, the successor arrives a second time after it. Consumers dedupe on `event-id` and apply snapshots by `occurredAt`.
+- **During an outage the relay holds one database connection** (up to `send-timeout`, 10 s, per attempt); the pool has 10. Writes of the service are not affected.
+- **Readiness:** `KafkaReadiness` ("kafka") is ready once the producer has reached the broker **at least once** (`partitionsFor` of a topic of the service); a broker that goes away later does not take the service out of rotation.
+- **Metrics** (OpenTelemetry API, units chosen for the Prometheus names): `outbox_pending`, `outbox_oldest_age_seconds` (both read from the table when metrics are collected, at most once a second) and `outbox_publish_failures_total`. Whether the names come out exactly like that depends on the collector's Prometheus exporter: check them in Grafana.
+- **Tests:** `AvroEventsTest` (wire format, values, defaults, refusals, nothing quoted from a rejected value), `SchemaRegistryClientTest` (a local HTTP server: cache, refresh, stale answer, failures), `OutboxRelayLoopTest` (back-off), `OutboxRelayTest` (real PostgreSQL, fake broker: order, marking, batch size, refused event and its successors, unreachable broker and registry, invalid payload, `SKIP LOCKED` against a held lock, the gauge query), `OutboxRelayKafkaTest` (real PostgreSQL and the Kafka image of the Compose file: Avro, key and headers on the topic; a **paused broker** while rows are written, then a drained backlog with every event present at least once). The last one takes a minute. Schema Registry itself is not in a test: `make conformance` and the chaos scenario use the real one. All integration tests skip without Docker.
+- **Guesses to check first if the build or the tests fail:** Testcontainers' `ConfluentKafkaContainer` (module `testcontainers-kafka`, package `org.testcontainers.kafka`) with `confluentinc/cp-kafka:8.4.1`; Jackson 3 `JsonMapper.readValue(String, Map.class)`; the OpenTelemetry `gaugeBuilder(...).ofLongs().buildWithCallback`; the `ConditionalOnProperty` package in Boot 4; Avro's `GenericData.getDefaultValue`.
+- **Not done here:** `LISTEN/NOTIFY` as a wake-up (polling every 500 ms is the safety net the schema comment names; the trigger exists), the daily cleanup job (published rows older than 7 days; it comes with the purge job), the `UserRegistered` event (registration increment), `PUT /users/me/avatar` (the chaos scenario `kafka-paused` uses it: the scenario cannot run until the avatar increment).
+
+## WP-S1, increment 2b (gRPC server): confirmed
+
+Merged in pull request #10; **confirmed** by the owner (local `./mvnw verify`, CI, chaos `redis-down`, `keycloak-down` and `postgres-down`). The text below was written before that run; the list of guesses is kept for the record. Not run by anyone: a real `grpcurl` call with a Keycloak token, the load test.
 
 - **Build:** `spring-boot-starter-grpc-server` (Boot 4.2 manages it, grpc-java and protobuf-java) and `io.github.ascopes:protobuf-maven-plugin` (managed and pre-configured by `spring-boot-starter-parent`). The only change to the plugin is `sourceDirectories` = `contracts/proto`, so the vendored contract is compiled in place. The Dockerfile copies `contracts/proto`. Error Prone skips `generated-sources` (root POM).
 - **Contract:** `GetUser` (through the Redis cache), `GetUsersByIds` (at most 100 ids, unknown and deleted ids omitted, duplicates once), `ListUsersUpdatedSince` (oldest first, deleted users excluded, keyset paging on `(updated_at, id)` in chunks of 500 with flow control, stops when the client cancels). `avatar_url` is the empty string. Errors follow README 5.3 (`GrpcErrors`): invalid id is `INVALID_ARGUMENT`, unknown or deleted is `NOT_FOUND`, a database that cannot be reached is `UNAVAILABLE`, anything else is `INTERNAL` without details.
@@ -86,5 +101,5 @@ The first increment (build, `platform`, `account` scaffold, conformance without 
 
 ## Next
 
-1. Run increment 2b: `make fmt`, `./mvnw verify` (Docker running; the first build downloads protoc and the gRPC plugin), then `make down && make up-obs && make seed && make run SVC=account && make conformance SVC=account ARGS="--lifecycle"`; then `make chaos-run S=postgres-down`, then the `grpcurl` calls of the CHEATSHEET (`list` and `GetUser` with `--client catalog-svc`, and with a user token to see `PERMISSION_DENIED`). Send the output of whatever fails.
-2. WP-S1, next increments: the outbox relay with the Avro producer; the Keycloak admin client and registration; avatar and banner with media verification; token endpoints, purge job and metrics.
+1. Run increment 3: `make fmt`, `./mvnw verify` (Docker running; `OutboxRelayKafkaTest` pulls the Kafka image), then `make down && make up-obs && make seed && make run SVC=account && make conformance SVC=account ARGS="--lifecycle"`. Then look at the outbox: after `PATCH /users/me` with a new `displayName` the row has `published_at` set within a second, and the event is on the topic (CHEATSHEET, "Outbox and Kafka"); `/health/ready` lists `kafka`. Send the output of whatever fails.
+2. WP-S1, next increments: the Keycloak admin client and registration (`UserRegistered`); avatar and banner with media verification (then `make chaos-run S=kafka-paused` works); token endpoints; the purge job and the outbox cleanup job; metrics of README section 11; the load test and `e2e/system/10-account.hurl`.

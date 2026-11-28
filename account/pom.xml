@@ -38,6 +38,15 @@
       <groupId>io.grpc</groupId>
       <artifactId>grpc-services</artifactId>
     </dependency>
+    <!-- the outbox relay: a plain Kafka producer (version managed by Spring Boot) and Avro to encode the events (version in the root POM) -->
+    <dependency>
+      <groupId>org.apache.kafka</groupId>
+      <artifactId>kafka-clients</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.avro</groupId>
+      <artifactId>avro</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
@@ -59,6 +68,12 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- a real Kafka for OutboxRelayKafkaTest; managed by Spring Boot (testcontainers.version) -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-kafka</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>
