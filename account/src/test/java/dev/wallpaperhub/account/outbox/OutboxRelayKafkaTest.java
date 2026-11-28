@@ -1,0 +1,203 @@
+package dev.wallpaperhub.account.outbox;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.wallpaperhub.account.user.PostgresSupport;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.apache.avro.generic.GenericDatumReader;
+import org.apache.avro.generic.GenericRecord;
+import org.apache.avro.io.DecoderFactory;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.kafka.ConfluentKafkaContainer;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The relay with the real producer on a real broker (the image of the template's docker-compose.yml) and a real PostgreSQL: the
+ * events arrive as Avro in the wire format, with key and headers; and the scenario of the chaos test {@code kafka-paused}: a broker
+ * that is paused while the service keeps writing, and that comes back. Schema Registry is not part of this test: the schema id
+ * comes from a fixed lookup, and the real registry is exercised by {@code make conformance} and the chaos scenario.
+ */
+@EnabledIf("dev.wallpaperhub.account.user.PostgresSupport#dockerAvailable")
+class OutboxRelayKafkaTest {
+
+    // the version of the template's docker-compose.yml
+    private static final String IMAGE = "confluentinc/cp-kafka:8.4.1";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Instant AT = Instant.parse("2026-01-02T03:04:05.678Z");
+    private static final int SCHEMA_ID = 11;
+    private static final String TOPIC = UserEvents.PROFILE_UPDATED_TOPIC;
+
+    private static ConfluentKafkaContainer kafka;
+
+    private JdbcClient jdbc;
+    private TransactionTemplate transaction;
+    private KafkaEventPublisher publisher;
+    private OutboxRelay relay;
+
+    @BeforeAll
+    static void startKafka() throws Exception {
+        if (!PostgresSupport.dockerAvailable()) {
+            return;
+        }
+        kafka = new ConfluentKafkaContainer(IMAGE);
+        kafka.start();
+        Properties props = new Properties();
+        props.put("bootstrap.servers", kafka.getBootstrapServers());
+        try (Admin admin = Admin.create(props)) {
+            admin.createTopics(List.of(new NewTopic(TOPIC, 3, (short) 1))).all().get();
+        }
+    }
+
+    @AfterAll
+    static void stopKafka() {
+        if (kafka != null) {
+            kafka.stop();
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        DataSource dataSource = PostgresSupport.dataSource();
+        jdbc = JdbcClient.create(dataSource);
+        transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        jdbc.sql("delete from outbox_event").update();
+        // a short delivery timeout, so that a paused broker fails a batch in seconds
+        publisher = new KafkaEventPublisher(kafka.getBootstrapServers(), Duration.ofSeconds(4));
+        relay = new OutboxRelay(
+                jdbc,
+                transaction,
+                t -> new SchemaLookup.Registered(SCHEMA_ID, ContractSchemas.schema(t)),
+                publisher,
+                JSON,
+                100,
+                Duration.ofSeconds(8));
+    }
+
+    private UUID add(UUID user, String displayName) {
+        OutboxMessage message =
+                UserEvents.profileUpdated(UUID.randomUUID(), user, "user", displayName, null, AT);
+        transaction.executeWithoutResult(status -> new OutboxWriter(jdbc, JSON).add(message));
+        return message.eventId();
+    }
+
+    private long unpublished() {
+        return jdbc.sql("select count(*) from outbox_event where published_at is null")
+                .query(Long.class)
+                .single();
+    }
+
+    /** Everything on the topic from the start, until {@code count} distinct events were seen (duplicates are allowed: at-least-once). */
+    private List<ConsumerRecord<byte[], byte[]>> consume(int count) {
+        Properties props = new Properties();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "outbox-relay-test-" + UUID.randomUUID());
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        List<ConsumerRecord<byte[], byte[]>> records = new ArrayList<>();
+        Set<String> seen = new TreeSet<>();
+        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props)) {
+            consumer.subscribe(List.of(TOPIC));
+            long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+            while (seen.size() < count && System.nanoTime() < deadline) {
+                for (ConsumerRecord<byte[], byte[]> record : consumer.poll(Duration.ofMillis(500))) {
+                    records.add(record);
+                    seen.add(header(record, "event-id"));
+                }
+            }
+        }
+        return records;
+    }
+
+    private static String header(ConsumerRecord<byte[], byte[]> record, String name) {
+        Header header = record.headers().lastHeader(name);
+        return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+    }
+
+    private static GenericRecord decode(byte[] value) throws IOException {
+        assertThat(value[0]).isZero();
+        assertThat(ByteBuffer.wrap(value, 1, 4).getInt()).isEqualTo(SCHEMA_ID);
+        return new GenericDatumReader<GenericRecord>(ContractSchemas.schema(TOPIC))
+                .read(null, DecoderFactory.get().binaryDecoder(value, 5, value.length - 5, null));
+    }
+
+    @Test
+    void eventsArriveAsAvroWithTheKeyAndTheHeaders() throws IOException {
+        UUID user = UUID.randomUUID();
+        UUID first = add(user, "Alice");
+        UUID second = add(user, "Alice B.");
+
+        publisher.probe(TOPIC);
+        OutboxRelay.BatchResult result = relay.publishBatch();
+
+        assertThat(result.published()).isEqualTo(2);
+        assertThat(unpublished()).isZero();
+        List<ConsumerRecord<byte[], byte[]>> records = consume(2);
+        assertThat(records).hasSize(2);
+        // one user is one key, so one partition, so the order of the table
+        assertThat(records).extracting(r -> header(r, "event-id")).containsExactly(first.toString(), second.toString());
+        assertThat(records).extracting(r -> new String(r.key(), StandardCharsets.UTF_8)).containsOnly(user.toString());
+        GenericRecord record = decode(records.get(1).value());
+        assertThat(record.get("displayName")).hasToString("Alice B.");
+        assertThat(record.get("occurredAt")).isEqualTo(AT.toEpochMilli());
+    }
+
+    @Test
+    void aPausedBrokerLosesNothingAndTheBacklogDrainsWhenItIsBack() throws Exception {
+        UUID before = add(UUID.randomUUID(), "before");
+        assertThat(relay.publishBatch().published()).isEqualTo(1); // the producer is connected and working
+
+        var docker = kafka.getDockerClient();
+        docker.pauseContainerCmd(kafka.getContainerId()).exec();
+        UUID during1 = add(UUID.randomUUID(), "during 1"); // the writes of the service do not notice the broker
+        UUID during2 = add(UUID.randomUUID(), "during 2");
+        try {
+            OutboxRelay.BatchResult failed = relay.publishBatch();
+
+            assertThat(failed.published()).isZero();
+            assertThat(failed.failed()).isPositive();
+            assertThat(unpublished()).isEqualTo(2); // the backlog: outbox_pending
+        } finally {
+            docker.unpauseContainerCmd(kafka.getContainerId()).exec();
+        }
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
+        while (unpublished() > 0 && System.nanoTime() < deadline) {
+            relay.publishBatch();
+            Thread.sleep(500);
+        }
+        assertThat(unpublished()).isZero();
+
+        // at least once: every event is there, and one may be there twice
+        Map<String, Integer> count = new HashMap<>();
+        consume(3).forEach(r -> count.merge(header(r, "event-id"), 1, Integer::sum));
+        assertThat(count.keySet()).containsExactlyInAnyOrder(before.toString(), during1.toString(), during2.toString());
+    }
+}

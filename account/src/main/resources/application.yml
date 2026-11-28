@@ -26,3 +26,14 @@ spring:
   grpc:
     server:
       port: ${GRPC_PORT:9090}        # SERVICE-SPEC section 1; the AccountService of contracts/proto, internal callers only (see InternalCallInterceptor)
+
+outbox:
+  relay:                             # the transactional outbox (README 4.3): rows of outbox_event to Kafka as Avro
+    enabled: true                    # false: nothing is published, the rows wait; the service then does not need Kafka
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    schema-registry-url: ${SCHEMA_REGISTRY_URL}
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s                # how long a batch waits for the broker; also the producer's delivery.timeout.ms
+    max-backoff: 30s
+    schema-cache-ttl: 60s
