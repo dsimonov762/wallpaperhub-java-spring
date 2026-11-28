@@ -92,8 +92,8 @@ class OutboxRelayTest {
         FakePublisher.Sent sent = broker.sent.get(0);
         assertThat(sent.topic()).isEqualTo(UserEvents.PROFILE_UPDATED_TOPIC);
         assertThat(sent.key()).isEqualTo(ALICE.toString()); // the aggregate id: one user, one partition
-        assertThat(sent.value()[0]).isZero();
-        assertThat(sent.value()[4]).isEqualTo((byte) SCHEMA_ID);
+        assertThat(sent.value().get(0)).isZero();
+        assertThat(sent.value().get(4)).isEqualTo((byte) SCHEMA_ID);
         assertThat(sent.headers()).containsKeys("event-id");
         assertThat(broker.sent.get(1).topic()).isEqualTo(UserEvents.DELETED_TOPIC);
         for (UUID id : List.of(first, second, third)) {

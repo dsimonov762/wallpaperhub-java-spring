@@ -65,47 +65,43 @@ public final class AvroEvents {
     }
 
     private static Object convert(Schema schema, Object value, String path) {
-        switch (schema.getType()) {
-            case RECORD:
-                return record(schema, value, path);
-            case UNION:
-                return union(schema, value, path);
-            case STRING:
+        return switch (schema.getType()) {
+            case RECORD -> record(schema, value, path);
+            case UNION -> union(schema, value, path);
+            case STRING -> {
                 if (value instanceof String s) {
-                    return s;
+                    yield s;
                 }
                 throw wrong(path, "a string", value);
-            case INT:
-                return integral(path, value, Integer.MIN_VALUE, Integer.MAX_VALUE)
-                        .intValue();
-            case LONG:
-                return integral(path, value, Long.MIN_VALUE, Long.MAX_VALUE).longValue();
-            case FLOAT:
-                return number(path, value).floatValue();
-            case DOUBLE:
-                return number(path, value).doubleValue();
-            case BOOLEAN:
+            }
+            case INT ->
+                integral(path, value, Integer.MIN_VALUE, Integer.MAX_VALUE).intValue();
+            case LONG -> integral(path, value, Long.MIN_VALUE, Long.MAX_VALUE).longValue();
+            case FLOAT -> number(path, value).floatValue();
+            case DOUBLE -> number(path, value).doubleValue();
+            case BOOLEAN -> {
                 if (value instanceof Boolean b) {
-                    return b;
+                    yield b;
                 }
                 throw wrong(path, "a boolean", value);
-            case ENUM:
+            }
+            case ENUM -> {
                 if (value instanceof String s && schema.hasEnumSymbol(s)) {
-                    return new GenericData.EnumSymbol(schema, s);
+                    yield new GenericData.EnumSymbol(schema, s);
                 }
                 throw wrong(path, "one of " + schema.getEnumSymbols(), value);
-            case ARRAY:
-                return array(schema, value, path);
-            case MAP:
-                return map(schema, value, path);
-            case NULL:
+            }
+            case ARRAY -> array(schema, value, path);
+            case MAP -> map(schema, value, path);
+            case NULL -> {
                 if (value == null) {
-                    return null;
+                    yield null;
                 }
                 throw wrong(path, "null", value);
-            default:
+            }
+            default ->
                 throw new InvalidEventException(path + ": the Avro type " + schema.getType() + " is not supported");
-        }
+        };
     }
 
     private static GenericRecord record(Schema schema, Object value, String path) {

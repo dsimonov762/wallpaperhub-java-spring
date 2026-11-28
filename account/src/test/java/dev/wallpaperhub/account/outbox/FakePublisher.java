@@ -1,5 +1,6 @@
 package dev.wallpaperhub.account.outbox;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.concurrent.Future;
 /** A broker for the relay tests: it keeps what it was given, and can refuse an event or be unreachable. */
 final class FakePublisher implements EventPublisher {
 
-    record Sent(String topic, String key, byte[] value, Map<String, String> headers) {
+    record Sent(String topic, String key, ByteBuffer value, Map<String, String> headers) {
         String eventId() {
             return headers.get("event-id");
         }
@@ -28,7 +29,7 @@ final class FakePublisher implements EventPublisher {
         if (unreachable) {
             throw new IllegalStateException("broker not reachable");
         }
-        Sent record = new Sent(topic, key, value, headers);
+        Sent record = new Sent(topic, key, ByteBuffer.wrap(value).asReadOnlyBuffer(), headers);
         sent.add(record);
         if (rejected.contains(record.eventId())) {
             return CompletableFuture.failedFuture(new IllegalStateException("rejected by the broker"));
