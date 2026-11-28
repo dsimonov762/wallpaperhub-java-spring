@@ -112,8 +112,15 @@ class OutboxRelayKafkaTest {
                 .single();
     }
 
-    /** Everything on the topic from the start, until {@code count} distinct events were seen (duplicates are allowed: at-least-once). */
-    private List<ConsumerRecord<byte[], byte[]>> consume(int count) {
+    /**
+     * The records of the given events, read from the start of the topic until each of them was seen (duplicates are allowed:
+     * at-least-once). The topic is shared by the tests of this class and is never emptied, so the records of other events are skipped.
+     */
+    private List<ConsumerRecord<byte[], byte[]>> consume(UUID... events) {
+        Set<String> expected = new TreeSet<>();
+        for (UUID event : events) {
+            expected.add(event.toString());
+        }
         Properties props = new Properties();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "outbox-relay-test-" + UUID.randomUUID());
@@ -125,10 +132,13 @@ class OutboxRelayKafkaTest {
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props)) {
             consumer.subscribe(List.of(TOPIC));
             long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-            while (seen.size() < count && System.nanoTime() < deadline) {
+            while (!seen.containsAll(expected) && System.nanoTime() < deadline) {
                 for (ConsumerRecord<byte[], byte[]> record : consumer.poll(Duration.ofMillis(500))) {
-                    records.add(record);
-                    seen.add(header(record, "event-id"));
+                    String eventId = header(record, "event-id");
+                    if (expected.contains(eventId)) {
+                        records.add(record);
+                        seen.add(eventId);
+                    }
                 }
             }
         }
@@ -158,7 +168,7 @@ class OutboxRelayKafkaTest {
 
         assertThat(result.published()).isEqualTo(2);
         assertThat(unpublished()).isZero();
-        List<ConsumerRecord<byte[], byte[]>> records = consume(2);
+        List<ConsumerRecord<byte[], byte[]>> records = consume(first, second);
         assertThat(records).hasSize(2);
         // one user is one key, so one partition, so the order of the table
         assertThat(records).extracting(r -> header(r, "event-id")).containsExactly(first.toString(), second.toString());
@@ -198,7 +208,7 @@ class OutboxRelayKafkaTest {
 
         // at least once: every event is there, and one may be there twice
         Map<String, Integer> count = new HashMap<>();
-        consume(3).forEach(r -> count.merge(header(r, "event-id"), 1, Integer::sum));
+        consume(before, during1, during2).forEach(r -> count.merge(header(r, "event-id"), 1, Integer::sum));
         assertThat(count.keySet()).containsExactlyInAnyOrder(before.toString(), during1.toString(), during2.toString());
     }
 }
