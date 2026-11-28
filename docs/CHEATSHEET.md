@@ -75,7 +75,7 @@ The relay publishes the rows of `outbox_event` as Avro (Confluent wire format) t
 
 ```
 TOKEN=$(.template/scripts/token.sh alice)
-curl -s -X PATCH localhost:8101/users/me -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"displayName":"Alice B."}'
+curl -s -X PATCH localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"displayName":"Alice B."}'
 docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts, last_error from outbox_event order by id desc limit 5"
 docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic account.user.profile-updated.v1 --from-beginning --property schema.registry.url=http://localhost:8081 --timeout-ms 5000
 ```
