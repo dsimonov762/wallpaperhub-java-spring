@@ -13,6 +13,8 @@ COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/i
 # Only the services that exist here; the others keep their defaults (a Prism mock stands in for them).
 export ACCOUNT_DIR := $(CURDIR)
 export ACCOUNT_DOCKERFILE := account/Dockerfile
+export MEDIA_DIR := $(CURDIR)
+export MEDIA_DOCKERFILE := media/Dockerfile
 
 .PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos github-plan github-apply github-check
 
@@ -47,27 +49,28 @@ template-sync: ## fetch the pinned template and refresh contracts/
 template-check: ## contracts/ is identical to the pinned template
 	scripts/template.sh check
 
-run: ## build the image of SVC (default account), start it with the infrastructure running (make up first) and wait for /health/ready
+run: ## build the image of SVC (account or media; default account), start it with the infrastructure running (make up first) and wait for /health/ready
 	@scripts/template.sh ensure
 	$(COMPOSE) up -d --build --no-deps $(SVC)
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 300
 	bash $(TEMPLATE)/scripts/wait-ready.sh $(SVC) 180
 
 # The template's up-chaos starts all four services of the template (profile apps) and fails here: the other three are not in this repository.
-# This one starts the real account (built from this repository) and the gateway behind Toxiproxy, and Prism mocks for the other three
-# (they answer to the service names media, catalog and notification, like in `make up-mocks`). Every service is started with --no-deps:
-# naming `account` switches the profile apps on, and compose would then also build media, catalog and notification (not here) as
-# dependencies of the gateway, and start account-mock, which answers to the name `account` as well.
-# Needs `make up` or `make up-obs` first (the infrastructure and the schemas), and `make seed` for alice's row.
+# This one starts the real account and media (built from this repository) and the gateway behind Toxiproxy, and Prism mocks for the
+# other two (they answer to the service names catalog and notification, like in `make up-mocks`). Every service is started with
+# --no-deps: naming `account` switches the profile apps on, and compose would then also build catalog and notification (not here) as
+# dependencies of the gateway, and start account-mock and media-mock, which answer to the names `account` and `media` as well.
+# Needs `make up` or `make up-obs` first (the infrastructure and the schemas), and `make seed` for the rows of alice and her avatar.
 CHAOS_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.chaos.yml --profile infra
 
-up-chaos: ## account (real) and the gateway behind Toxiproxy, mocks for the other services; then: make chaos-run S=redis-down
+up-chaos: ## account and media (real) and the gateway behind Toxiproxy, mocks for the other services; then: make chaos-run S=redis-down
 	@scripts/template.sh ensure
 	@$(MAKE) --no-print-directory -C $(TEMPLATE) env
 	$(CHAOS_COMPOSE) up -d --no-deps toxiproxy
-	$(CHAOS_COMPOSE) up -d --build --no-deps account media-mock catalog-mock notification-mock gateway
+	$(CHAOS_COMPOSE) up -d --build --no-deps account media catalog-mock notification-mock gateway
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 600
 	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
+	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
 	@echo "Toxiproxy API: http://localhost:$${PORT_TOXIPROXY:-8474}   try: make chaos-run S=redis-down   (account with direct connections again: make run SVC=account)"
 
 github-plan: ## print the repository settings that github-apply would send

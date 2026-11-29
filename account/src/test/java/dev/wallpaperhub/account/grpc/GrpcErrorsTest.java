@@ -2,7 +2,7 @@ package dev.wallpaperhub.account.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.wallpaperhub.account.DatabaseFailures;
+import dev.wallpaperhub.platform.database.DatabaseFailures;
 import dev.wallpaperhub.platform.problem.AppException;
 import io.grpc.Status;
 import java.net.ConnectException;

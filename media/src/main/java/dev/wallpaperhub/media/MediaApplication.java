@@ -1,0 +1,17 @@
+package dev.wallpaperhub.media;
+
+import dev.wallpaperhub.platform.PlatformApplication;
+import dev.wallpaperhub.platform.Startup;
+
+@PlatformApplication
+public class MediaApplication {
+
+    /** Required beside {@link Startup#COMMON_REQUIRED}. WP-S2 adds REDIS_*, S3_* and KAFKA_* as the code starts to use them. */
+    private static final String[] REQUIRED = {
+        "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "S3_PUBLIC_BASE_URL"
+    };
+
+    public static void main(String[] args) {
+        Startup.run(MediaApplication.class, args, REQUIRED);
+    }
+}

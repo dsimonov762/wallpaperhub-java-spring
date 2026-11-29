@@ -1,18 +1,16 @@
-package dev.wallpaperhub.account;
+package dev.wallpaperhub.platform.database;
 
 import dev.wallpaperhub.platform.management.ReadinessCheck;
 import java.sql.Connection;
 import java.sql.SQLException;
 import javax.sql.DataSource;
-import org.springframework.stereotype.Component;
 
 /** {@code /health/ready} is DOWN while PostgreSQL cannot be reached (the pool waits at most 2 s for a connection, see application.yml). */
-@Component
-class DatabaseReadiness implements ReadinessCheck {
+public class DatabaseReadiness implements ReadinessCheck {
 
     private final DataSource dataSource;
 
-    DatabaseReadiness(DataSource dataSource) {
+    public DatabaseReadiness(DataSource dataSource) {
         this.dataSource = dataSource;
     }
 

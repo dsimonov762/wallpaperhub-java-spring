@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account;
+package dev.wallpaperhub.platform.database;
 
 import java.net.ConnectException;
 import java.net.SocketException;

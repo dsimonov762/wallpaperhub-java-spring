@@ -1,0 +1,18 @@
+# media-service. What every service shares is in the platform module; the environment variables are listed in docs/SERVICE-SPEC.md of the template.
+spring:
+  config:
+    import: classpath:wallpaperhub-platform.yml
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 2000       # ms: a dead database must fail a request (and /health/ready) quickly, not hang it
+  servlet:
+    multipart:
+      max-file-size: 35MB            # the gateway lets 35 MiB through; the limit of each purpose (5, 8, 30 MB) is checked by the service, with its own error code
+      max-request-size: 36MB
+
+media:
+  public-base-url: ${S3_PUBLIC_BASE_URL}

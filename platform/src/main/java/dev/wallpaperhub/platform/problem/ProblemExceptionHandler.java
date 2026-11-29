@@ -67,6 +67,25 @@ public class ProblemExceptionHandler {
         return respond(request, 400, "validation-failed", null, Map.of(), issues);
     }
 
+    @ExceptionHandler(ValidationFailedException.class)
+    ResponseEntity<Map<String, Object>> invalidByHand(ValidationFailedException e, HttpServletRequest request) {
+        String lang = Language.of(request.getHeader("Accept-Language"));
+        Messages messages = problems.messages();
+        List<Problems.FieldIssue> issues = new ArrayList<>();
+        for (ValidationFailedException.Issue issue : e.issues()) {
+            Map<String, Object> args = new LinkedHashMap<>();
+            String fieldKey = "field." + issue.field();
+            args.put("field", messages.has(fieldKey) ? messages.text(lang, fieldKey, Map.of()) : issue.field());
+            args.putAll(issue.args());
+            String key = "validation." + issue.code();
+            String message = messages.has(key)
+                    ? messages.text(lang, key, args)
+                    : messages.text(lang, "problem.validation-failed.detail", args);
+            issues.add(new Problems.FieldIssue(issue.field(), issue.code(), message));
+        }
+        return respond(request, 400, "validation-failed", null, Map.of(), issues);
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<Map<String, Object>> invalidParameters(ConstraintViolationException e, HttpServletRequest request) {
         String lang = Language.of(request.getHeader("Accept-Language"));
