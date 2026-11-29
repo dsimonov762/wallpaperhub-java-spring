@@ -25,17 +25,9 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
  */
 public class KafkaEventPublisher implements EventPublisher {
 
-    private static final TextMapGetter<Map<String, String>> HEADERS = new TextMapGetter<>() {
-        @Override
-        public Iterable<String> keys(Map<String, String> carrier) {
-            return carrier.keySet();
-        }
-
-        @Override
-        public String get(Map<String, String> carrier, String key) {
-            return carrier == null ? null : carrier.get(key);
-        }
-    };
+    // W3C trace context only looks headers up by name, so get() is all the getter needs (keys() is deprecated)
+    private static final TextMapGetter<Map<String, String>> HEADERS =
+            (carrier, key) -> carrier == null ? null : carrier.get(key);
 
     private final String bootstrapServers;
     private final Duration deliveryTimeout;

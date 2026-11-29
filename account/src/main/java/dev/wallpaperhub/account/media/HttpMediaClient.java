@@ -75,23 +75,27 @@ public class HttpMediaClient implements MediaClient {
             throw AppException.dependencyDown("media");
         }
         int status = response.statusCode();
-        switch (status) {
-            case 200:
+        return switch (status) {
+            case 200 -> {
                 breaker.success();
-                return parse(response.body());
-            case 404:
+                yield parse(response.body());
+            }
+            case 404 -> {
                 breaker.success();
                 throw AppException.notFound("media.asset-not-found");
-            case 403:
+            }
+            case 403 -> {
                 breaker.success();
                 throw AppException.forbidden("media.asset-not-owned");
-            default:
+            }
+            default -> {
                 // 5xx, but also 401 (the token that the caller just used was refused: not the caller's problem to
                 // solve) and 429
                 breaker.failure();
                 LOG.warn("media-service answered {} for an asset lookup", status);
                 throw AppException.dependencyDown("media");
-        }
+            }
+        };
     }
 
     private MediaAsset parse(String body) {
