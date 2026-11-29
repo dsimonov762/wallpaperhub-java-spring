@@ -140,7 +140,45 @@ class UserService {
         evictAfterCommit(id);
         if (displayNameChanged) {
             outbox.add(UserEvents.profileUpdated(
-                    UUID.randomUUID(), id, user.getUsername(), user.getDisplayName(), null, now));
+                    UUID.randomUUID(), id, user.getUsername(), user.getDisplayName(), user.getAvatarUrl(), now));
+        }
+        return user;
+    }
+
+    /**
+     * Links a media asset that the caller has already verified with media-service ({@link ProfileImages}) as the avatar or the
+     * banner. Same asset and same URL: nothing changes (same version, no event, no audit row). The avatar is part of the
+     * {@code profile-updated} snapshot, so an avatar change writes that event in the same transaction; the banner is not in it.
+     */
+    @Transactional
+    UserEntity applyImage(UUID id, ImageKind kind, String assetId, String url, Long expectedVersion) {
+        UserEntity user = find(id);
+        if (expectedVersion != null && expectedVersion.longValue() != user.getVersion()) {
+            throw ETags.versionConflict();
+        }
+        boolean avatar = kind == ImageKind.AVATAR;
+        String oldAsset = avatar ? user.getAvatarAssetId() : user.getBannerAssetId();
+        String oldUrl = avatar ? user.getAvatarUrl() : user.getBannerUrl();
+        if (assetId.equals(oldAsset) && Objects.equals(url, oldUrl)) {
+            return user;
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        before.put(kind.assetField(), oldAsset);
+        after.put(kind.assetField(), assetId);
+        if (avatar) {
+            user.changeAvatar(assetId, url);
+        } else {
+            user.changeBanner(assetId, url);
+        }
+        Instant now = now();
+        user.touch(now);
+        flush(user);
+        audit.record(id, kind.auditAction(), id.toString(), before, after);
+        evictAfterCommit(id);
+        if (avatar) {
+            outbox.add(UserEvents.profileUpdated(
+                    UUID.randomUUID(), id, user.getUsername(), user.getDisplayName(), user.getAvatarUrl(), now));
         }
         return user;
     }

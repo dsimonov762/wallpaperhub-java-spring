@@ -1,6 +1,12 @@
 package dev.wallpaperhub.account.user;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -17,13 +23,29 @@ public final class PostgresSupport {
     // the version of the template's docker-compose.yml
     private static final String IMAGE = "postgres:18.7-trixie";
     // surefire runs in the module directory; contracts/ is in the repository root
-    private static final Path SCHEMA = Path.of("..", "contracts", "db-schema", "postgres", "account", "V1__init.sql")
+    private static final Path SCHEMA_DIR = Path.of("..", "contracts", "db-schema", "postgres", "account")
             .toAbsolutePath()
             .normalize();
 
     private static PostgreSQLContainer postgres;
 
     private PostgresSupport() {}
+
+    /** {@code V1__init.sql}, {@code V2__...sql}, ...; the entrypoint runs them in name order, which is the version order until V10. */
+    private static List<Path> migrations() {
+        try (Stream<Path> files = Files.list(SCHEMA_DIR)) {
+            return files.filter(f -> f.getFileName().toString().matches("V\\d+__.*\\.sql"))
+                    .sorted(Comparator.comparingInt(PostgresSupport::version))
+                    .toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static int version(Path migration) {
+        String name = migration.getFileName().toString();
+        return Integer.parseInt(name.substring(1, name.indexOf("__")));
+    }
 
     public static boolean dockerAvailable() {
         try {
@@ -35,10 +57,15 @@ public final class PostgresSupport {
 
     private static void start() {
         if (postgres == null) {
-            postgres = new PostgreSQLContainer(IMAGE)
-                    .withCopyFileToContainer(
-                            MountableFile.forHostPath(SCHEMA), "/docker-entrypoint-initdb.d/V1__init.sql");
-            postgres.start();
+            PostgreSQLContainer container = new PostgreSQLContainer(IMAGE);
+            // every migration of the contract, in version order: the entrypoint runs the files of initdb.d by name
+            for (Path migration : migrations()) {
+                container.withCopyFileToContainer(
+                        MountableFile.forHostPath(migration),
+                        "/docker-entrypoint-initdb.d/" + migration.getFileName());
+            }
+            container.start();
+            postgres = container;
         }
     }
 

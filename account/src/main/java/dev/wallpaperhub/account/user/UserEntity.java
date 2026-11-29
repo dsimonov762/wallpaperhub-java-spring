@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A row of {@code users} (contracts/db-schema/postgres/account/V1__init.sql; the schema is never created from this class,
+ * A row of {@code users} (contracts/db-schema/postgres/account/V1__init.sql and V2__image_urls.sql; the schema is never created from this class,
  * Hibernate only validates it). The id is the Keycloak {@code sub} and is never generated here. {@code version} is the
  * optimistic lock and the ETag; {@code updatedAt} is maintained by the application, not by a trigger.
  */
@@ -25,7 +25,9 @@ public class UserEntity {
     private String bio;
     private String locale;
     private String avatarAssetId;
+    private String avatarUrl;
     private String bannerAssetId;
+    private String bannerUrl;
     private String status;
     private Instant deletedAt;
     private Instant createdAt;
@@ -80,8 +82,16 @@ public class UserEntity {
         return avatarAssetId;
     }
 
+    public String getAvatarUrl() {
+        return avatarUrl;
+    }
+
     public String getBannerAssetId() {
         return bannerAssetId;
+    }
+
+    public String getBannerUrl() {
+        return bannerUrl;
     }
 
     public String getStatus() {
@@ -118,6 +128,17 @@ public class UserEntity {
 
     public void changeLocale(String locale) {
         this.locale = locale;
+    }
+
+    /** The URL is {@code null} while media-service still processes the asset (V2__image_urls.sql). */
+    public void changeAvatar(String assetId, String url) {
+        this.avatarAssetId = assetId;
+        this.avatarUrl = url;
+    }
+
+    public void changeBanner(String assetId, String url) {
+        this.bannerAssetId = assetId;
+        this.bannerUrl = url;
     }
 
     public void markDeleted(Instant now) {
