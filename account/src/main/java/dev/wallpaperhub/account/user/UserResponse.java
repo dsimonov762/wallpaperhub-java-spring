@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * {@code User} of account.yaml: the caller's own profile, with the e-mail address. {@code avatarUrl} and {@code bannerUrl} are
- * {@code null} for now: the public URL of an image comes from media-service (the avatar increment of WP-S1).
+ * {@code User} of account.yaml: the caller's own profile, with the e-mail address. {@code avatarUrl} and {@code bannerUrl} are the
+ * public URLs of the largest variants, stored when the asset was linked; {@code null} without an image, and while media-service
+ * is still processing the asset.
  */
 public record UserResponse(
         UUID id,
@@ -31,9 +32,9 @@ public record UserResponse(
                 user.getBio(),
                 user.getLocale(),
                 user.getAvatarAssetId(),
-                null,
+                user.getAvatarUrl(),
                 user.getBannerAssetId(),
-                null,
+                user.getBannerUrl(),
                 user.getStatus(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());

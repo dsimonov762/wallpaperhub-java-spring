@@ -16,7 +16,8 @@ public class AccountApplication {
         "REDIS_HOST",
         "REDIS_PORT",
         "KAFKA_BOOTSTRAP_SERVERS",
-        "SCHEMA_REGISTRY_URL"
+        "SCHEMA_REGISTRY_URL",
+        "MEDIA_BASE_URL"
     };
 
     public static void main(String[] args) {

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,8 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The user operations of contracts/openapi/account.yaml that need only this service's database. Registration, avatar and banner,
- * and the educational token endpoints follow in later increments of WP-S1.
+ * The user operations of contracts/openapi/account.yaml, except registration and the educational token endpoints (later
+ * increments of WP-S1). Avatar and banner need media-service as well ({@link ProfileImages}).
  */
 @RestController
 @RequestMapping("/api/v1/users")
@@ -28,9 +29,11 @@ class UsersController {
     private static final String ROLE_ADMIN = "ROLE_ADMIN";
 
     private final UserService service;
+    private final ProfileImages images;
 
-    UsersController(UserService service) {
+    UsersController(UserService service, ProfileImages images) {
         this.service = service;
+        this.images = images;
     }
 
     @GetMapping("/me")
@@ -49,6 +52,34 @@ class UsersController {
         }
         Long expected = ETags.expectedVersion(ifMatch);
         return ok(service.updateProfile(callerId(authentication), request, expected));
+    }
+
+    @PutMapping("/me/avatar")
+    ResponseEntity<UserResponse> setAvatar(
+            Authentication authentication,
+            @RequestHeader(name = "Authorization") String authorization,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody SetImageRequest request) {
+        return setImage(authentication, ImageKind.AVATAR, authorization, ifMatch, request);
+    }
+
+    @PutMapping("/me/banner")
+    ResponseEntity<UserResponse> setBanner(
+            Authentication authentication,
+            @RequestHeader(name = "Authorization") String authorization,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody SetImageRequest request) {
+        return setImage(authentication, ImageKind.BANNER, authorization, ifMatch, request);
+    }
+
+    private ResponseEntity<UserResponse> setImage(
+            Authentication authentication,
+            ImageKind kind,
+            String authorization,
+            String ifMatch,
+            SetImageRequest request) {
+        Long expected = ETags.expectedVersion(ifMatch);
+        return ok(images.set(callerId(authentication), kind, request.getAssetId(), expected, authorization));
     }
 
     @GetMapping("/{id}")

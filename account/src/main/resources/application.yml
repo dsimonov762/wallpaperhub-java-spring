@@ -37,3 +37,11 @@ outbox:
     send-timeout: 10s                # how long a batch waits for the broker; also the producer's delivery.timeout.ms
     max-backoff: 30s
     schema-cache-ttl: 60s
+
+account:
+  media:                             # media-service, asked before an avatar or a banner is linked (README 4.2)
+    base-url: ${MEDIA_BASE_URL}
+    connect-timeout: 1s
+    request-timeout: 2s              # with the connect timeout: a media-service that hangs answers 503 well within 3 s
+    breaker-threshold: 5             # failures in a row that open the circuit breaker
+    breaker-open-for: 10s

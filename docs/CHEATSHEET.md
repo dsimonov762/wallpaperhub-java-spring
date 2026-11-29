@@ -69,6 +69,19 @@ grpcurl -plaintext -H "authorization: Bearer $TOKEN" -d '{"id":"<uuid>"}' localh
 
 A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, no token with `UNAUTHENTICATED`. The classes are generated from `contracts/proto` by `protobuf-maven-plugin` into `account/target/generated-sources/protobuf`; there is no copy of the `.proto` under `src/`.
 
+## Avatar and banner
+
+Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (This needs a real media-service, WP-S2, which does not exist yet; the Prism mock answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`.)
+
+```
+TOKEN=$(.template/scripts/token.sh alice)
+ID=$(curl -s -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=AVATAR -F file=@avatar.png | jq -r .assetId)
+curl -s localhost:8102/api/v1/media/$ID -H "authorization: Bearer $TOKEN" | jq '{status, variants: [.variants[].url]}'
+curl -s -X PUT localhost:8101/api/v1/users/me/avatar -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"assetId\":\"$ID\"}" | jq '{avatarAssetId, avatarUrl}'
+```
+
+`avatarUrl` is the largest variant. It is `null` when the asset was still `PROCESSING` at the time of the call: PUT again once it is `READY`. An asset of somebody else is 403 `media.asset-not-owned`, an unknown one 404, a banner picture for the avatar 409 `media.asset-purpose-mismatch`; with media-service stopped the answer is 503 within a few seconds and nothing changes. The `profile-updated` event of an avatar change is in `outbox_event` (next section); a banner change writes none.
+
 ## Outbox and Kafka
 
 The relay publishes the rows of `outbox_event` as Avro (Confluent wire format) to the topic of each row. Change a display name, then look:
