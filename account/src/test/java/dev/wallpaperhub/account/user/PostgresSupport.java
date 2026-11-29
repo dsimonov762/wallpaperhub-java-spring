@@ -61,8 +61,7 @@ public final class PostgresSupport {
             // every migration of the contract, in version order: the entrypoint runs the files of initdb.d by name
             for (Path migration : migrations()) {
                 container.withCopyFileToContainer(
-                        MountableFile.forHostPath(migration),
-                        "/docker-entrypoint-initdb.d/" + migration.getFileName());
+                        MountableFile.forHostPath(migration), "/docker-entrypoint-initdb.d/" + migration.getFileName());
             }
             container.start();
             postgres = container;

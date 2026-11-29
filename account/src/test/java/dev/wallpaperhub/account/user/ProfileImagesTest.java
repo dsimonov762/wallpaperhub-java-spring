@@ -148,9 +148,7 @@ class ProfileImagesTest {
         jdbc.sql("""
                         insert into users (id, username, email, display_name)
                         values (:id, 'alice', 'alice@example.com', 'Alice')
-                        """)
-                .param("id", ALICE)
-                .update();
+                        """).param("id", ALICE).update();
     }
 
     @AfterEach
@@ -203,8 +201,7 @@ class ProfileImagesTest {
                 .containsEntry("topic", "account.user.profile-updated.v1")
                 .containsEntry("avatar_url", URL_512)
                 .containsEntry("user_id", ALICE.toString());
-        Map<String, Object> audit = jdbc.sql(
-                        "select action, cast(after as text) as after from audit_log")
+        Map<String, Object> audit = jdbc.sql("select action, cast(after as text) as after from audit_log")
                 .query()
                 .singleRow();
         assertThat(audit).containsEntry("action", "AVATAR_CHANGED");
@@ -260,7 +257,8 @@ class ProfileImagesTest {
     void anAssetWithAnotherPurposeIsRefusedAndNothingChanges() {
         media.assets.put(PICTURE, ready(PICTURE, "AVATAR"));
 
-        assertProblem(() -> images.set(ALICE, ImageKind.BANNER, PICTURE, null, TOKEN), 409, "media.asset-purpose-mismatch");
+        assertProblem(
+                () -> images.set(ALICE, ImageKind.BANNER, PICTURE, null, TOKEN), 409, "media.asset-purpose-mismatch");
         assertNothingWritten(0);
     }
 
@@ -292,7 +290,8 @@ class ProfileImagesTest {
         assertProblem(() -> images.set(ALICE, ImageKind.AVATAR, PICTURE, 7L, TOKEN), 409, "request.version-conflict");
         assertNothingWritten(0);
 
-        assertThat(images.set(ALICE, ImageKind.AVATAR, PICTURE, 0L, TOKEN).getVersion()).isEqualTo(1);
+        assertThat(images.set(ALICE, ImageKind.AVATAR, PICTURE, 0L, TOKEN).getVersion())
+                .isEqualTo(1);
     }
 
     @Test

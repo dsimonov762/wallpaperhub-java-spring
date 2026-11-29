@@ -86,7 +86,8 @@ public class HttpMediaClient implements MediaClient {
                 breaker.success();
                 throw AppException.forbidden("media.asset-not-owned");
             default:
-                // 5xx, but also 401 (the token that the caller just used was refused: not the caller's problem to solve) and 429
+                // 5xx, but also 401 (the token that the caller just used was refused: not the caller's problem to
+                // solve) and 429
                 breaker.failure();
                 LOG.warn("media-service answered {} for an asset lookup", status);
                 throw AppException.dependencyDown("media");
@@ -114,7 +115,9 @@ public class HttpMediaClient implements MediaClient {
         } catch (RuntimeException e) {
             // 200 with a body that is not a MediaAsset: media is broken, not the caller
             breaker.failure();
-            LOG.warn("media-service answered with an asset that cannot be read: {}", e.getClass().getSimpleName());
+            LOG.warn(
+                    "media-service answered with an asset that cannot be read: {}",
+                    e.getClass().getSimpleName());
             throw AppException.dependencyDown("media");
         }
     }
