@@ -4,6 +4,7 @@ import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
 import dev.wallpaperhub.platform.web.Pagination;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * The operations of contracts/openapi/media.yaml that only read: {@code GET /media/{id}} and {@code GET /media}. The upload checks
- * its parts and then answers 501 (it is the validated-multipart endpoint of the conformance suite); storing the file, the pipeline,
- * {@code DELETE} and the presigned URL are later increments of WP-S2.
+ * The operations of contracts/openapi/media.yaml: {@code GET /media/{id}}, {@code GET /media} and the upload. The upload stores the
+ * original and answers 202; the pipeline, {@code DELETE} and the presigned URL are later increments of WP-S2.
  */
 @RestController
 @RequestMapping("/api/v1/media")
@@ -34,9 +34,11 @@ class MediaController {
     private static final List<String> STATUSES = List.of("PROCESSING", "READY", "REJECTED");
 
     private final MediaService service;
+    private final UploadService uploads;
 
-    MediaController(MediaService service) {
+    MediaController(MediaService service, UploadService uploads) {
         this.service = service;
+        this.uploads = uploads;
     }
 
     @GetMapping("/{id}")
@@ -70,9 +72,10 @@ class MediaController {
         return service.list(callerId(authentication), purpose, status, newestFirst, page, size);
     }
 
-    /** Validates the two parts (README 10); the rest of the upload follows in WP-S2. */
+    /** Validates the two parts, then stores the original and answers 202: the pipeline (a later increment) takes it from there. */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    ResponseEntity<Void> upload(
+    ResponseEntity<UploadAccepted> upload(
+            Authentication authentication,
             @RequestPart(name = "file", required = false) MultipartFile file,
             @RequestParam(name = "purpose", required = false) String purpose) {
         List<Issue> issues = new ArrayList<>();
@@ -87,7 +90,10 @@ class MediaController {
         if (!issues.isEmpty()) {
             throw new ValidationFailedException(issues);
         }
-        throw AppException.notImplemented();
+        UploadAccepted accepted = uploads.upload(callerId(authentication), Purpose.valueOf(purpose), file);
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/v1/media/" + accepted.assetId()))
+                .body(accepted);
     }
 
     private static void oneOf(String field, String value, List<String> allowed, List<Issue> issues) {
