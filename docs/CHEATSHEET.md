@@ -71,7 +71,7 @@ A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, 
 
 ## Avatar and banner
 
-Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token:
+Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (This needs a real media-service, WP-S2, which does not exist yet; the Prism mock answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`.)
 
 ```
 TOKEN=$(.template/scripts/token.sh alice)
