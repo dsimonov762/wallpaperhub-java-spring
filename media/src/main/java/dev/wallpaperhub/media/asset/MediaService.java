@@ -52,10 +52,9 @@ class MediaService {
     @Transactional(readOnly = true)
     MediaPageResponse list(UUID owner, String purpose, String status, boolean newestFirst, int page, int size) {
         MediaRepository.Slice slice = repository.list(owner, purpose, status, newestFirst, page, size);
-        Map<String, List<VariantRow>> variants = repository
-                .variants(slice.items().stream().map(AssetRow::id).toList())
-                .stream()
-                .collect(Collectors.groupingBy(VariantRow::assetId));
+        Map<String, List<VariantRow>> variants =
+                repository.variants(slice.items().stream().map(AssetRow::id).toList()).stream()
+                        .collect(Collectors.groupingBy(VariantRow::assetId));
         List<MediaAssetResponse> items = slice.items().stream()
                 .map(row -> response(row, variants.getOrDefault(row.id(), List.of())))
                 .toList();

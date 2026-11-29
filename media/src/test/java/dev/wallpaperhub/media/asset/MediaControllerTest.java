@@ -32,7 +32,8 @@ class MediaControllerTest {
 
         assertThatThrownBy(() -> controller.upload(file, null))
                 .isInstanceOfSatisfying(
-                        ValidationFailedException.class, e -> assertThat(fields(e)).containsExactly("purpose"));
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("purpose"));
     }
 
     @Test
@@ -40,7 +41,8 @@ class MediaControllerTest {
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
 
         assertThatThrownBy(() -> controller.upload(file, "AVATAR"))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(501));
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(501));
     }
 
     @Test
@@ -62,7 +64,8 @@ class MediaControllerTest {
     void aNegativePageIsRefused() {
         assertThatThrownBy(() -> controller.list(null, -1, 20, null, null, null))
                 .isInstanceOfSatisfying(
-                        ValidationFailedException.class, e -> assertThat(fields(e)).containsExactly("page"));
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("page"));
     }
 
     @Test

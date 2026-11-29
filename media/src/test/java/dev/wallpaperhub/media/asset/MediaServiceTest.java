@@ -31,7 +31,10 @@ class MediaServiceTest {
         jdbc = JdbcClient.create(PostgresSupport.dataSource());
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
-        service = new MediaService(new MediaRepository(jdbc), new MediaProperties(BASE), JsonMapper.builder().build());
+        service = new MediaService(
+                new MediaRepository(jdbc),
+                new MediaProperties(BASE),
+                JsonMapper.builder().build());
     }
 
     /** A valid asset id: {@code ast_} and 26 characters of the ULID alphabet. */
@@ -96,10 +99,8 @@ class MediaServiceTest {
         assertThat(asset.variants())
                 .extracting(MediaVariantResponse::kind, MediaVariantResponse::url)
                 .containsExactly(
-                        tuple(
-                                "AVATAR_512", BASE + "/avatar/2026/07/" + id(1) + "/avatar_512.webp"),
-                        tuple(
-                                "AVATAR_128", BASE + "/avatar/2026/07/" + id(1) + "/avatar_128.webp"));
+                        tuple("AVATAR_512", BASE + "/avatar/2026/07/" + id(1) + "/avatar_512.webp"),
+                        tuple("AVATAR_128", BASE + "/avatar/2026/07/" + id(1) + "/avatar_128.webp"));
     }
 
     @Test
