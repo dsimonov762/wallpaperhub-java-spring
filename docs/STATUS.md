@@ -4,7 +4,7 @@
 
 ## In one paragraph
 
-The repository has the build, the `platform` module and an `account` module. The scaffold and the observability and quality increments are confirmed by the owner. The account core, the Redis cache and the gRPC server are confirmed by the owner. The outbox relay with the Avro producer is confirmed by the owner too. Avatar and banner (increment 4) are new and **have never been compiled**: see the WP-S1 increment 4 section below.
+The repository has the build, the `platform` module, an `account` module and the first increment of a `media` module (WP-S2: the read side; uploads and the pipeline follow). The scaffold and the observability and quality increments are confirmed by the owner. The account core, the Redis cache and the gRPC server are confirmed by the owner. The outbox relay with the Avro producer is confirmed by the owner too. Avatar and banner (increment 4) are new and **have never been compiled**: see the WP-S1 increment 4 section below.
 
 ## WP-S1, increment 1 (account core): confirmed
 
@@ -66,7 +66,36 @@ Branch `wp/s1-account-avatar`. **Verification: nothing was compiled or run** (no
 - **Seed data:** seeded users have asset ids and no URL, so their `avatarUrl` is `null` until they set an avatar again.
 - **Tests:** `CircuitBreakerTest`, `HttpMediaClientTest` (a local HTTP server that answers like media: asset, largest variant, token forwarded, error codes, breaker, no answer), `ProfileImagesTest` (real PostgreSQL with V1 and V2, a fake media: stored URL, event, audit, PROCESSING, banner without event, purpose, rejected, media failures change nothing, stale `If-Match`, the display-name event keeps the avatar). `PostgresSupport` now loads every `V*.sql` of the contract.
 - **Guesses to check first if it fails:** the Postgres constraint of V2 (`avatar_url ~ '^https?://[^[:space:]]+$'` and `avatar_url IS NULL OR avatar_asset_id IS NOT NULL`) against what media really returns as `url`; the media path (`/api/v1/media/{id}`, from `servers` in media.yaml); `MEDIA_BASE_URL` is now required at start-up (the Compose file and the host env set it).
-- **What this does not unlock yet:** there is **no media-service** (WP-S2 is not started; this repository has no `media` module), and `media-mock` (Prism) answers `GET /media/{id}` with the one example of media.yaml for every id: purpose `WALLPAPER`, status `READY`, another owner. Against it `PUT /users/me/avatar` answers 409 `media.asset-purpose-mismatch`, so `e2e/system/40-avatar-ownership.hurl` and the baselines of the chaos scenarios `media-down` and `kafka-paused` (a 200 for alice's seeded avatar) cannot pass. They can run once WP-S2 exists, or against a stand-in that answers from the seed data (the seeded avatars are `AVATAR`, `READY`, owned by their user). Until then the behaviour is covered by `ProfileImagesTest` and `HttpMediaClientTest`.
+- **What this did not unlock by itself:** there was **no media-service** and `media-mock` (Prism) answers `GET /media/{id}` with the one example of media.yaml for every id (purpose `WALLPAPER`, another owner), so against it `PUT /users/me/avatar` answers 409 `media.asset-purpose-mismatch`. `e2e/system/40-avatar-ownership.hurl` and the baselines of the chaos scenarios `media-down` and `kafka-paused` need the real media-service reading the seed data: that is WP-S2 increment 1 (next section, `make run SVC=media`). Until then the behaviour is covered by `ProfileImagesTest` and `HttpMediaClientTest`.
+
+## WP-S2 (media-service): plan, and increment 1 (the read side): written, not run
+
+Branch `wp/s2-media-read`, **stacked on `wp/s1-account-avatar`** (pull request #12): merge that one first. **Verification: nothing was compiled or run** (no Docker, no Maven Central, JDK 21 only in the sandbox; only a `javac -proc:none` syntax check that ignores every error about a missing library).
+
+**Why in increments:** media-service is the biggest service (README section 10: validation, an image pipeline, object storage, a job queue, events). Each increment is one pull request that can be run on its own; this section is where the next one starts, not the chat.
+
+| # | Increment | Done when |
+|---|---|---|
+| 1 | **The read side over the seeded database** (this one): `GET /media/{id}`, `GET /media`, the multipart validation of `POST /media` (then 501), the module, the Dockerfile, CI | `make conformance SVC=media ARGS="--lifecycle"`; `e2e/system/40-avatar-ownership.hurl`; `make chaos-run S=media-down` and `kafka-paused` have their baseline |
+| 2 | **Upload and S3:** magic-byte type detection, the limits per purpose, the original into the private bucket (S3 client against PGSTY Silo: path-style, `S3_*` variables), the row in `PROCESSING`, `202` with `Location`, `Idempotency-Key`; `GET /media/{id}/url` (presigned); `DELETE /media/{id}` | the upload steps of `e2e/system/20-wallpaper-lifecycle.hurl`; the validation errors of media.yaml |
+| 3 | **The pipeline:** the Redis job queue, workers, decoding, the variants into the public bucket, blurhash, palette, perceptual hash and the duplicate check, the rejection reasons; the hourly orphan cleanup | `e2e/system/30-media-rejection.hurl` |
+| 4 | **Events:** `media.asset.processed` and `.rejected` published to Kafka after commit (Avro, like account's relay), the consumer of `account.user.deleted`, the audit triggers | the events on the topics; the account side of the deletion |
+| 5 | **Operations:** the metrics of README section 11, the load profile, chaos `s3-down` | `make chaos-run S=s3-down`; the load test |
+
+Open questions for increment 3 (decide when it starts): which Java library decodes and encodes WebP and AVIF (the JDK's `ImageIO` does neither; candidates are TwelveMonkeys with a WebP plugin, or an `imgscalr`-style resize on top of a native binding), and whether blurhash is a library or a 60-line class.
+
+**Increment 1, what it does:**
+
+- **Module:** `media/` (`MediaApplication` with `@PlatformApplication`, `media/Dockerfile`, root POM module, `MEDIA_DIR` and `MEDIA_DOCKERFILE` in the `Makefile`, a `media` entry in the CI conformance matrix). `up-chaos` now starts the real `media` instead of `media-mock`. Both Dockerfiles copy every module's POM: Maven reads the whole reactor even for `-pl`.
+- **`GET /api/v1/media/{id}`:** the owner, or a caller with the realm role `internal` (catalog and account verify assets with a token; account forwards the user's token, so the owner check applies there). 404 `media.asset-not-found` (also for an id that cannot be an asset id), 403 `media.asset-not-owned`. `ETag` is the row's `version`. Variant URLs are `S3_PUBLIC_BASE_URL` + `/` + the variant's key (the base already ends in the bucket name; the seed's keys do not start with it).
+- **`GET /api/v1/media`:** the caller's own assets, `purpose` and `status` filters, `sort=createdAt,desc|asc`, `page`/`size` (above 100 is `pagination.size-too-large`, a bad filter value is a 400 with `errors`).
+- **`POST /api/v1/media`:** only checks the parts (`file` present, `purpose` one of the three) and then answers 501. The conformance suite uses it as its validated-multipart endpoint (`31-validation-multipart.hurl`: no file and `purpose=BOGUS` is a 400 with `errors`).
+- **Plain JDBC, not JPA:** `media_asset` has a `jsonb` and a `bit(64)` column, and the pipeline needs SQL that an ORM hides (`FOR UPDATE SKIP LOCKED`, the Hamming distance of two hashes). `JdbcClient` is what account's outbox already uses. Nothing creates tables (rule 5): the schema is `contracts/db-schema/postgres/media`.
+- **Moved to `platform` (rule 3: the second service needs it):** `DatabaseFailures`, `DatabaseExceptionClassifier`, `DatabaseReadiness` (package `platform.database`); a service opts in with `@Import(DatabaseSupport.class)`. Account's classes are gone and `AccountConfiguration` imports it; `GrpcErrors` and its test only changed an import. `platform` gained the `spring-tx` dependency. A `Clock` bean stays in each service (three lines).
+- **Added to `platform`:** `ValidationFailedException` (a list of field, constraint code and arguments) and its handler: a `400 validation-failed` with `errors` for validation that is done by hand, as for a multipart request.
+- **Tests:** `MediaServiceTest` (real PostgreSQL with the media schema: owner, other user, `internal`, `PROCESSING`, unknown and malformed ids, list order, filters, paging), `MediaControllerTest` (what is refused before the service is asked), `MediaPropertiesTest`, `ProblemExceptionHandlerTest` (the new case); `DockerInCiTest` as in account.
+- **Guesses to check first if the build fails:** `JdbcClient` calls (`query(RowMapper)`, `param(String, Object)`, the collection for `in (:ids)`), `rs.getObject(column, OffsetDateTime.class)` on `timestamptz`, `@RequestPart(required = false) MultipartFile`, `JsonMapper.readValue(String, Class)` of Jackson 3. If the conformance check for the multipart validation fails, look at `MediaController.upload` first.
+- **Not done:** everything in the table above from increment 2 on. `/health/ready` of media checks PostgreSQL and the JWKS only; Redis, S3 and Kafka are added when the code uses them.
 
 ## WP-S1, increment 2b (gRPC server): confirmed
 
@@ -115,6 +144,7 @@ The first increment (build, `platform`, `account` scaffold, conformance without 
 
 ## Next
 
-1. `make fmt`, `./mvnw verify` on this branch (the template is on v0.1.4).
-2. Run increment 4: `make down && make up-obs && make seed && make run SVC=account`, `make conformance SVC=account ARGS="--lifecycle"`. With no media-service running, `PUT /users/me/avatar` answers 503 `upstream.unavailable` within about a second (the media-down behaviour, without a baseline). `e2e/system/40-avatar-ownership.hurl`, `make chaos-run S=media-down` and `make chaos-run S=kafka-paused` need a media that answers from the seed data: see "What this does not unlock yet" above.
-3. WP-S1, next increments: the Keycloak admin client and registration (`UserRegistered`); token endpoints; the purge job and the outbox cleanup job; metrics of README section 11; the load test and `e2e/system/10-account.hurl`.
+1. `make fmt`, `./mvnw verify` on this branch (Docker running). The first compile of `media/` is the first thing that can fail: see "Guesses to check first" in the WP-S2 section.
+2. Media: `make down && make up-obs && make seed && make run SVC=media`, then `make conformance SVC=media ARGS="--lifecycle"`. Then `curl` alice's seeded avatar (CHEATSHEET, "Media").
+3. Account with a real media: `make run SVC=account`, `make e2e-system` (`40-avatar-ownership.hurl`), `make up-chaos` and `make chaos-run S=media-down`, `make chaos-run S=kafka-paused`. Send the output of whatever fails.
+4. WP-S2 increment 2 (upload and S3), see the table above. In parallel or after: WP-S1, the Keycloak admin client and registration (`UserRegistered`); token endpoints; the purge job and the outbox cleanup job; metrics of README section 11; the load test and `e2e/system/10-account.hurl`.

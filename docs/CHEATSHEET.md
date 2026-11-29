@@ -71,7 +71,7 @@ A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, 
 
 ## Avatar and banner
 
-Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (This needs a real media-service, WP-S2, which does not exist yet; the Prism mock answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`.)
+Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (Uploading is WP-S2 increment 2 and does not exist yet; until then link one of the seeded assets, see the next section. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)
 
 ```
 TOKEN=$(.template/scripts/token.sh alice)
@@ -81,6 +81,20 @@ curl -s -X PUT localhost:8101/api/v1/users/me/avatar -H "authorization: Bearer $
 ```
 
 `avatarUrl` is the largest variant. It is `null` when the asset was still `PROCESSING` at the time of the call: PUT again once it is `READY`. An asset of somebody else is 403 `media.asset-not-owned`, an unknown one 404, a banner picture for the avatar 409 `media.asset-purpose-mismatch`; with media-service stopped the answer is 503 within a few seconds and nothing changes. The `profile-updated` event of an avatar change is in `outbox_event` (next section); a banner change writes none.
+
+## Media
+
+The read side of media-service (WP-S2 increment 1) answers from the seeded database; `make seed` puts alice's avatar, banner and wallpapers there (ids in `.template/seed/out/manifest.json`). Port 8102 on the host, 8080 in the container.
+
+```
+make run SVC=media
+TOKEN=$(.template/scripts/token.sh alice)
+curl -si localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" | head -30
+curl -si localhost:8102/api/v1/media/ast_01KWP0WGR0BVNKE6VGBVQBM5GG -H "authorization: Bearer $TOKEN"
+curl -s 'localhost:8102/api/v1/media?purpose=AVATAR&sort=createdAt,asc' -H "authorization: Bearer $TOKEN" | jq '.items[].id'
+```
+
+An asset of somebody else is 403 `media.asset-not-owned`; a service token (`.template/scripts/token.sh --client catalog-svc`) has the role `internal` and may read any asset. The variant URLs point into the public bucket (`S3_PUBLIC_BASE_URL`); the s3 seed job uploads the files. `POST /media` checks its parts and answers 501 until increment 2.
 
 ## Outbox and Kafka
 

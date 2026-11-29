@@ -50,4 +50,23 @@ class ProblemExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(500);
     }
+
+    @Test
+    void aValidationFailedByHandListsEveryFieldInTheCallersLanguage() {
+        request.addHeader("Accept-Language", "de");
+        var response = new ProblemExceptionHandler(problems)
+                .invalidByHand(
+                        new ValidationFailedException(List.of(
+                                new ValidationFailedException.Issue("file", "NotNull"),
+                                new ValidationFailedException.Issue(
+                                        "purpose", "OneOf", Map.of("allowed", "AVATAR, BANNER, WALLPAPER")))),
+                        request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getHeaders().getFirst("Content-Language")).isEqualTo("de");
+        Map<String, Object> body = response.getBody();
+        assertThat(body).containsEntry("type", "https://wallpaperhub.dev/problems/validation-failed");
+        assertThat((List<?>) body.get("errors")).hasSize(2);
+        assertThat(body.get("errors").toString()).contains("file", "purpose", "AVATAR, BANNER, WALLPAPER");
+    }
 }

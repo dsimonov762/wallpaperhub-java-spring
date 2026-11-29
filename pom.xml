@@ -39,7 +39,8 @@
   <modules>
     <module>platform</module>
     <module>account</module>
-    <!-- media, catalog and notification are added by WP-S2, WP-S3 and WP-S4 -->
+    <module>media</module>
+    <!-- catalog and notification are added by WP-S3 and WP-S4 -->
   </modules>
 
   <build>

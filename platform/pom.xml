@@ -28,6 +28,12 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
     </dependency>
+    <!-- DatabaseSupport: the readiness check and the error classification that every service with PostgreSQL shares (CannotCreateTransactionException and
+         the DataAccessException family live here; the services bring their own JDBC or JPA starter). -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-tx</artifactId>
+    </dependency>
     <!-- Only the API (version managed by Spring Boot): the filter reads the span that the OpenTelemetry Java agent opened. Without the agent it is a no-op. -->
     <dependency>
       <groupId>io.opentelemetry</groupId>
