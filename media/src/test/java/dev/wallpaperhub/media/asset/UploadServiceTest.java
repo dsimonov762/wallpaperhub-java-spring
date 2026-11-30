@@ -203,14 +203,16 @@ class UploadServiceTest {
     @Test
     void aFailedRequestGivesTheKeyBackSoTheRetryRuns() {
         storage.down = true;
-        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), "again"))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        MockMultipartFile png = file(ImageSnifferTest.png());
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, png, "again"))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("status", 503);
         assertThat(idempotency.holds(ALICE.toString(), "again")).isFalse();
 
         storage.down = false;
 
-        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), "again").status())
-                .isEqualTo("PROCESSING");
+        UploadAccepted retried = service.upload(ALICE, Purpose.WALLPAPER, png, "again");
+        assertThat(retried.status()).isEqualTo("PROCESSING");
         assertThat(rows()).isEqualTo(1);
     }
 
@@ -220,7 +222,8 @@ class UploadServiceTest {
                 new MockMultipartFile("file", "a.png", "image/png", "no".getBytes(StandardCharsets.UTF_8));
 
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text, "never-used"))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(415));
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("status", 415);
         assertThat(idempotency.holds(ALICE.toString(), "never-used")).isFalse();
     }
 
