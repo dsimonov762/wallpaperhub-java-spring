@@ -17,8 +17,8 @@ class S3ObjectStorageDownTest {
 
     @BeforeEach
     void setUp() {
-        S3Properties properties = new S3Properties(
-                "http://127.0.0.1:1", "us-east-1", true, "key", "secret", "originals", "public");
+        S3Properties properties =
+                new S3Properties("http://127.0.0.1:1", "us-east-1", true, "key", "secret", "originals", "public");
         client = new S3Configuration().s3Client(properties);
         storage = new S3ObjectStorage(client, properties);
     }

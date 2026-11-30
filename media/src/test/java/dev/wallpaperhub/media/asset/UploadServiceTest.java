@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.platform.problem.AppException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,7 +44,10 @@ class UploadServiceTest {
     }
 
     private Map<String, Object> row(String id) {
-        return jdbc.sql("select * from media_asset where id = :id").param("id", id).query().singleRow();
+        return jdbc.sql("select * from media_asset where id = :id")
+                .param("id", id)
+                .query()
+                .singleRow();
     }
 
     @Test
@@ -66,7 +70,8 @@ class UploadServiceTest {
                 .containsEntry("version", 0L);
         assertThat(row.get("width")).isNull();
         assertThat(row.get("sha256"))
-                .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png)));
+                .isEqualTo(HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(png)));
         FakeStorage.Stored stored = storage.originals.get("ORIGINALS/" + key);
         assertThat(stored.data()).isEqualTo(png);
         assertThat(stored.contentType()).isEqualTo("image/png");
@@ -81,7 +86,7 @@ class UploadServiceTest {
 
     @Test
     void aFileThatIsNotAnImageIsRefusedAndNothingIsKept() {
-        MockMultipartFile text = new MockMultipartFile("file", "a.png", "image/png", "not an image".getBytes());
+        MockMultipartFile text = new MockMultipartFile("file", "a.png", "image/png", "not an image".getBytes(StandardCharsets.UTF_8));
 
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text))
                 .isInstanceOfSatisfying(AppException.class, e -> {

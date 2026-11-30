@@ -9,7 +9,24 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Object storage in memory; {@code down} makes every call fail like a storage that cannot be reached. */
 final class FakeStorage implements ObjectStorage {
 
-    record Stored(byte[] data, String contentType, String cacheControl) {}
+    /** An object as it was stored. */
+    static final class Stored {
+        private final byte[] data;
+        private final String contentType;
+
+        Stored(byte[] data, String contentType) {
+            this.data = data;
+            this.contentType = contentType;
+        }
+
+        byte[] data() {
+            return data;
+        }
+
+        String contentType() {
+            return contentType;
+        }
+    }
 
     final Map<String, Stored> originals = new ConcurrentHashMap<>();
     volatile boolean down;
@@ -19,7 +36,7 @@ final class FakeStorage implements ObjectStorage {
         if (down) {
             throw AppException.dependencyDown("storage");
         }
-        originals.put(bucket + "/" + key, new Stored(data, contentType, cacheControl));
+        originals.put(bucket + "/" + key, new Stored(data, contentType));
     }
 
     @Override

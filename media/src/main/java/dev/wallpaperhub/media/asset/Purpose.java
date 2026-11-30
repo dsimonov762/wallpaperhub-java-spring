@@ -1,31 +1,36 @@
 package dev.wallpaperhub.media.asset;
 
 import dev.wallpaperhub.platform.problem.AppException;
-import java.util.EnumSet;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /** What an image is uploaded for, and the limits that go with it (README 10, media.yaml). */
 enum Purpose {
-    AVATAR(5, EnumSet.of(ImageFormat.JPEG, ImageFormat.PNG, ImageFormat.WEBP)),
-    BANNER(8, EnumSet.of(ImageFormat.JPEG, ImageFormat.PNG, ImageFormat.WEBP)),
-    WALLPAPER(30, EnumSet.allOf(ImageFormat.class));
+    AVATAR(5, false),
+    BANNER(8, false),
+    WALLPAPER(30, true);
 
     private static final long MEGABYTE = 1_000_000L;
 
     private final int maxMegabytes;
-    private final Set<ImageFormat> formats;
+    private final boolean avif;
 
-    Purpose(int maxMegabytes, Set<ImageFormat> formats) {
+    Purpose(int maxMegabytes, boolean avif) {
         this.maxMegabytes = maxMegabytes;
-        this.formats = formats;
+        this.avif = avif;
+    }
+
+    /** JPEG, PNG and WebP for every purpose; AVIF only for wallpapers (media.yaml). */
+    private boolean allows(ImageFormat format) {
+        return format != ImageFormat.AVIF || avif;
     }
 
     /** The value in the database and in the object key: {@code AVATAR} and {@code avatar}. */
     String keyPrefix() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 
     /** {@code 413 media.file-too-large}, the limit named in MB in the message. */
@@ -39,8 +44,11 @@ enum Purpose {
 
     /** {@code 415 media.unsupported-type}, with the types this purpose allows. */
     void requireFormat(ImageFormat format) {
-        if (format == null || !formats.contains(format)) {
-            String allowed = formats.stream().map(ImageFormat::contentType).collect(Collectors.joining(", "));
+        if (format == null || !allows(format)) {
+            String allowed = Arrays.stream(ImageFormat.values())
+                    .filter(this::allows)
+                    .map(ImageFormat::contentType)
+                    .collect(Collectors.joining(", "));
             throw new AppException(415, "unsupported-media", "media.unsupported-type", Map.of("allowed", allowed));
         }
     }

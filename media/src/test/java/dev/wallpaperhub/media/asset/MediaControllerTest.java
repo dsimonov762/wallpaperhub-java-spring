@@ -65,7 +65,8 @@ class MediaControllerTest {
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
 
         assertThatThrownBy(() -> controller.upload(new TestingAuthenticationToken("not-a-uuid", null), file, "AVATAR"))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(403));
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(403));
     }
 
     @Test
