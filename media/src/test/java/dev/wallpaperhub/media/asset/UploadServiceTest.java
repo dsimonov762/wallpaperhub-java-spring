@@ -86,7 +86,8 @@ class UploadServiceTest {
 
     @Test
     void aFileThatIsNotAnImageIsRefusedAndNothingIsKept() {
-        MockMultipartFile text = new MockMultipartFile("file", "a.png", "image/png", "not an image".getBytes(StandardCharsets.UTF_8));
+        MockMultipartFile text =
+                new MockMultipartFile("file", "a.png", "image/png", "not an image".getBytes(StandardCharsets.UTF_8));
 
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text))
                 .isInstanceOfSatisfying(AppException.class, e -> {
@@ -94,7 +95,10 @@ class UploadServiceTest {
                     assertThat(e.code()).isEqualTo("media.unsupported-type");
                 });
         assertThat(storage.originals).isEmpty();
-        assertThat(jdbc.sql("select count(*) from media_asset").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from media_asset")
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     @Test
@@ -106,7 +110,8 @@ class UploadServiceTest {
                     assertThat(e.status()).isEqualTo(415);
                     assertThat(e.args().get("allowed")).isEqualTo("image/jpeg, image/png, image/webp");
                 });
-        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(avif)).status()).isEqualTo("PROCESSING");
+        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(avif)).status())
+                .isEqualTo("PROCESSING");
     }
 
     @Test
@@ -121,7 +126,8 @@ class UploadServiceTest {
                     assertThat(e.args()).containsEntry("maxSize", 5);
                 });
         // the same file is fine as a wallpaper (30 MB)
-        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(big)).assetId()).startsWith("ast_");
+        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(big)).assetId())
+                .startsWith("ast_");
         assertThat(storage.originals).hasSize(1);
     }
 
@@ -130,7 +136,11 @@ class UploadServiceTest {
         storage.down = true;
 
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png())))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
-        assertThat(jdbc.sql("select count(*) from media_asset").query(Long.class).single()).isZero();
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(jdbc.sql("select count(*) from media_asset")
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 }
