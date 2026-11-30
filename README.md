@@ -7,7 +7,7 @@ It is an implementation of [wallpaperhub-template](https://github.com/dsimonov76
 |---|---|---|
 | [`platform/`](platform) | what the services share: request id, problem+json and localization, JWT validation, JSON logs, the management port, fail-fast configuration | written, **not yet built by anyone** ([docs/STATUS.md](docs/STATUS.md)) |
 | [`account/`](account) | account-service ([WP-S1](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md#wp-s1-account-service)) | profiles on PostgreSQL with a Redis cache and the gRPC `AccountService` (read, update with ETag, list, soft delete, audit rows), a transactional outbox published to Kafka as Avro, and avatar/banner linking verified with media-service; registration is still a stand-in. See [STATUS](docs/STATUS.md) |
-| [`media/`](media) | media-service ([WP-S2](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md#wp-s2-media-service)) | the read side over the seeded database (`GET /media/{id}`, list); uploads, the image pipeline and S3 follow in increments, planned in [STATUS](docs/STATUS.md) |
+| [`media/`](media) | media-service ([WP-S2](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md#wp-s2-media-service)) | the read side (`GET /media/{id}`, list) and uploads to object storage (S3 API: AWS SDK v2 against Silo); the image pipeline, idempotency, presigned URLs and delete follow in increments, planned in [STATUS](docs/STATUS.md) |
 | `catalog/`, `notification/` | WP-S3, S4 | not started |
 
 ## Toolchain

@@ -36,6 +36,29 @@ class MediaRepository {
         this.jdbc = jdbc;
     }
 
+    /** A new upload: the original is stored, nothing is known about the image yet (the pipeline fills in the rest). */
+    void insertProcessing(
+            String id,
+            UUID owner,
+            String purpose,
+            String originalKey,
+            String contentType,
+            long sizeBytes,
+            String sha256) {
+        jdbc.sql("""
+                        insert into media_asset (id, owner_id, purpose, status, original_key, content_type, size_bytes, sha256)
+                        values (:id, :owner, :purpose, 'PROCESSING', :key, :contentType, :size, :sha256)
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("purpose", purpose)
+                .param("key", originalKey)
+                .param("contentType", contentType)
+                .param("size", Long.valueOf(sizeBytes))
+                .param("sha256", sha256)
+                .update();
+    }
+
     Optional<AssetRow> find(String id) {
         return jdbc.sql("select " + COLUMNS + " from media_asset where id = :id")
                 .param("id", id)

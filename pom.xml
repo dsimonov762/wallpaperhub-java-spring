@@ -34,6 +34,9 @@
     <!-- Apache Avro: Spring Boot manages Kafka (kafka-clients) but not Avro. account-service writes the Confluent wire format itself (ADR 0003) because
          Confluent's serializer is not on Maven Central. 1.12.2 is the current release: it bounds allocations when reading, we only write. -->
     <avro.version>1.12.2</avro.version>
+    <!-- AWS SDK for Java v2, the S3 client of media-service: Spring Boot does not manage it. One property for the whole SDK through its BOM (below);
+         Renovate's Maven manager finds it through the BOM import. The version was taken from the "newer version" note of mvnrepository.com, not from a build. -->
+    <awssdk.version>2.54.2</awssdk.version>
   </properties>
 
   <modules>
@@ -128,6 +131,13 @@
         <groupId>org.apache.avro</groupId>
         <artifactId>avro</artifactId>
         <version>${avro.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${awssdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>

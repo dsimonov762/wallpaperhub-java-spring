@@ -71,7 +71,7 @@ A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, 
 
 ## Avatar and banner
 
-Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (Uploading is WP-S2 increment 2 and does not exist yet; until then link one of the seeded assets, see the next section. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)
+Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (An uploaded asset stays `PROCESSING` until WP-S2 increment 3, and account accepts `PROCESSING` assets but stores no URL for them; link one of the seeded assets, see the next section, to get a URL. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)
 
 ```
 TOKEN=$(.template/scripts/token.sh alice)
@@ -94,7 +94,13 @@ curl -si localhost:8102/api/v1/media/ast_01KWP0WGR0BVNKE6VGBVQBM5GG -H "authoriz
 curl -s 'localhost:8102/api/v1/media?purpose=AVATAR&sort=createdAt,asc' -H "authorization: Bearer $TOKEN" | jq '.items[].id'
 ```
 
-An asset of somebody else is 403 `media.asset-not-owned`; a service token (`.template/scripts/token.sh --client catalog-svc`) has the role `internal` and may read any asset. The variant URLs point into the public bucket (`S3_PUBLIC_BASE_URL`); the s3 seed job uploads the files. `POST /media` checks its parts and answers 501 until increment 2.
+An asset of somebody else is 403 `media.asset-not-owned`; a service token (`.template/scripts/token.sh --client catalog-svc`) has the role `internal` and may read any asset. The variant URLs point into the public bucket (`S3_PUBLIC_BASE_URL`); the s3 seed job uploads the files. Upload a picture (the file type is decided from its content; a text file named `.png` is a 415):
+
+```
+curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=AVATAR -F file=@avatar.png
+```
+
+The answer is `202` with `Location` and `{assetId, status: PROCESSING}`. The original is in the private bucket (Silo console `http://localhost:9001`, user and password `S3_ROOT_USER` and `S3_ROOT_PASSWORD` of `.env`, bucket `wallpaperhub-originals`). Until the pipeline exists (WP-S2 increment 3) the asset stays `PROCESSING`. With the storage stopped (`docker stop wallpaperhub-s3-1`) an upload is a 503 and reads keep working.
 
 ## Outbox and Kafka
 
