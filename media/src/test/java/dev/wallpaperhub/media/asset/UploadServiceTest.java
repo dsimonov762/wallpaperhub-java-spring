@@ -39,7 +39,11 @@ class UploadServiceTest {
         storage = new FakeStorage();
         idempotency = new FakeIdempotency();
         service = new UploadService(
-                new MediaRepository(jdbc), storage, CLOCK, idempotency, JsonMapper.builder().build());
+                new MediaRepository(jdbc),
+                storage,
+                CLOCK,
+                idempotency,
+                JsonMapper.builder().build());
     }
 
     private static MockMultipartFile file(byte[] content) {

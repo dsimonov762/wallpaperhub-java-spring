@@ -40,14 +40,16 @@ class S3ObjectStorageDownTest {
     @Test
     void aPresignedUrlNeedsNoStorageAndNamesThePublicAddress() {
         PresignedUrl url =
-                storage.presign(Bucket.ORIGINALS, "avatar/2026/11/ast_X/original.png", Duration.ofSeconds(300));
+                storage.presign(Bucket.ORIGINALS, "avatar/2026/11/ast_X/original.png", Duration.ofMinutes(5));
 
         assertThat(url.url())
                 .startsWith("http://localhost:9000/originals/avatar/2026/11/ast_X/original.png?")
                 .contains("X-Amz-Expires=300", "X-Amz-Signature=")
                 .doesNotContain("127.0.0.1")
                 .doesNotContain("secret");
-        assertThat(url.expiresAt()).isAfter(Instant.now().plusSeconds(290)).isBefore(Instant.now().plusSeconds(310));
+        assertThat(url.expiresAt())
+                .isAfter(Instant.now().plusSeconds(290))
+                .isBefore(Instant.now().plusSeconds(310));
     }
 
     @Test

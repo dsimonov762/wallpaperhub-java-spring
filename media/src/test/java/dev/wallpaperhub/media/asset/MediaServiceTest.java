@@ -194,7 +194,7 @@ class MediaServiceTest {
     void theOwnerGetsAPresignedUrlForTheOriginalInThePrivateBucket() {
         ready(1, ALICE, "WALLPAPER", "2026-07-01T10:00:00Z");
 
-        PresignedUrl url = service.presign(id(1), ALICE.toString(), "ORIGINAL", Duration.ofSeconds(300));
+        PresignedUrl url = service.presign(id(1), ALICE.toString(), "ORIGINAL", Duration.ofMinutes(5));
 
         assertThat(url.url()).isEqualTo("http://storage.test/originals/original/1");
         assertThat(url.expiresAt()).isEqualTo(Instant.parse("2026-11-30T10:05:00Z"));

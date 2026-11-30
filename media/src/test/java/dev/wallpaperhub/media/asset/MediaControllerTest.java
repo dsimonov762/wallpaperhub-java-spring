@@ -121,12 +121,15 @@ class MediaControllerTest {
     void theValidityOfAPresignedUrlIsBetweenAMinuteAndAnHour() {
         assertThatThrownBy(() -> controller.url(alice, ID, "ORIGINAL", 59))
                 .isInstanceOfSatisfying(
-                        ValidationFailedException.class, e -> assertThat(fields(e)).containsExactly("expiresIn"));
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("expiresIn"));
         assertThatThrownBy(() -> controller.url(alice, ID, "ORIGINAL", 3601))
                 .isInstanceOfSatisfying(
-                        ValidationFailedException.class, e -> assertThat(fields(e)).containsExactly("expiresIn"));
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("expiresIn"));
         assertThatThrownBy(() -> controller.url(alice, ID, "", 300))
                 .isInstanceOfSatisfying(
-                        ValidationFailedException.class, e -> assertThat(fields(e)).containsExactly("variant"));
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("variant"));
     }
 }

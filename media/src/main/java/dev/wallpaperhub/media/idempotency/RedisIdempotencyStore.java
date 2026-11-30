@@ -23,18 +23,20 @@ class RedisIdempotencyStore implements IdempotencyStore {
     static final Duration DONE_TTL = Duration.ofHours(24);
 
     /**
-     * Takes the key if it is free, in one step (a second request must never see a key without its hash); otherwise returns what is there
-     * ({@code HGETALL}, a flat list of names and values).
+     * Takes the key if it is free, in one step (a second request must never see a key without its hash); otherwise returns what is
+     * there ({@code HGETALL}, a flat list of names and values).
      */
-    @SuppressWarnings("rawtypes") // the script's result type is a list; Spring Data takes the class
-    private static final DefaultRedisScript<List> CLAIM = new DefaultRedisScript<>("""
+    private static final String CLAIM_SCRIPT = """
             if redis.call('EXISTS', KEYS[1]) == 1 then
               return redis.call('HGETALL', KEYS[1])
             end
             redis.call('HSET', KEYS[1], 'status', 'IN_PROGRESS', 'request_hash', ARGV[1])
             redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
             return {}
-            """, List.class);
+            """;
+
+    @SuppressWarnings("rawtypes") // the script's result type is a list; Spring Data takes the class
+    private static final DefaultRedisScript<List> CLAIM = new DefaultRedisScript<>(CLAIM_SCRIPT, List.class);
 
     private final StringRedisTemplate redis;
     private final JsonMapper mapper;
@@ -52,11 +54,8 @@ class RedisIdempotencyStore implements IdempotencyStore {
     public Claim claim(String principal, String key, String requestHash) {
         List<?> found;
         try {
-            found = redis.execute(
-                    CLAIM,
-                    List.of(redisKey(principal, key)),
-                    requestHash,
-                    Long.toString(IN_PROGRESS_TTL.toSeconds()));
+            List<String> keys = List.of(redisKey(principal, key));
+            found = redis.execute(CLAIM, keys, requestHash, Long.toString(IN_PROGRESS_TTL.toSeconds()));
         } catch (DataAccessException e) {
             throw unavailable(e);
         }
@@ -83,14 +82,12 @@ class RedisIdempotencyStore implements IdempotencyStore {
     public void complete(String principal, String key, StoredResponse response) {
         String redisKey = redisKey(principal, key);
         try {
-            redis.opsForHash()
-                    .putAll(
-                            redisKey,
-                            Map.of(
-                                    "status", "DONE",
-                                    "response_status", Integer.toString(response.status()),
-                                    "response_headers", mapper.writeValueAsString(response.headers()),
-                                    "response_body", response.body()));
+            Map<String, String> fields = new HashMap<>();
+            fields.put("status", "DONE");
+            fields.put("response_status", Integer.toString(response.status()));
+            fields.put("response_headers", mapper.writeValueAsString(response.headers()));
+            fields.put("response_body", response.body());
+            redis.opsForHash().putAll(redisKey, fields);
             redis.expire(redisKey, DONE_TTL);
         } catch (DataAccessException e) {
             throw unavailable(e);

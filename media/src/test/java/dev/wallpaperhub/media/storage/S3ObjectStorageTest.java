@@ -125,7 +125,7 @@ class S3ObjectStorageTest {
         storage.put(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Y/original.png", data, "image/png", null);
 
         PresignedUrl url =
-                storage.presign(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Y/original.png", Duration.ofSeconds(120));
+                storage.presign(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Y/original.png", Duration.ofMinutes(2));
 
         HttpResponse<byte[]> response = HttpClient.newHttpClient()
                 .send(HttpRequest.newBuilder(URI.create(url.url())).build(), HttpResponse.BodyHandlers.ofByteArray());
@@ -134,7 +134,8 @@ class S3ObjectStorageTest {
         // the same object without the signature is refused
         HttpResponse<byte[]> bare = HttpClient.newHttpClient()
                 .send(
-                        HttpRequest.newBuilder(URI.create(url.url().substring(0, url.url().indexOf('?'))))
+                        HttpRequest.newBuilder(URI.create(
+                                        url.url().substring(0, url.url().indexOf('?'))))
                                 .build(),
                         HttpResponse.BodyHandlers.ofByteArray());
         assertThat(bare.statusCode()).isEqualTo(403);
