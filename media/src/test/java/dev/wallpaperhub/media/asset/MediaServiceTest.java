@@ -264,7 +264,8 @@ class MediaServiceTest {
 
         assertThat(storage.originals).containsOnlyKeys("ORIGINALS/original/2");
         assertThat(count()).isEqualTo(1);
-        long variants = jdbc.sql("select count(*) from media_variant").query(Long.class).single();
+        long variants =
+                jdbc.sql("select count(*) from media_variant").query(Long.class).single();
         assertThat(variants).isZero();
     }
 

@@ -137,7 +137,8 @@ class RedisIdempotencyStoreTest {
         try (var pool = Executors.newFixedThreadPool(8)) {
             var futures = new ArrayList<Future<Outcome>>();
             for (int i = 0; i < 8; i++) {
-                futures.add(pool.submit(() -> store.claim(ALICE, "race", "hash-a").outcome()));
+                futures.add(
+                        pool.submit(() -> store.claim(ALICE, "race", "hash-a").outcome()));
             }
             long proceeded = 0;
             for (var future : futures) {
