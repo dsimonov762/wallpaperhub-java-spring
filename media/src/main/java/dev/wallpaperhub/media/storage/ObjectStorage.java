@@ -12,6 +12,12 @@ public interface ObjectStorage {
     /** Removes an object; an object that is not there is not an error. */
     void delete(Bucket bucket, String key);
 
+    /**
+     * A URL that lets whoever holds it read one object for {@code validity}. It is computed locally, so it works while the storage is down,
+     * and it names the <em>public</em> address of the storage (the one a browser can reach), not the one of the Docker network.
+     */
+    PresignedUrl presign(Bucket bucket, String key, java.time.Duration validity);
+
     /** Whether the buckets can be reached; for {@code /health/ready}. */
     boolean reachable();
 }

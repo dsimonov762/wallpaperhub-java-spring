@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.storage;
 
+import dev.wallpaperhub.media.MediaProperties;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -12,6 +13,7 @@ import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(S3Properties.class)
@@ -39,9 +41,33 @@ class S3Configuration {
                 .build();
     }
 
+    /**
+     * Signs the URLs that leave the service. They must name the address a browser reaches the storage at ({@code localhost:9000}), not the
+     * one of the Docker network ({@code s3:9000}): the host is part of the signature. That address is the scheme, host and port of
+     * {@code S3_PUBLIC_BASE_URL}. Signing needs no network call.
+     */
+    @Bean(destroyMethod = "close")
+    S3Presigner s3Presigner(S3Properties properties, MediaProperties media) {
+        return S3Presigner.builder()
+                .endpointOverride(publicEndpoint(media.publicBaseUrl()))
+                .region(Region.of(properties.region()))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(properties.accessKey(), properties.secretKey())))
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(properties.pathStyle())
+                        .build())
+                .build();
+    }
+
+    /** {@code http://localhost:9000/wallpaperhub-media} is served by {@code http://localhost:9000}. */
+    static URI publicEndpoint(String publicBaseUrl) {
+        URI base = URI.create(publicBaseUrl);
+        return URI.create(base.getScheme() + "://" + base.getAuthority());
+    }
+
     @Bean
-    ObjectStorage objectStorage(S3Client client, S3Properties properties) {
-        return new S3ObjectStorage(client, properties);
+    ObjectStorage objectStorage(S3Client client, S3Presigner presigner, S3Properties properties) {
+        return new S3ObjectStorage(client, presigner, properties);
     }
 
     @Bean

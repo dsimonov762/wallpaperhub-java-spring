@@ -32,7 +32,7 @@ class MediaControllerTest {
 
     @Test
     void anUploadWithoutFileAndWithAnUnknownPurposeNamesBothFields() {
-        assertThatThrownBy(() -> controller.upload(alice, null, "BOGUS"))
+        assertThatThrownBy(() -> controller.upload(alice, null, "BOGUS", null))
                 .isInstanceOfSatisfying(
                         ValidationFailedException.class,
                         e -> assertThat(fields(e)).containsExactly("file", "purpose"));
@@ -42,7 +42,7 @@ class MediaControllerTest {
     void anUploadWithoutPurposeIsRefused() {
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
 
-        assertThatThrownBy(() -> controller.upload(alice, file, null))
+        assertThatThrownBy(() -> controller.upload(alice, file, null, null))
                 .isInstanceOfSatisfying(
                         ValidationFailedException.class,
                         e -> assertThat(fields(e)).containsExactly("purpose"));
@@ -51,9 +51,10 @@ class MediaControllerTest {
     @Test
     void aValidUploadIsAcceptedWithALocation() {
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
-        when(uploads.upload(eq(ALICE), eq(Purpose.AVATAR), any())).thenReturn(new UploadAccepted(ID, "PROCESSING"));
+        when(uploads.upload(eq(ALICE), eq(Purpose.AVATAR), any(), eq("key-1")))
+                .thenReturn(new UploadAccepted(ID, "PROCESSING"));
 
-        var response = controller.upload(alice, file, "AVATAR");
+        var response = controller.upload(alice, file, "AVATAR", "key-1");
 
         assertThat(response.getStatusCode().value()).isEqualTo(202);
         assertThat(response.getHeaders().getLocation()).hasToString("/api/v1/media/" + ID);
@@ -64,7 +65,9 @@ class MediaControllerTest {
     void aSubjectThatIsNotAUuidCannotUpload() {
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
 
-        assertThatThrownBy(() -> controller.upload(new TestingAuthenticationToken("not-a-uuid", null), file, "AVATAR"))
+        TestingAuthenticationToken stranger = new TestingAuthenticationToken("not-a-uuid", null);
+
+        assertThatThrownBy(() -> controller.upload(stranger, file, "AVATAR", null))
                 .isInstanceOfSatisfying(
                         AppException.class, e -> assertThat(e.status()).isEqualTo(403));
     }
@@ -100,5 +103,33 @@ class MediaControllerTest {
         assertThatThrownBy(() -> MediaService.newestFirst("size,desc"))
                 .isInstanceOfSatisfying(
                         AppException.class, e -> assertThat(e.code()).isEqualTo("pagination.sort-not-allowed"));
+    }
+
+    @Test
+    void anIdempotencyKeyOfTheWrongFormatIsRefused() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", new byte[] {1});
+
+        for (String key : new String[] {"", "has space", "ümlaut", "x".repeat(65)}) {
+            assertThatThrownBy(() -> controller.upload(alice, file, "AVATAR", key))
+                    .isInstanceOfSatisfying(
+                            ValidationFailedException.class,
+                            e -> assertThat(fields(e)).containsExactly("Idempotency-Key"));
+        }
+    }
+
+    @Test
+    void theValidityOfAPresignedUrlIsBetweenAMinuteAndAnHour() {
+        assertThatThrownBy(() -> controller.url(alice, ID, "ORIGINAL", 59))
+                .isInstanceOfSatisfying(
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("expiresIn"));
+        assertThatThrownBy(() -> controller.url(alice, ID, "ORIGINAL", 3601))
+                .isInstanceOfSatisfying(
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("expiresIn"));
+        assertThatThrownBy(() -> controller.url(alice, ID, "", 300))
+                .isInstanceOfSatisfying(
+                        ValidationFailedException.class,
+                        e -> assertThat(fields(e)).containsExactly("variant"));
     }
 }

@@ -1,20 +1,25 @@
 package dev.wallpaperhub.media.asset;
 
+import dev.wallpaperhub.media.storage.PresignedUrl;
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
 import dev.wallpaperhub.platform.web.Pagination;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -22,12 +27,15 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * The operations of contracts/openapi/media.yaml: {@code GET /media/{id}}, {@code GET /media} and the upload. The upload stores the
- * original and answers 202; the pipeline, {@code DELETE} and the presigned URL are later increments of WP-S2.
+ * The operations of contracts/openapi/media.yaml: {@code GET /media/{id}}, {@code GET /media}, the upload (it stores the original and
+ * answers 202; the pipeline is a later increment of WP-S2), {@code GET /media/{id}/url} and {@code DELETE /media/{id}}.
  */
 @RestController
 @RequestMapping("/api/v1/media")
 class MediaController {
+
+    /** {@code IdempotencyKey} of common.yaml. */
+    private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
     private static final String ROLE_INTERNAL = "ROLE_internal";
     private static final List<String> PURPOSES = List.of("AVATAR", "BANNER", "WALLPAPER");
@@ -45,6 +53,34 @@ class MediaController {
     ResponseEntity<MediaAssetResponse> get(Authentication authentication, @PathVariable String id) {
         AssetView view = service.get(id, authentication.getName(), hasRole(authentication, ROLE_INTERNAL));
         return ResponseEntity.ok().eTag(Long.toString(view.version())).body(view.asset());
+    }
+
+    @GetMapping("/{id}/url")
+    PresignedUrl url(
+            Authentication authentication,
+            @PathVariable String id,
+            @RequestParam(defaultValue = "ORIGINAL") String variant,
+            @RequestParam(defaultValue = "300") int expiresIn) {
+        List<Issue> issues = new ArrayList<>();
+        if (variant.isEmpty() || variant.length() > 32) {
+            issues.add(new Issue("variant", "Size", Map.of("min", 1, "max", 32)));
+        }
+        if (expiresIn < 60) {
+            issues.add(new Issue("expiresIn", "Min", Map.of("min", 60)));
+        }
+        if (expiresIn > 3600) {
+            issues.add(new Issue("expiresIn", "Max", Map.of("max", 3600)));
+        }
+        if (!issues.isEmpty()) {
+            throw new ValidationFailedException(issues);
+        }
+        return service.presign(id, authentication.getName(), variant, Duration.ofSeconds(expiresIn));
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(Authentication authentication, @PathVariable String id) {
+        service.delete(id, authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping
@@ -77,8 +113,12 @@ class MediaController {
     ResponseEntity<UploadAccepted> upload(
             Authentication authentication,
             @RequestPart(name = "file", required = false) MultipartFile file,
-            @RequestParam(name = "purpose", required = false) String purpose) {
+            @RequestParam(name = "purpose", required = false) String purpose,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         List<Issue> issues = new ArrayList<>();
+        if (idempotencyKey != null && !IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
+            issues.add(new Issue("Idempotency-Key", "Pattern"));
+        }
         if (file == null || file.isEmpty()) {
             issues.add(new Issue("file", "NotNull"));
         }
@@ -90,7 +130,8 @@ class MediaController {
         if (!issues.isEmpty()) {
             throw new ValidationFailedException(issues);
         }
-        UploadAccepted accepted = uploads.upload(callerId(authentication), Purpose.valueOf(purpose), file);
+        UploadAccepted accepted =
+                uploads.upload(callerId(authentication), Purpose.valueOf(purpose), file, idempotencyKey);
         return ResponseEntity.accepted()
                 .location(URI.create("/api/v1/media/" + accepted.assetId()))
                 .body(accepted);

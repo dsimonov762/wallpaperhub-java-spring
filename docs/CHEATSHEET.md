@@ -102,6 +102,21 @@ curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -
 
 The answer is `202` with `Location` and `{assetId, status: PROCESSING}`. The original is in the private bucket (Silo console `http://localhost:9001`, user and password `S3_ROOT_USER` and `S3_ROOT_PASSWORD` of `.env`, bucket `wallpaperhub-originals`). Until the pipeline exists (WP-S2 increment 3) the asset stays `PROCESSING`. With the storage stopped (`docker stop wallpaperhub-s3-1`) an upload is a 503 and reads keep working.
 
+Idempotent upload, a presigned URL for the private original, and delete (WP-S2 increment 2b):
+
+```
+KEY=$(uuidgen)
+curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -F purpose=AVATAR -F file=@avatar.png   # 202
+curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -F purpose=AVATAR -F file=@avatar.png   # the same 202, no second asset
+curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -F purpose=BANNER -F file=@avatar.png   # 409 idempotency.key-reused
+docker exec wallpaperhub-redis-1 redis-cli --scan --pattern "idem:media:*"   # then: redis-cli hgetall <that key>
+ID=ast_...   # the assetId of the answer
+URL=$(curl -s "localhost:8102/api/v1/media/$ID/url?expiresIn=120" -H "authorization: Bearer $TOKEN" | jq -r .url); curl -s -o /dev/null -w '%{http_code}\n' "$URL"
+curl -si -X DELETE localhost:8102/api/v1/media/$ID -H "authorization: Bearer $TOKEN"   # 204, the objects are gone from Silo
+```
+
+The key is 1 to 64 characters of `A-Za-z0-9_-` and is kept for 24 hours. The presigned URL is signed for the public address (`S3_PUBLIC_BASE_URL`), so a browser on the host can open it; `variant=AVATAR_512` (any variant the asset has) points into the public bucket instead. Only the owner may ask for a URL or delete.
+
 ## Outbox and Kafka
 
 The relay publishes the rows of `outbox_event` as Avro (Confluent wire format) to the topic of each row. Change a display name, then look:

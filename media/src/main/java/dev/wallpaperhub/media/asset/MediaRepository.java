@@ -18,7 +18,7 @@ class MediaRepository {
     record Slice(List<AssetRow> items, long total) {}
 
     private static final String COLUMNS = """
-            id, owner_id, purpose, status, content_type, size_bytes, width, height, blurhash,
+            id, owner_id, purpose, status, original_key, content_type, size_bytes, width, height, blurhash,
             palette::text as palette, reject_reason, created_at, updated_at, version
             """;
 
@@ -57,6 +57,11 @@ class MediaRepository {
                 .param("size", Long.valueOf(sizeBytes))
                 .param("sha256", sha256)
                 .update();
+    }
+
+    /** The row; its variants go with it ({@code on delete cascade} of media_variant). */
+    void delete(String id) {
+        jdbc.sql("delete from media_asset where id = :id").param("id", id).update();
     }
 
     Optional<AssetRow> find(String id) {
@@ -114,6 +119,7 @@ class MediaRepository {
                 rs.getObject("owner_id", UUID.class),
                 rs.getString("purpose"),
                 rs.getString("status"),
+                rs.getString("original_key"),
                 rs.getString("content_type"),
                 rs.getLong("size_bytes"),
                 rs.getObject("width", Integer.class),
