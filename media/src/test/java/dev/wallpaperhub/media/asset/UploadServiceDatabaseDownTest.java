@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
+import tools.jackson.databind.json.JsonMapper;
 
 /** No Docker needed: the row cannot be written, so the original that was stored a moment ago must not stay behind. */
 class UploadServiceDatabaseDownTest {
@@ -26,10 +27,14 @@ class UploadServiceDatabaseDownTest {
                 .insertProcessing(any(), any(), any(), any(), any(), anyLong(), any());
         FakeStorage storage = new FakeStorage();
         UploadService service = new UploadService(
-                repository, storage, Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC));
+                repository,
+                storage,
+                Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC),
+                new FakeIdempotency(),
+                JsonMapper.builder().build());
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", ImageSnifferTest.png());
 
-        assertThatThrownBy(() -> service.upload(UUID.randomUUID(), Purpose.WALLPAPER, file))
+        assertThatThrownBy(() -> service.upload(UUID.randomUUID(), Purpose.WALLPAPER, file, null))
                 .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(storage.originals).isEmpty();
     }

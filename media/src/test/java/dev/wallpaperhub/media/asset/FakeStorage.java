@@ -2,7 +2,11 @@ package dev.wallpaperhub.media.asset;
 
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectStorage;
+import dev.wallpaperhub.media.storage.PresignedUrl;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -45,6 +49,13 @@ final class FakeStorage implements ObjectStorage {
             throw AppException.dependencyDown("storage");
         }
         originals.remove(bucket + "/" + key);
+    }
+
+    @Override
+    public PresignedUrl presign(Bucket bucket, String key, Duration validity) {
+        return new PresignedUrl(
+                "http://storage.test/" + bucket.name().toLowerCase(Locale.ROOT) + "/" + key,
+                Instant.parse("2026-11-30T10:00:00Z").plus(validity));
     }
 
     @Override

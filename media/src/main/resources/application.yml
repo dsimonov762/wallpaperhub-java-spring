@@ -9,6 +9,14 @@ spring:
     hikari:
       maximum-pool-size: 10
       connection-timeout: 2000       # ms: a dead database must fail a request (and /health/ready) quickly, not hang it
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      timeout: 500ms                 # a command; an idempotent upload that cannot reach Redis is a 503, so not too patient
+      connect-timeout: 500ms
+      repositories:
+        enabled: false               # only StringRedisTemplate, no Spring Data repositories
   servlet:
     multipart:
       max-file-size: 35MB            # the gateway lets 35 MiB through; the limit of each purpose (5, 8, 30 MB) is checked by the service, with its own error code

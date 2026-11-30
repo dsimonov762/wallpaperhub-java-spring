@@ -3,6 +3,12 @@ package dev.wallpaperhub.media.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.wallpaperhub.media.MediaProperties;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -16,6 +22,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** The S3 client against the image of the template's Compose file (PGSTY Silo), with the settings of the real service. */
 @EnabledIf("dockerAvailable")
@@ -28,6 +35,7 @@ class S3ObjectStorageTest {
 
     private static GenericContainer<?> silo;
     private static S3Client client;
+    private static S3Presigner presigner;
     private static S3ObjectStorage storage;
 
     static boolean dockerAvailable() {
@@ -55,16 +63,22 @@ class S3ObjectStorageTest {
                 PASSWORD,
                 "originals",
                 "public");
-        client = new S3Configuration().s3Client(properties);
+        S3Configuration configuration = new S3Configuration();
+        client = configuration.s3Client(properties);
+        // here the public address is the one of the container: the test fetches the URL itself
+        presigner = configuration.s3Presigner(properties, new MediaProperties(properties.endpoint() + "/public"));
         client.createBucket(CreateBucketRequest.builder().bucket("originals").build());
         client.createBucket(CreateBucketRequest.builder().bucket("public").build());
-        storage = new S3ObjectStorage(client, properties);
+        storage = new S3ObjectStorage(client, presigner, properties);
     }
 
     @AfterAll
     static void stop() {
         if (client != null) {
             client.close();
+        }
+        if (presigner != null) {
+            presigner.close();
         }
         if (silo != null) {
             silo.stop();
@@ -103,6 +117,27 @@ class S3ObjectStorageTest {
                         .key("avatar/2026/11/ast_X/avatar_48.webp")
                         .build()))
                 .isInstanceOf(NoSuchKeyException.class);
+    }
+
+    @Test
+    void aPresignedUrlReadsAPrivateObjectWithoutCredentials() throws Exception {
+        byte[] data = {9, 8, 7, 6};
+        storage.put(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Y/original.png", data, "image/png", null);
+
+        PresignedUrl url =
+                storage.presign(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Y/original.png", Duration.ofSeconds(120));
+
+        HttpResponse<byte[]> response = HttpClient.newHttpClient()
+                .send(HttpRequest.newBuilder(URI.create(url.url())).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(data);
+        // the same object without the signature is refused
+        HttpResponse<byte[]> bare = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create(url.url().substring(0, url.url().indexOf('?'))))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(bare.statusCode()).isEqualTo(403);
     }
 
     @Test

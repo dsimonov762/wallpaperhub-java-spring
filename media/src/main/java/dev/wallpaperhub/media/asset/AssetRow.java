@@ -3,12 +3,13 @@ package dev.wallpaperhub.media.asset;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A row of {@code media_asset} without the columns the read side does not show (original_key, sha256, phash). {@code palette} is the jsonb as text. */
+/** A row of {@code media_asset} without the columns that are not needed yet (sha256, phash); {@code originalKey} is never shown to a client. {@code palette} is the jsonb as text. */
 record AssetRow(
         String id,
         UUID ownerId,
         String purpose,
         String status,
+        String originalKey,
         String contentType,
         long sizeBytes,
         Integer width,

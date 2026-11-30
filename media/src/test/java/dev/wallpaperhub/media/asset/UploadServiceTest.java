@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The upload on a real PostgreSQL with the schema of contracts/db-schema and an object storage in memory. */
 @EnabledIf("dev.wallpaperhub.media.asset.PostgresSupport#dockerAvailable")
@@ -27,6 +28,7 @@ class UploadServiceTest {
 
     private JdbcClient jdbc;
     private FakeStorage storage;
+    private FakeIdempotency idempotency;
     private UploadService service;
 
     @BeforeEach
@@ -35,7 +37,9 @@ class UploadServiceTest {
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
         storage = new FakeStorage();
-        service = new UploadService(new MediaRepository(jdbc), storage, CLOCK);
+        idempotency = new FakeIdempotency();
+        service = new UploadService(
+                new MediaRepository(jdbc), storage, CLOCK, idempotency, JsonMapper.builder().build());
     }
 
     private static MockMultipartFile file(byte[] content) {
@@ -54,7 +58,7 @@ class UploadServiceTest {
     void aPngIsStoredAndAnAssetIsProcessing() throws Exception {
         byte[] png = ImageSnifferTest.png();
 
-        UploadAccepted accepted = service.upload(ALICE, Purpose.WALLPAPER, file(png));
+        UploadAccepted accepted = service.upload(ALICE, Purpose.WALLPAPER, file(png), null);
 
         assertThat(accepted.status()).isEqualTo("PROCESSING");
         assertThat(accepted.assetId()).matches("^ast_[0-9A-HJKMNP-TV-Z]{26}$");
@@ -79,7 +83,7 @@ class UploadServiceTest {
 
     @Test
     void theTypeIsTheContentNotTheNameTheClientSent() {
-        UploadAccepted accepted = service.upload(ALICE, Purpose.AVATAR, file(ImageSnifferTest.webp()));
+        UploadAccepted accepted = service.upload(ALICE, Purpose.AVATAR, file(ImageSnifferTest.webp()), null);
 
         assertThat(row(accepted.assetId())).containsEntry("content_type", "image/webp");
     }
@@ -89,7 +93,7 @@ class UploadServiceTest {
         MockMultipartFile text =
                 new MockMultipartFile("file", "a.png", "image/png", "not an image".getBytes(StandardCharsets.UTF_8));
 
-        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text))
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text, null))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(415);
                     assertThat(e.code()).isEqualTo("media.unsupported-type");
@@ -105,12 +109,12 @@ class UploadServiceTest {
     void avifIsOnlyForWallpapers() {
         byte[] avif = ImageSnifferTest.ftyp("avif", "mif1");
 
-        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, file(avif)))
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, file(avif), null))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(415);
                     assertThat(e.args().get("allowed")).isEqualTo("image/jpeg, image/png, image/webp");
                 });
-        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(avif)).status())
+        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(avif), null).status())
                 .isEqualTo("PROCESSING");
     }
 
@@ -119,14 +123,14 @@ class UploadServiceTest {
         byte[] big = new byte[5_000_001];
         System.arraycopy(ImageSnifferTest.png(), 0, big, 0, 8);
 
-        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, file(big)))
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, file(big), null))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(413);
                     assertThat(e.code()).isEqualTo("media.file-too-large");
                     assertThat(e.args()).containsEntry("maxSize", 5);
                 });
         // the same file is fine as a wallpaper (30 MB)
-        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(big)).assetId())
+        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(big), null).assetId())
                 .startsWith("ast_");
         assertThat(storage.originals).hasSize(1);
     }
@@ -135,12 +139,104 @@ class UploadServiceTest {
     void aStorageThatCannotBeReachedIsA503AndNoRowIsWritten() {
         storage.down = true;
 
-        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png())))
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), null))
                 .isInstanceOfSatisfying(
                         AppException.class, e -> assertThat(e.status()).isEqualTo(503));
         assertThat(jdbc.sql("select count(*) from media_asset")
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    private long rows() {
+        return jdbc.sql("select count(*) from media_asset").query(Long.class).single();
+    }
+
+    @Test
+    void theSameRequestWithTheSameKeyGetsTheFirstAnswerAndStoresNothingTwice() {
+        byte[] png = ImageSnifferTest.png();
+
+        UploadAccepted first = service.upload(ALICE, Purpose.WALLPAPER, file(png), "retry-1");
+        UploadAccepted second = service.upload(ALICE, Purpose.WALLPAPER, file(png), "retry-1");
+
+        assertThat(second).isEqualTo(first);
+        assertThat(rows()).isEqualTo(1);
+        assertThat(storage.originals).hasSize(1);
+    }
+
+    @Test
+    void theSameKeyForAnotherFileOrAnotherPurposeIsRefused() {
+        service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), "retry-2");
+
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.jpeg()), "retry-2"))
+                .isInstanceOfSatisfying(AppException.class, e -> {
+                    assertThat(e.status()).isEqualTo(409);
+                    assertThat(e.code()).isEqualTo("idempotency.key-reused");
+                });
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, file(ImageSnifferTest.png()), "retry-2"))
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.code()).isEqualTo("idempotency.key-reused"));
+        assertThat(rows()).isEqualTo(1);
+    }
+
+    @Test
+    void aRetryWhileTheFirstRequestStillRunsIsRefused() {
+        // the first request has claimed the key and has not finished
+        byte[] png = ImageSnifferTest.png();
+        String contentHash = HexFormat.of().formatHex(sha256(png));
+        String requestHash = HexFormat.of()
+                .formatHex(sha256(("POST /api/v1/media WALLPAPER " + contentHash).getBytes(StandardCharsets.UTF_8)));
+        idempotency.claim(ALICE.toString(), "running", requestHash);
+
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(png), "running"))
+                .isInstanceOfSatisfying(AppException.class, e -> {
+                    assertThat(e.status()).isEqualTo(409);
+                    assertThat(e.code()).isEqualTo("idempotency.in-progress");
+                });
+        assertThat(rows()).isZero();
+    }
+
+    @Test
+    void aFailedRequestGivesTheKeyBackSoTheRetryRuns() {
+        storage.down = true;
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), "again"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(idempotency.holds(ALICE.toString(), "again")).isFalse();
+
+        storage.down = false;
+
+        assertThat(service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), "again").status())
+                .isEqualTo("PROCESSING");
+        assertThat(rows()).isEqualTo(1);
+    }
+
+    @Test
+    void aRefusedFileDoesNotTakeTheKey() {
+        MockMultipartFile text =
+                new MockMultipartFile("file", "a.png", "image/png", "no".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text, "never-used"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(415));
+        assertThat(idempotency.holds(ALICE.toString(), "never-used")).isFalse();
+    }
+
+    @Test
+    void theKeyOfOneUserIsNotTheKeyOfAnother() {
+        UUID bob = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        byte[] png = ImageSnifferTest.png();
+
+        UploadAccepted alices = service.upload(ALICE, Purpose.WALLPAPER, file(png), "same-key");
+        UploadAccepted bobs = service.upload(bob, Purpose.WALLPAPER, file(png), "same-key");
+
+        assertThat(bobs.assetId()).isNotEqualTo(alices.assetId());
+        assertThat(rows()).isEqualTo(2);
+    }
+
+    private static byte[] sha256(byte[] data) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

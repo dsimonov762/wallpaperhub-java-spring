@@ -1,14 +1,19 @@
 package dev.wallpaperhub.media.storage;
 
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 /** {@link ObjectStorage} on an S3 API: the AWS SDK for Java v2 against Silo (or any S3). */
 public class S3ObjectStorage implements ObjectStorage {
@@ -16,10 +21,12 @@ public class S3ObjectStorage implements ObjectStorage {
     private static final Logger LOG = LoggerFactory.getLogger(S3ObjectStorage.class);
 
     private final S3Client s3;
+    private final S3Presigner presigner;
     private final S3Properties properties;
 
-    public S3ObjectStorage(S3Client s3, S3Properties properties) {
+    public S3ObjectStorage(S3Client s3, S3Presigner presigner, S3Properties properties) {
         this.s3 = s3;
+        this.presigner = presigner;
         this.properties = properties;
     }
 
@@ -47,6 +54,22 @@ public class S3ObjectStorage implements ObjectStorage {
                     .build());
         } catch (SdkException e) {
             throw unavailable("delete", e);
+        }
+    }
+
+    @Override
+    public PresignedUrl presign(Bucket bucket, String key, Duration validity) {
+        try {
+            PresignedGetObjectRequest presigned = presigner.presignGetObject(GetObjectPresignRequest.builder()
+                    .signatureDuration(validity)
+                    .getObjectRequest(GetObjectRequest.builder()
+                            .bucket(properties.bucketName(bucket))
+                            .key(key)
+                            .build())
+                    .build());
+            return new PresignedUrl(presigned.url().toString(), presigned.expiration());
+        } catch (SdkException e) {
+            throw unavailable("presign", e);
         }
     }
 

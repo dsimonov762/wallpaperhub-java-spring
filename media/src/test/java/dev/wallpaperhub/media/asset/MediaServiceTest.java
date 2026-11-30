@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.wallpaperhub.media.MediaProperties;
+import dev.wallpaperhub.media.storage.PresignedUrl;
 import dev.wallpaperhub.platform.problem.AppException;
+import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +27,7 @@ class MediaServiceTest {
     private static final String BASE = "http://localhost:9000/wallpaperhub-media";
 
     private JdbcClient jdbc;
+    private FakeStorage storage;
     private MediaService service;
 
     @BeforeEach
@@ -31,10 +35,12 @@ class MediaServiceTest {
         jdbc = JdbcClient.create(PostgresSupport.dataSource());
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
+        storage = new FakeStorage();
         service = new MediaService(
                 new MediaRepository(jdbc),
                 new MediaProperties(BASE),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                storage);
     }
 
     /** A valid asset id: {@code ast_} and 26 characters of the ULID alphabet. */
@@ -182,5 +188,86 @@ class MediaServiceTest {
         assertThat(second.items()).extracting(MediaAssetResponse::id).containsExactly(id(3), id(2));
         assertThat(service.list(ALICE, null, null, true, 5, 2).items()).isEmpty();
         assertThat(service.list(BOB, null, null, true, 0, 20).totalPages()).isZero();
+    }
+
+    @Test
+    void theOwnerGetsAPresignedUrlForTheOriginalInThePrivateBucket() {
+        ready(1, ALICE, "WALLPAPER", "2026-07-01T10:00:00Z");
+
+        PresignedUrl url = service.presign(id(1), ALICE.toString(), "ORIGINAL", Duration.ofSeconds(300));
+
+        assertThat(url.url()).isEqualTo("http://storage.test/originals/original/1");
+        assertThat(url.expiresAt()).isEqualTo(Instant.parse("2026-11-30T10:05:00Z"));
+    }
+
+    @Test
+    void aVariantIsPresignedInThePublicBucketAndAnUnknownOneNamesTheChoices() {
+        ready(1, ALICE, "AVATAR", "2026-07-01T10:00:00Z");
+        variant(1, "AVATAR_512", "avatar/512/" + id(1));
+
+        assertThat(service.presign(id(1), ALICE.toString(), "AVATAR_512", Duration.ofSeconds(60)).url())
+                .isEqualTo("http://storage.test/public/avatar/512/" + id(1));
+        assertThatThrownBy(() -> service.presign(id(1), ALICE.toString(), "WIDE", Duration.ofSeconds(60)))
+                .isInstanceOfSatisfying(ValidationFailedException.class, e -> assertThat(e.issues())
+                        .singleElement()
+                        .satisfies(issue -> {
+                            assertThat(issue.field()).isEqualTo("variant");
+                            assertThat(issue.code()).isEqualTo("OneOf");
+                            assertThat(issue.args()).containsEntry("allowed", "ORIGINAL, AVATAR_512");
+                        }));
+    }
+
+    @Test
+    void presignAndDeleteAreForTheOwnerOnlyAndNeedAnAssetThatExists() {
+        ready(1, ALICE, "AVATAR", "2026-07-01T10:00:00Z");
+
+        assertThatThrownBy(() -> service.presign(id(1), BOB.toString(), "ORIGINAL", Duration.ofSeconds(60)))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(403));
+        assertThatThrownBy(() -> service.delete(id(1), BOB.toString()))
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.code()).isEqualTo("media.asset-not-owned"));
+        assertThatThrownBy(() -> service.delete(id(99), ALICE.toString()))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(404));
+        assertThatThrownBy(() -> service.presign("nope", ALICE.toString(), "ORIGINAL", Duration.ofSeconds(60)))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(404));
+        assertThat(count()).isEqualTo(1);
+    }
+
+    @Test
+    void deletingRemovesTheObjectsAndTheRowWithItsVariants() {
+        ready(1, ALICE, "AVATAR", "2026-07-01T10:00:00Z");
+        ready(2, ALICE, "AVATAR", "2026-07-02T10:00:00Z");
+        variant(1, "AVATAR_512", "avatar/512/" + id(1));
+        variant(1, "AVATAR_128", "avatar/128/" + id(1));
+        for (String key : new String[] {
+            "ORIGINALS/original/1", "PUBLIC/avatar/512/" + id(1), "PUBLIC/avatar/128/" + id(1), "ORIGINALS/original/2"
+        }) {
+            storage.originals.put(key, new FakeStorage.Stored(new byte[] {1}, "image/png"));
+        }
+
+        service.delete(id(1), ALICE.toString());
+
+        assertThat(storage.originals).containsOnlyKeys("ORIGINALS/original/2");
+        assertThat(count()).isEqualTo(1);
+        assertThat(jdbc.sql("select count(*) from media_variant").query(Long.class).single())
+                .isZero();
+    }
+
+    @Test
+    void aStorageThatFailsLeavesTheAssetSoTheSameRequestCanBeRepeated() {
+        ready(1, ALICE, "AVATAR", "2026-07-01T10:00:00Z");
+        storage.down = true;
+
+        assertThatThrownBy(() -> service.delete(id(1), ALICE.toString()))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(count()).isEqualTo(1);
+
+        storage.down = false;
+        service.delete(id(1), ALICE.toString());
+        assertThat(count()).isZero();
+    }
+
+    private long count() {
+        return jdbc.sql("select count(*) from media_asset").query(Long.class).single();
     }
 }
