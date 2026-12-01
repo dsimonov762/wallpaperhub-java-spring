@@ -83,7 +83,9 @@ final class FakeStorage implements ObjectStorage {
         for (Map.Entry<String, Stored> entry : originals.entrySet()) {
             if (entry.getKey().startsWith(prefix)) {
                 visitor.accept(new StoredObject(
-                        entry.getKey().substring(prefix.length()), Instant.EPOCH, entry.getValue().data().length));
+                        entry.getKey().substring(prefix.length()),
+                        Instant.EPOCH,
+                        entry.getValue().data().length));
             }
         }
     }

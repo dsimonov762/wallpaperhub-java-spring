@@ -68,8 +68,9 @@ public class S3ObjectStorage implements ObjectStorage {
 
     @Override
     public void scan(Bucket bucket, Consumer<StoredObject> visitor) {
-        ListObjectsV2Request request =
-                ListObjectsV2Request.builder().bucket(properties.bucketName(bucket)).build();
+        ListObjectsV2Request request = ListObjectsV2Request.builder()
+                .bucket(properties.bucketName(bucket))
+                .build();
         try {
             for (S3Object object : s3.listObjectsV2Paginator(request).contents()) {
                 visitor.accept(new StoredObject(object.key(), object.lastModified(), object.size()));

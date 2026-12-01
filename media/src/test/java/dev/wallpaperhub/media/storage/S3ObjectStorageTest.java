@@ -145,7 +145,8 @@ class S3ObjectStorageTest {
         assertThat(seen)
                 .extracting(StoredObject::lastModified)
                 .allSatisfy(modified -> assertThat(modified)
-                        .isBetween(Instant.now().minusSeconds(600), Instant.now().plusSeconds(600)));
+                        .isBetween(
+                                Instant.now().minusSeconds(600), Instant.now().plusSeconds(600)));
         List<String> left = new ArrayList<>();
         storage.scan(Bucket.ORIGINALS, object -> left.add(object.key()));
         assertThat(left).noneMatch(key -> key.startsWith("scan/"));
