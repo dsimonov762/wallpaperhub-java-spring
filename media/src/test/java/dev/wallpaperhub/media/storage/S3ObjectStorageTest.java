@@ -12,6 +12,9 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -121,6 +124,33 @@ class S3ObjectStorageTest {
                         .key("avatar/2026/11/ast_X/avatar_48.webp")
                         .build()))
                 .isInstanceOf(NoSuchKeyException.class);
+    }
+
+    @Test
+    void aScanListsTheObjectsOfOneBucketAndTheVisitorMayRemoveThem() {
+        storage.put(Bucket.ORIGINALS, "scan/a.png", new byte[] {1, 2, 3}, "image/png", null);
+        storage.put(Bucket.ORIGINALS, "scan/b/c.png", new byte[] {4}, "image/png", null);
+        storage.put(Bucket.PUBLIC, "scan/other-bucket.webp", new byte[] {5}, "image/webp", null);
+
+        List<StoredObject> seen = new ArrayList<>();
+        storage.scan(Bucket.ORIGINALS, object -> {
+            if (object.key().startsWith("scan/")) {
+                seen.add(object);
+                storage.delete(Bucket.ORIGINALS, object.key());
+            }
+        });
+
+        assertThat(seen).extracting(StoredObject::key).containsExactlyInAnyOrder("scan/a.png", "scan/b/c.png");
+        assertThat(seen).extracting(StoredObject::sizeBytes).containsExactlyInAnyOrder(3L, 1L);
+        assertThat(seen)
+                .extracting(StoredObject::lastModified)
+                .allSatisfy(modified -> assertThat(modified)
+                        .isBetween(
+                                Instant.now().minusSeconds(600), Instant.now().plusSeconds(600)));
+        List<String> left = new ArrayList<>();
+        storage.scan(Bucket.ORIGINALS, object -> left.add(object.key()));
+        assertThat(left).noneMatch(key -> key.startsWith("scan/"));
+        storage.delete(Bucket.PUBLIC, "scan/other-bucket.webp");
     }
 
     @Test

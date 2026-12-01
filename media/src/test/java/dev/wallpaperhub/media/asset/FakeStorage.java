@@ -4,6 +4,7 @@ import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectNotFoundException;
 import dev.wallpaperhub.media.storage.ObjectStorage;
 import dev.wallpaperhub.media.storage.PresignedUrl;
+import dev.wallpaperhub.media.storage.StoredObject;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /** Object storage in memory; {@code down} makes every call fail like a storage that cannot be reached. */
 final class FakeStorage implements ObjectStorage {
@@ -70,6 +72,22 @@ final class FakeStorage implements ObjectStorage {
             throw AppException.dependencyDown("storage");
         }
         originals.remove(bucket + "/" + key);
+    }
+
+    @Override
+    public void scan(Bucket bucket, Consumer<StoredObject> visitor) {
+        if (down) {
+            throw AppException.dependencyDown("storage");
+        }
+        String prefix = bucket + "/";
+        for (Map.Entry<String, Stored> entry : originals.entrySet()) {
+            if (entry.getKey().startsWith(prefix)) {
+                visitor.accept(new StoredObject(
+                        entry.getKey().substring(prefix.length()),
+                        Instant.EPOCH,
+                        entry.getValue().data().length));
+            }
+        }
     }
 
     @Override
