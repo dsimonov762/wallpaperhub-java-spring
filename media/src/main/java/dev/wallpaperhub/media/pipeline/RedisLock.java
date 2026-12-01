@@ -1,0 +1,35 @@
+package dev.wallpaperhub.media.pipeline;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Component;
+
+/** {@code lock:{job}} of keys.yaml: {@code SET NX PX} with a random token, released only by the holder (compare and delete). */
+@Component
+class RedisLock {
+
+    private static final String RELEASE_SCRIPT =
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
+
+    private static final DefaultRedisScript<Long> RELEASE = new DefaultRedisScript<>(RELEASE_SCRIPT, Long.class);
+
+    private final StringRedisTemplate redis;
+
+    RedisLock(StringRedisTemplate redis) {
+        this.redis = redis;
+    }
+
+    /** The token of the lock, or {@code null} when someone else holds it. */
+    String acquire(String job, Duration validity) {
+        String token = UUID.randomUUID().toString();
+        Boolean taken = redis.opsForValue().setIfAbsent("lock:" + job, token, validity);
+        return Boolean.TRUE.equals(taken) ? token : null;
+    }
+
+    void release(String job, String token) {
+        redis.execute(RELEASE, List.of("lock:" + job), token);
+    }
+}

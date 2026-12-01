@@ -1,15 +1,18 @@
 package dev.wallpaperhub.media.storage;
 
 import dev.wallpaperhub.platform.problem.AppException;
+import java.nio.file.Path;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -42,6 +45,21 @@ public class S3ObjectStorage implements ObjectStorage {
             s3.putObject(request, RequestBody.fromBytes(data));
         } catch (SdkException e) {
             throw unavailable("put", e);
+        }
+    }
+
+    @Override
+    public void download(Bucket bucket, String key, Path target) {
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(properties.bucketName(bucket))
+                .key(key)
+                .build();
+        try {
+            s3.getObject(request, ResponseTransformer.toFile(target));
+        } catch (NoSuchKeyException e) {
+            throw new ObjectNotFoundException("no object " + bucket + "/" + key);
+        } catch (SdkException e) {
+            throw unavailable("download", e);
         }
     }
 

@@ -19,6 +19,11 @@ COPY media/src media/src
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -pl media -am -DskipTests package
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
+# libvips decodes and encodes the pictures (JPEG, PNG, WebP, AVIF; WP-S2 increment 3, docs/STATUS.md): the pipeline runs the vips command line tools.
+# Ubuntu's package, so Renovate has nothing to pin here and the version is the one of the base image's release.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvips-tools \
+    && rm -rf /var/lib/apt/lists/*
 # No HEALTHCHECK and no Compose healthcheck: the template waits from the host (scripts/wait-ready.sh polls /health/ready on the management port).
 COPY --from=build /src/media/target/media.jar /app/app.jar
 COPY --from=build /src/target/otel/opentelemetry-javaagent.jar /otel/opentelemetry-javaagent.jar

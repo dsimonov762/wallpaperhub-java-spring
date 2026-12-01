@@ -29,6 +29,7 @@ class UploadServiceTest {
     private JdbcClient jdbc;
     private FakeStorage storage;
     private FakeIdempotency idempotency;
+    private FakeQueue queue;
     private UploadService service;
 
     @BeforeEach
@@ -38,12 +39,14 @@ class UploadServiceTest {
         jdbc.sql("delete from media_asset").update();
         storage = new FakeStorage();
         idempotency = new FakeIdempotency();
+        queue = new FakeQueue();
         service = new UploadService(
                 new MediaRepository(jdbc),
                 storage,
                 CLOCK,
                 idempotency,
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                queue);
     }
 
     private static MockMultipartFile file(byte[] content) {
@@ -237,6 +240,44 @@ class UploadServiceTest {
 
         assertThat(bobs.assetId()).isNotEqualTo(alices.assetId());
         assertThat(rows()).isEqualTo(2);
+    }
+
+    @Test
+    void anAcceptedUploadGetsAProcessingJob() {
+        UploadAccepted accepted = service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), null);
+
+        assertThat(queue.enqueued).containsExactly(accepted.assetId());
+    }
+
+    @Test
+    void aReplayedUploadQueuesNothingAgain() {
+        byte[] png = ImageSnifferTest.png();
+        service.upload(ALICE, Purpose.WALLPAPER, file(png), "replayed");
+
+        service.upload(ALICE, Purpose.WALLPAPER, file(png), "replayed");
+
+        assertThat(queue.enqueued).hasSize(1);
+    }
+
+    @Test
+    void aQueueThatIsDownDoesNotFailTheUpload() {
+        queue.down = true;
+
+        UploadAccepted accepted = service.upload(ALICE, Purpose.WALLPAPER, file(ImageSnifferTest.png()), null);
+
+        assertThat(accepted.status()).isEqualTo("PROCESSING");
+        assertThat(row(accepted.assetId())).containsEntry("status", "PROCESSING");
+        assertThat(queue.enqueued).isEmpty();
+    }
+
+    @Test
+    void aRefusedFileQueuesNothing() {
+        MockMultipartFile text =
+                new MockMultipartFile("file", "a.png", "image/png", "no".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text, null))
+                .isInstanceOf(AppException.class);
+        assertThat(queue.enqueued).isEmpty();
     }
 
     private static byte[] sha256(byte[] data) {

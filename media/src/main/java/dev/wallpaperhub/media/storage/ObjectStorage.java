@@ -9,6 +9,13 @@ public interface ObjectStorage {
     /** Stores {@code data} under {@code key}, replacing an object that is there. {@code cacheControl} may be {@code null}. */
     void put(Bucket bucket, String key, byte[] data, String contentType, String cacheControl);
 
+    /**
+     * Copies an object into {@code target}, a file that does not exist yet.
+     *
+     * @throws ObjectNotFoundException when there is no such object
+     */
+    void download(Bucket bucket, String key, java.nio.file.Path target);
+
     /** Removes an object; an object that is not there is not an error. */
     void delete(Bucket bucket, String key);
 
