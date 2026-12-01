@@ -136,20 +136,14 @@ class ProcessingServiceTest {
                         select status, width, height, blurhash, palette::text as palette, reject_reason,
                                phash::text as phash, version
                         from media_asset where id = :id
-                        """)
-                .param("id", id)
-                .query()
-                .singleRow();
+                        """).param("id", id).query().singleRow();
     }
 
     private List<Map<String, Object>> variants(String id) {
         return jdbc.sql("""
                         select kind, key, width, height, format, size_bytes
                         from media_variant where asset_id = :id order by id
-                        """)
-                .param("id", id)
-                .query()
-                .listOfRows();
+                        """).param("id", id).query().listOfRows();
     }
 
     private String rejectionOf(String purpose, byte[] data) {
@@ -232,7 +226,8 @@ class ProcessingServiceTest {
         assertThat(rejectionOf("WALLPAPER", brightLeft(1919, 1080))).isEqualTo("TOO_SMALL");
         assertThat(rejectionOf("AVATAR", brightLeft(100, 100))).isEqualTo("TOO_SMALL");
         assertThat(rejectionOf("BANNER", brightLeft(1000, 300))).isEqualTo("TOO_SMALL");
-        assertThat(storage.objects.keySet().stream().filter(k -> k.startsWith("PUBLIC/"))).isEmpty();
+        assertThat(storage.objects.keySet().stream().filter(k -> k.startsWith("PUBLIC/")))
+                .isEmpty();
     }
 
     @Test
@@ -313,7 +308,8 @@ class ProcessingServiceTest {
         assertThat(row(id)).containsEntry("reject_reason", "OTHER");
     }
 
-    // ------------------------------------------------------------------------------------------------ failures and no-ops
+    // ------------------------------------------------------------------------------------------------ failures and
+    // no-ops
 
     @Test
     void aStorageThatFailsLeavesTheAssetProcessingSoTheJobCanBeTriedAgain() {
@@ -347,14 +343,17 @@ class ProcessingServiceTest {
                 storage,
                 new JavaImageCodec(),
                 (asset, overview) -> {
-                    jdbc.sql("delete from media_asset where id = :id").param("id", asset.id()).update();
+                    jdbc.sql("delete from media_asset where id = :id")
+                            .param("id", asset.id())
+                            .update();
                     return true;
                 },
                 PROPERTIES);
 
         assertThat(deleting.process(id)).isEqualTo(Result.SKIPPED);
 
-        assertThat(storage.objects.keySet().stream().filter(k -> k.startsWith("PUBLIC/"))).isEmpty();
+        assertThat(storage.objects.keySet().stream().filter(k -> k.startsWith("PUBLIC/")))
+                .isEmpty();
     }
 
     @Test

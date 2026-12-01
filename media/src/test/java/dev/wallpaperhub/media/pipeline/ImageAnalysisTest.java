@@ -31,7 +31,8 @@ class ImageAnalysisTest {
         String hash = ImageAnalysis.blurhash(raster(96, 54, (x, y) -> x * 2 << 16 | y * 4), 4, 3);
 
         assertThat(hash).hasSize(1 + 1 + 4 + 2 * (4 * 3 - 1)).startsWith("L");
-        assertThat(ImageAnalysis.blurhash(raster(32, 32, (x, y) -> 0x2b3a2f), 4, 3)).hasSize(28);
+        assertThat(ImageAnalysis.blurhash(raster(32, 32, (x, y) -> 0x2b3a2f), 4, 3))
+                .hasSize(28);
     }
 
     @Test

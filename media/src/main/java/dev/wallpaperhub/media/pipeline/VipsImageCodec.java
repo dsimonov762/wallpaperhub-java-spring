@@ -87,7 +87,8 @@ final class VipsImageCodec implements ImageCodec {
         Path log = null;
         try {
             log = Files.createTempFile(directory, "vips-", ".log");
-            ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
+            ProcessBuilder builder =
+                    new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
             // one thread per run: the pipeline runs several workers, and a container has little CPU and memory to share
             builder.environment().put("VIPS_CONCURRENCY", "1");
             Process process = builder.start();

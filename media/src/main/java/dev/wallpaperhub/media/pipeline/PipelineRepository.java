@@ -119,11 +119,7 @@ class PipelineRepository {
                         update media_asset
                         set status = 'REJECTED', reject_reason = :reason, updated_at = now(), version = version + 1
                         where id = :id and status = 'PROCESSING'
-                        """)
-                        .param("reason", reason)
-                        .param("id", id)
-                        .update()
-                > 0;
+                        """).param("reason", reason).param("id", id).update() > 0;
     }
 
     /** Assets that have been {@code PROCESSING} for longer than {@code staleBefore} but not yet as long as {@code abandonedBefore} (index media_asset_stuck_idx). */

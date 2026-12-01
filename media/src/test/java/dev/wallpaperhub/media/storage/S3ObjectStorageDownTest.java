@@ -67,7 +67,8 @@ class S3ObjectStorageDownTest {
         Path target = directory.resolve("original");
 
         assertThatThrownBy(() -> storage.download(Bucket.ORIGINALS, "a/b.png", target))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(503));
     }
 
     @Test

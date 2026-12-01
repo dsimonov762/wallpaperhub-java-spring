@@ -66,8 +66,12 @@ class VipsImageCodecTest {
         codec.render(picture, small, 150, 150, Fit.SHRINK_INSIDE);
         codec.render(picture, same, 600, 600, Fit.SHRINK_INSIDE);
 
-        assertThat(codec.inspect(small)).extracting(ImageInfo::width, ImageInfo::height).containsExactly(150, 100);
-        assertThat(codec.inspect(same)).extracting(ImageInfo::width, ImageInfo::height).containsExactly(300, 200);
+        assertThat(codec.inspect(small))
+                .extracting(ImageInfo::width, ImageInfo::height)
+                .containsExactly(150, 100);
+        assertThat(codec.inspect(same))
+                .extracting(ImageInfo::width, ImageInfo::height)
+                .containsExactly(300, 200);
     }
 
     @Test
@@ -78,8 +82,12 @@ class VipsImageCodecTest {
         codec.render(picture, square, 100, 100, Fit.COVER);
         codec.render(picture, big, 600, 600, Fit.COVER);
 
-        assertThat(codec.inspect(square)).extracting(ImageInfo::width, ImageInfo::height).containsExactly(100, 100);
-        assertThat(codec.inspect(big)).extracting(ImageInfo::width, ImageInfo::height).containsExactly(600, 600);
+        assertThat(codec.inspect(square))
+                .extracting(ImageInfo::width, ImageInfo::height)
+                .containsExactly(100, 100);
+        assertThat(codec.inspect(big))
+                .extracting(ImageInfo::width, ImageInfo::height)
+                .containsExactly(600, 600);
     }
 
     @Test
