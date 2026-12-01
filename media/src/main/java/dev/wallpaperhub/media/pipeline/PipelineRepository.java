@@ -3,8 +3,11 @@ package dev.wallpaperhub.media.pipeline;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -151,6 +154,28 @@ class PipelineRepository {
                 .param("limit", Integer.valueOf(limit))
                 .query(String.class)
                 .list();
+    }
+
+    /** Which of these keys are the {@code original_key} of an asset. */
+    Set<String> knownOriginals(Collection<String> keys) {
+        if (keys.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("select original_key from media_asset where original_key in (:keys)")
+                .param("keys", keys)
+                .query(String.class)
+                .list());
+    }
+
+    /** Which of these keys are the {@code key} of a variant. */
+    Set<String> knownVariants(Collection<String> keys) {
+        if (keys.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("select key from media_variant where key in (:keys)")
+                .param("keys", keys)
+                .query(String.class)
+                .list());
     }
 
     private static OffsetDateTime at(Instant instant) {

@@ -72,6 +72,15 @@ class S3ObjectStorageDownTest {
     }
 
     @Test
+    void aScanIsA503() {
+        assertThatThrownBy(() -> storage.scan(Bucket.PUBLIC, object -> {}))
+                .isInstanceOfSatisfying(AppException.class, e -> {
+                    assertThat(e.status()).isEqualTo(503);
+                    assertThat(e.code()).isEqualTo("upstream.unavailable");
+                });
+    }
+
+    @Test
     void aWriteIsA503() {
         assertThatThrownBy(() -> storage.put(Bucket.ORIGINALS, "a/b.png", new byte[] {1}, "image/png", null))
                 .isInstanceOfSatisfying(AppException.class, e -> {

@@ -3,6 +3,7 @@ package dev.wallpaperhub.media.storage;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -12,8 +13,10 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -60,6 +63,19 @@ public class S3ObjectStorage implements ObjectStorage {
             throw new ObjectNotFoundException("no object " + bucket + "/" + key);
         } catch (SdkException e) {
             throw unavailable("download", e);
+        }
+    }
+
+    @Override
+    public void scan(Bucket bucket, Consumer<StoredObject> visitor) {
+        ListObjectsV2Request request =
+                ListObjectsV2Request.builder().bucket(properties.bucketName(bucket)).build();
+        try {
+            for (S3Object object : s3.listObjectsV2Paginator(request).contents()) {
+                visitor.accept(new StoredObject(object.key(), object.lastModified(), object.size()));
+            }
+        } catch (SdkException e) {
+            throw unavailable("list", e);
         }
     }
 

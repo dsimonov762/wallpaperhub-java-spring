@@ -1,5 +1,8 @@
 package dev.wallpaperhub.media.storage;
 
+import java.nio.file.Path;
+import java.util.function.Consumer;
+
 /**
  * What media-service needs from object storage. Every failure of the storage itself (not reachable, refused, too slow) is an
  * {@link dev.wallpaperhub.platform.problem.AppException} {@code 503 upstream.unavailable}: the caller can retry.
@@ -14,7 +17,13 @@ public interface ObjectStorage {
      *
      * @throws ObjectNotFoundException when there is no such object
      */
-    void download(Bucket bucket, String key, java.nio.file.Path target);
+    void download(Bucket bucket, String key, Path target);
+
+    /**
+     * Calls {@code visitor} for every object of the bucket, page by page (the listing is not held in memory). Objects may be deleted from
+     * inside the visitor.
+     */
+    void scan(Bucket bucket, Consumer<StoredObject> visitor);
 
     /** Removes an object; an object that is not there is not an error. */
     void delete(Bucket bucket, String key);

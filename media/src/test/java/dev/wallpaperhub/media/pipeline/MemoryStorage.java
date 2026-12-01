@@ -4,14 +4,17 @@ import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectNotFoundException;
 import dev.wallpaperhub.media.storage.ObjectStorage;
 import dev.wallpaperhub.media.storage.PresignedUrl;
+import dev.wallpaperhub.media.storage.StoredObject;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /** Object storage in memory that also remembers the {@code Cache-Control} and content type of what was put; {@code down} makes it fail. */
 final class MemoryStorage implements ObjectStorage {
@@ -21,11 +24,17 @@ final class MemoryStorage implements ObjectStorage {
         private final byte[] data;
         private final String contentType;
         private final String cacheControl;
+        private final Instant modified;
 
-        Stored(byte[] data, String contentType, String cacheControl) {
+        Stored(byte[] data, String contentType, String cacheControl, Instant modified) {
             this.data = data;
             this.contentType = contentType;
             this.cacheControl = cacheControl;
+            this.modified = modified;
+        }
+
+        Instant modified() {
+            return modified;
         }
 
         byte[] data() {
@@ -54,7 +63,27 @@ final class MemoryStorage implements ObjectStorage {
         if (down || failPuts) {
             throw AppException.dependencyDown("storage");
         }
-        objects.put(bucket + "/" + key, new Stored(data, contentType, cacheControl));
+        objects.put(bucket + "/" + key, new Stored(data, contentType, cacheControl, Instant.now()));
+    }
+
+    /** An object that was written at {@code modified}, for the tests of the cleanup of old objects. */
+    void putAged(Bucket bucket, String key, byte[] data, Instant modified) {
+        objects.put(bucket + "/" + key, new Stored(data, "application/octet-stream", null, modified));
+    }
+
+    @Override
+    public void scan(Bucket bucket, Consumer<StoredObject> visitor) {
+        if (down) {
+            throw AppException.dependencyDown("storage");
+        }
+        String prefix = bucket + "/";
+        for (Map.Entry<String, Stored> entry : objects.entrySet()) {
+            if (entry.getKey().startsWith(prefix)) {
+                Stored stored = entry.getValue();
+                visitor.accept(new StoredObject(
+                        entry.getKey().substring(prefix.length()), stored.modified(), stored.data().length));
+            }
+        }
     }
 
     @Override
