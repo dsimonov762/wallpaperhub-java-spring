@@ -28,7 +28,7 @@ class ImageAnalysisTest {
 
     @Test
     void aBlurhashHasTheLengthOfItsComponents() {
-        String hash = ImageAnalysis.blurhash(raster(96, 54, (x, y) -> x * 2 << 16 | y * 4), 4, 3);
+        String hash = ImageAnalysis.blurhash(raster(96, 54, (x, y) -> ((x * 2) << 16) | (y * 4)), 4, 3);
 
         assertThat(hash).hasSize(1 + 1 + 4 + 2 * (4 * 3 - 1)).startsWith("L");
         assertThat(ImageAnalysis.blurhash(raster(32, 32, (x, y) -> 0x2b3a2f), 4, 3))
@@ -96,7 +96,7 @@ class ImageAnalysisTest {
 
     @Test
     void aGradientGivesTheRequestedNumberOfColoursAtMost() {
-        assertThat(ImageAnalysis.palette(raster(64, 36, (x, y) -> x * 4 << 16 | y * 7 << 8), 5))
+        assertThat(ImageAnalysis.palette(raster(64, 36, (x, y) -> ((x * 4) << 16) | ((y * 7) << 8)), 5))
                 .hasSizeBetween(2, 5)
                 .allMatch(colour -> colour.matches("#[0-9a-f]{6}"));
     }

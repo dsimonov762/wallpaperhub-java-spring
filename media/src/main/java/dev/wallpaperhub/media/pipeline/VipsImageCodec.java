@@ -35,7 +35,7 @@ final class VipsImageCodec implements ImageCodec {
         int width = 0;
         int height = 0;
         int orientation = 1;
-        for (String line : output.split("\n")) {
+        for (String line : output.lines().toList()) {
             int colon = line.indexOf(':');
             if (colon < 0) {
                 continue;
