@@ -113,7 +113,11 @@ class PipelineRepository {
         }));
     }
 
-    /** @return false when the asset is no longer {@code PROCESSING} */
+    /**
+     * Marks the asset {@code REJECTED} with the given reason, but only while it is still {@code PROCESSING}.
+     *
+     * @return false when the asset is no longer {@code PROCESSING}
+     */
     boolean markRejected(String id, String reason) {
         return jdbc.sql("""
                         update media_asset
