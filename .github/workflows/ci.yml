@@ -27,6 +27,12 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      # The tests of the image pipeline run the real libvips (VipsImageCodecTest skips itself where the tools are missing)
+      - name: libvips tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvips-tools
+          vips --version
       - name: ./mvnw verify
         run: ./mvnw -B -ntp verify
 

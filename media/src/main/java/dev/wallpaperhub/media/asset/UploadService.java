@@ -3,6 +3,7 @@ package dev.wallpaperhub.media.asset;
 import dev.wallpaperhub.media.idempotency.Claim;
 import dev.wallpaperhub.media.idempotency.IdempotencyStore;
 import dev.wallpaperhub.media.idempotency.StoredResponse;
+import dev.wallpaperhub.media.pipeline.JobQueue;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectStorage;
 import dev.wallpaperhub.platform.problem.AppException;
@@ -40,18 +41,21 @@ class UploadService {
     private final Clock clock;
     private final IdempotencyStore idempotency;
     private final JsonMapper mapper;
+    private final JobQueue queue;
 
     UploadService(
             MediaRepository repository,
             ObjectStorage storage,
             Clock clock,
             IdempotencyStore idempotency,
-            JsonMapper mapper) {
+            JsonMapper mapper,
+            JobQueue queue) {
         this.repository = repository;
         this.storage = storage;
         this.clock = clock;
         this.idempotency = idempotency;
         this.mapper = mapper;
+        this.queue = queue;
     }
 
     /**
@@ -132,7 +136,17 @@ class UploadService {
             removeOriginal(key);
             throw e;
         }
+        enqueue(id);
         return new UploadAccepted(id, "PROCESSING");
+    }
+
+    /** The upload is accepted either way: an asset without a job is found by the sweep of stuck assets (a few minutes later). */
+    private void enqueue(String id) {
+        try {
+            queue.enqueue(id);
+        } catch (RuntimeException e) {
+            LOG.warn("no processing job could be queued for {}; the sweep of stuck assets will do it", id, e);
+        }
     }
 
     private void removeOriginal(String key) {

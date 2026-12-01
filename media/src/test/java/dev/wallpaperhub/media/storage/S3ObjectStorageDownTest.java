@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.media.MediaProperties;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -58,6 +60,15 @@ class S3ObjectStorageDownTest {
                 .hasToString("http://localhost:9000");
         assertThat(S3Configuration.publicEndpoint("https://cdn.example.org/media/"))
                 .hasToString("https://cdn.example.org");
+    }
+
+    @Test
+    void aDownloadIsA503NotAMissingObject(@TempDir Path directory) {
+        Path target = directory.resolve("original");
+
+        assertThatThrownBy(() -> storage.download(Bucket.ORIGINALS, "a/b.png", target))
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(503));
     }
 
     @Test

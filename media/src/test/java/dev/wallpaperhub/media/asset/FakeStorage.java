@@ -1,9 +1,14 @@
 package dev.wallpaperhub.media.asset;
 
 import dev.wallpaperhub.media.storage.Bucket;
+import dev.wallpaperhub.media.storage.ObjectNotFoundException;
 import dev.wallpaperhub.media.storage.ObjectStorage;
 import dev.wallpaperhub.media.storage.PresignedUrl;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -41,6 +46,22 @@ final class FakeStorage implements ObjectStorage {
             throw AppException.dependencyDown("storage");
         }
         originals.put(bucket + "/" + key, new Stored(data, contentType));
+    }
+
+    @Override
+    public void download(Bucket bucket, String key, Path target) {
+        if (down) {
+            throw AppException.dependencyDown("storage");
+        }
+        Stored stored = originals.get(bucket + "/" + key);
+        if (stored == null) {
+            throw new ObjectNotFoundException("no object " + bucket + "/" + key);
+        }
+        try {
+            Files.write(target, stored.data());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override

@@ -16,6 +16,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import javax.sql.DataSource;
 import org.apache.avro.generic.GenericDatumReader;
 import org.apache.avro.generic.GenericRecord;
@@ -25,9 +26,14 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,9 +46,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The relay with the real producer on a real broker (the image of the template's docker-compose.yml) and a real PostgreSQL: the
- * events arrive as Avro in the wire format, with key and headers; and the scenario of the chaos test {@code kafka-paused}: a broker
- * that is paused while the service keeps writing, and that comes back. Schema Registry is not part of this test: the schema id
- * comes from a fixed lookup, and the real registry is exercised by {@code make conformance} and the chaos scenario.
+ * events arrive as Avro in the wire format, with key and headers; and the situation of the chaos scenario {@code kafka-paused}: a
+ * broker that is paused while the service keeps writing, and that comes back. Schema Registry is not part of this test: the schema
+ * id comes from a fixed lookup, and the real registry is exercised by {@code make conformance} and the chaos scenario.
  */
 @EnabledIf("dev.wallpaperhub.account.user.PostgresSupport#dockerAvailable")
 class OutboxRelayKafkaTest {
@@ -53,6 +59,7 @@ class OutboxRelayKafkaTest {
     private static final Instant AT = Instant.parse("2026-01-02T03:04:05.678Z");
     private static final int SCHEMA_ID = 11;
     private static final String TOPIC = UserEvents.PROFILE_UPDATED_TOPIC;
+    private static final int PARTITIONS = 3;
 
     private static ConfluentKafkaContainer kafka;
 
@@ -71,7 +78,43 @@ class OutboxRelayKafkaTest {
         Properties props = new Properties();
         props.put("bootstrap.servers", kafka.getBootstrapServers());
         try (Admin admin = Admin.create(props)) {
-            admin.createTopics(List.of(new NewTopic(TOPIC, 3, (short) 1))).all().get();
+            admin.createTopics(List.of(new NewTopic(TOPIC, PARTITIONS, (short) 1)))
+                    .all()
+                    .get();
+        }
+        awaitWritable(props);
+    }
+
+    /**
+     * A topic that was created a moment ago can answer NOT_LEADER_OR_FOLLOWER for a few seconds (seen with this image), and the tests
+     * use a delivery timeout of 4 s on purpose (a paused broker has to fail a batch quickly). So the fixture, not the tests, waits
+     * until every partition has taken an acknowledged write. The record is empty and has no {@code event-id} header: {@link #consume}
+     * skips it.
+     */
+    private static void awaitWritable(Properties connection) throws InterruptedException {
+        Properties props = new Properties();
+        props.putAll(connection);
+        props.put("key.serializer", ByteArraySerializer.class.getName());
+        props.put("value.serializer", ByteArraySerializer.class.getName());
+        props.put("acks", "all");
+        props.put("delivery.timeout.ms", "5000");
+        props.put("request.timeout.ms", "2500");
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        try (KafkaProducer<byte[], byte[]> producer = new KafkaProducer<>(props)) {
+            for (int partition = 0; partition < PARTITIONS; partition++) {
+                while (true) {
+                    try {
+                        producer.send(new ProducerRecord<byte[], byte[]>(TOPIC, partition, null, new byte[0]))
+                                .get();
+                        break;
+                    } catch (ExecutionException | KafkaException e) {
+                        if (System.nanoTime() > deadline) {
+                            throw new IllegalStateException(TOPIC + "-" + partition + " does not take writes", e);
+                        }
+                        Thread.sleep(250);
+                    }
+                }
+            }
         }
     }
 
@@ -90,6 +133,9 @@ class OutboxRelayKafkaTest {
         jdbc.sql("delete from outbox_event").update();
         // a short delivery timeout, so that a paused broker fails a batch in seconds
         publisher = new KafkaEventPublisher(kafka.getBootstrapServers(), Duration.ofSeconds(4));
+        // the producer is created on first use: connect it now, so that the first batch of a test does not pay for the
+        // connection
+        publisher.probe(TOPIC);
         relay = new OutboxRelay(
                 jdbc,
                 transaction,
@@ -98,6 +144,11 @@ class OutboxRelayKafkaTest {
                 JSON,
                 100,
                 Duration.ofSeconds(8));
+    }
+
+    @AfterEach
+    void closePublisher() {
+        publisher.close();
     }
 
     private UUID add(UUID user, String displayName) {
@@ -114,7 +165,8 @@ class OutboxRelayKafkaTest {
 
     /**
      * The records of the given events, read from the start of the topic until each of them was seen (duplicates are allowed:
-     * at-least-once). The topic is shared by the tests of this class and is never emptied, so the records of other events are skipped.
+     * at-least-once). The topic is shared by the tests of this class and is never emptied, so the records of other events, and the empty
+     * warm-up records of {@code awaitWritable}, are skipped.
      */
     private List<ConsumerRecord<byte[], byte[]>> consume(UUID... events) {
         Set<String> expected = new TreeSet<>();
@@ -135,7 +187,7 @@ class OutboxRelayKafkaTest {
             while (!seen.containsAll(expected) && System.nanoTime() < deadline) {
                 for (ConsumerRecord<byte[], byte[]> record : consumer.poll(Duration.ofMillis(500))) {
                     String eventId = header(record, "event-id");
-                    if (expected.contains(eventId)) {
+                    if (eventId != null && expected.contains(eventId)) {
                         records.add(record);
                         seen.add(eventId);
                     }
@@ -163,14 +215,13 @@ class OutboxRelayKafkaTest {
         UUID first = add(user, "Alice");
         UUID second = add(user, "Alice B.");
 
-        publisher.probe(TOPIC);
         OutboxRelay.BatchResult result = relay.publishBatch();
 
         assertThat(result.published()).isEqualTo(2);
         assertThat(unpublished()).isZero();
         List<ConsumerRecord<byte[], byte[]>> records = consume(first, second);
         assertThat(records).hasSize(2);
-        // one user is one key, so one partition, so the order of the table
+        // one user is one key, so one partition, so the order of the rows of outbox_event (by id)
         assertThat(records).extracting(r -> header(r, "event-id")).containsExactly(first.toString(), second.toString());
         assertThat(records)
                 .extracting(r -> new String(r.key(), StandardCharsets.UTF_8))
@@ -183,7 +234,7 @@ class OutboxRelayKafkaTest {
     @Test
     void aPausedBrokerLosesNothingAndTheBacklogDrainsWhenItIsBack() throws Exception {
         UUID before = add(UUID.randomUUID(), "before");
-        assertThat(relay.publishBatch().published()).isEqualTo(1); // the producer is connected and working
+        assertThat(relay.publishBatch().published()).isEqualTo(1); // the relay can publish before the pause
 
         var docker = kafka.getDockerClient();
         docker.pauseContainerCmd(kafka.getContainerId()).exec();
@@ -206,7 +257,7 @@ class OutboxRelayKafkaTest {
         }
         assertThat(unpublished()).isZero();
 
-        // at least once: every event is there, and one may be there twice
+        // at least once: every event is there, and any of them may be there twice
         Map<String, Integer> count = new HashMap<>();
         consume(before, during1, during2).forEach(r -> count.merge(header(r, "event-id"), 1, Integer::sum));
         assertThat(count.keySet()).containsExactlyInAnyOrder(before.toString(), during1.toString(), during2.toString());

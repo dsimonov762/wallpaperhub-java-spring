@@ -71,7 +71,7 @@ A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, 
 
 ## Avatar and banner
 
-Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (An uploaded asset stays `PROCESSING` until WP-S2 increment 3, and account accepts `PROCESSING` assets but stores no URL for them; link one of the seeded assets, see the next section, to get a URL. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)
+Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (An uploaded asset is `PROCESSING` for a moment until the pipeline of WP-S2 increment 3a has made its variants; account accepts `PROCESSING` assets but stores no URL for them, so PUT again once it is `READY`. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)
 
 ```
 TOKEN=$(.template/scripts/token.sh alice)
@@ -100,7 +100,22 @@ An asset of somebody else is 403 `media.asset-not-owned`; a service token (`.tem
 curl -si -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=AVATAR -F file=@avatar.png
 ```
 
-The answer is `202` with `Location` and `{assetId, status: PROCESSING}`. The original is in the private bucket (Silo console `http://localhost:9001`, user and password `S3_ROOT_USER` and `S3_ROOT_PASSWORD` of `.env`, bucket `wallpaperhub-originals`). Until the pipeline exists (WP-S2 increment 3) the asset stays `PROCESSING`. With the storage stopped (`docker stop wallpaperhub-s3-1`) an upload is a 503 and reads keep working.
+The answer is `202` with `Location` and `{assetId, status: PROCESSING}`. The original is in the private bucket (Silo console `http://localhost:9001`, user and password `S3_ROOT_USER` and `S3_ROOT_PASSWORD` of `.env`, bucket `wallpaperhub-originals`). The asset is `PROCESSING` until the pipeline has run (see "The pipeline" below). With the storage stopped (`docker stop wallpaperhub-s3-1`) an upload is a 503 and reads keep working.
+
+The pipeline (WP-S2 increment 3a): an upload becomes `READY` within a few seconds, with variants, a blurhash and a palette; a picture that cannot be used becomes `REJECTED` with a reason.
+
+```
+# a 4K picture; without ImageMagick, any picture of at least 1920x1080 will do
+ID=$(curl -s -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=WALLPAPER -F file=@wallpaper.png | jq -r .assetId)
+sleep 5; curl -s localhost:8102/api/v1/media/$ID -H "authorization: Bearer $TOKEN" | jq '{status, width, height, blurhash, palette, variants: [.variants[] | {kind, width, height, url}]}'
+# the variants are public, the original is not
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$(curl -s localhost:8102/api/v1/media/$ID -H "authorization: Bearer $TOKEN" | jq -r '.variants[] | select(.kind=="THUMBNAIL") | .url')"
+# a small one, and the same one twice (wallpapers only)
+curl -s -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=WALLPAPER -F file=@small.png   # then GET: REJECTED, rejectReason TOO_SMALL
+curl -s -X POST localhost:8102/api/v1/media -H "authorization: Bearer $TOKEN" -F purpose=WALLPAPER -F file=@wallpaper.png   # then GET: REJECTED, DUPLICATE
+docker exec wallpaperhub-redis-1 redis-cli llen queue:media:process      # jobs waiting
+docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:dead 0 -1  # jobs that failed for good
+```
 
 Idempotent upload, a presigned URL for the private original, and delete (WP-S2 increment 2b):
 

@@ -31,7 +31,8 @@ class UploadServiceDatabaseDownTest {
                 storage,
                 Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC),
                 new FakeIdempotency(),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                new FakeQueue());
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", ImageSnifferTest.png());
 
         assertThatThrownBy(() -> service.upload(UUID.randomUUID(), Purpose.WALLPAPER, file, null))

@@ -4,15 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.media.MediaProperties;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -139,6 +143,25 @@ class S3ObjectStorageTest {
                                 .build(),
                         HttpResponse.BodyHandlers.ofByteArray());
         assertThat(bare.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void anObjectCanBeDownloadedIntoAFile(@TempDir Path directory) throws IOException {
+        byte[] data = {1, 2, 3, 4, 5};
+        storage.put(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Z/original.png", data, "image/png", null);
+        Path target = directory.resolve("original");
+
+        storage.download(Bucket.ORIGINALS, "wallpaper/2026/11/ast_Z/original.png", target);
+
+        assertThat(Files.readAllBytes(target)).isEqualTo(data);
+    }
+
+    @Test
+    void anObjectThatIsNotThereCannotBeDownloaded(@TempDir Path directory) {
+        Path target = directory.resolve("original");
+
+        assertThatThrownBy(() -> storage.download(Bucket.ORIGINALS, "no/such/object.png", target))
+                .isInstanceOf(ObjectNotFoundException.class);
     }
 
     @Test
