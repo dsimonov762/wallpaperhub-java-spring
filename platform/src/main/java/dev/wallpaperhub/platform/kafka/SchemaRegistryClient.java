@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
  * refresh fails, the last answer is used as long as there is one: a registry that is down for a while must not stop the events
  * whose schema is known (the schemas are registered by schema-registry-init, from contracts/avro, before the services start).
  */
-public class SchemaRegistryClient implements SchemaLookup {
+public class SchemaRegistryClient implements SchemaLookup, SchemaById {
 
     private record Cached(Registered registered, Instant fetchedAt) {}
 
@@ -31,6 +31,8 @@ public class SchemaRegistryClient implements SchemaLookup {
     private final Clock clock;
     private final JsonMapper mapper;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+    /** A schema never changes under its id, so these are kept for good. */
+    private final Map<Integer, Schema> byId = new ConcurrentHashMap<>();
 
     public SchemaRegistryClient(String baseUrl, Duration ttl, Clock clock, JsonMapper mapper) {
         this.http =
@@ -62,9 +64,23 @@ public class SchemaRegistryClient implements SchemaLookup {
         }
     }
 
-    private Registered fetch(String topic) throws IOException {
-        String subject = URLEncoder.encode(topic + "-value", StandardCharsets.UTF_8);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/subjects/" + subject + "/versions/latest"))
+    @Override
+    public Schema byId(int id) throws IOException {
+        Schema known = byId.get(id);
+        if (known != null) {
+            return known;
+        }
+        Map<?, ?> body = get("/schemas/ids/" + id, "the schema " + id);
+        if (!(body.get("schema") instanceof String text)) {
+            throw new IOException("Schema Registry answered without a schema for the id " + id);
+        }
+        Schema schema = new Schema.Parser().parse(text);
+        byId.put(id, schema);
+        return schema;
+    }
+
+    private Map<?, ?> get(String path, String what) throws IOException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofSeconds(3))
                 .header("Accept", "application/vnd.schemaregistry.v1+json")
                 .GET()
@@ -74,12 +90,17 @@ public class SchemaRegistryClient implements SchemaLookup {
             response = http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("interrupted while asking Schema Registry for " + topic, e);
+            throw new IOException("interrupted while asking Schema Registry for " + what, e);
         }
         if (response.statusCode() != 200) {
-            throw new IOException("Schema Registry answered " + response.statusCode() + " for the subject of " + topic);
+            throw new IOException("Schema Registry answered " + response.statusCode() + " for " + what);
         }
-        Map<?, ?> body = mapper.readValue(response.body(), Map.class);
+        return mapper.readValue(response.body(), Map.class);
+    }
+
+    private Registered fetch(String topic) throws IOException {
+        String subject = URLEncoder.encode(topic + "-value", StandardCharsets.UTF_8);
+        Map<?, ?> body = get("/subjects/" + subject + "/versions/latest", "the subject of " + topic);
         Object id = body.get("id");
         Object schema = body.get("schema");
         if (!(id instanceof Number number) || !(schema instanceof String text)) {

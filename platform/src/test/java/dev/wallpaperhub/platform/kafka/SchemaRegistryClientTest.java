@@ -52,6 +52,7 @@ class SchemaRegistryClientTest {
 
     private HttpServer server;
     private final AtomicInteger requests = new AtomicInteger();
+    private final AtomicInteger idRequests = new AtomicInteger();
     private volatile int status = 200;
     private volatile int schemaId = 7;
     private final TestClock clock = new TestClock();
@@ -79,6 +80,19 @@ class SchemaRegistryClientTest {
                 out.write(bytes);
             }
         });
+        server.createContext("/schemas/ids/", exchange -> {
+            idRequests.incrementAndGet();
+            boolean known = exchange.getRequestURI().getPath().endsWith("/7") && status == 200;
+            byte[] bytes = (known
+                            ? JSON.writeValueAsString(Map.of("schema", ContractSchemas.text(TOPIC)))
+                            : "{\"error_code\":40403}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/vnd.schemaregistry.v1+json");
+            exchange.sendResponseHeaders(known ? 200 : 404, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
         server.start();
     }
 
@@ -98,6 +112,22 @@ class SchemaRegistryClientTest {
 
         assertThat(registered.id()).isEqualTo(7);
         assertThat(registered.schema().getFullName()).isEqualTo("dev.wallpaperhub.account.v1.UserDeleted");
+    }
+
+    @Test
+    void readsTheSchemaThatAnEventWasWrittenWithByItsIdAndKeepsItForGood() throws IOException {
+        SchemaRegistryClient client = client();
+
+        assertThat(client.byId(7).getFullName()).isEqualTo("dev.wallpaperhub.account.v1.UserDeleted");
+        status = 500; // the registry fails, the schema of an id cannot have changed
+        assertThat(client.byId(7).getFullName()).isEqualTo("dev.wallpaperhub.account.v1.UserDeleted");
+
+        assertThat(idRequests).hasValue(1);
+    }
+
+    @Test
+    void anIdThatTheRegistryDoesNotKnowIsAnError() {
+        assertThatThrownBy(() -> client().byId(99)).isInstanceOf(IOException.class);
     }
 
     @Test

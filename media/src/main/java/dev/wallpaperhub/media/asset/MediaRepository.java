@@ -59,6 +59,18 @@ class MediaRepository {
                 .update();
     }
 
+    /** The id and the key of the original of some of the assets of an owner (the next ones, whatever was done to the earlier ones). */
+    List<AssetKeys> keysOf(UUID owner, int limit) {
+        return jdbc.sql("select id, original_key from media_asset where owner_id = :owner order by id limit :limit")
+                .param("owner", owner)
+                .param("limit", Integer.valueOf(limit))
+                .query((rs, row) -> new AssetKeys(rs.getString("id"), rs.getString("original_key")))
+                .list();
+    }
+
+    /** What is needed to remove an asset from the storage. */
+    record AssetKeys(String id, String originalKey) {}
+
     /** The row; its variants go with it ({@code on delete cascade} of media_variant). */
     void delete(String id) {
         jdbc.sql("delete from media_asset where id = :id").param("id", id).update();

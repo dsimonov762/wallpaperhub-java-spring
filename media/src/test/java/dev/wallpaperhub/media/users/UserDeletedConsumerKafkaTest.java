@@ -1,0 +1,174 @@
+package dev.wallpaperhub.media.users;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import dev.wallpaperhub.media.asset.PostgresSupport;
+import dev.wallpaperhub.media.pipeline.EventsProperties;
+import dev.wallpaperhub.platform.kafka.KafkaEventPublisher;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.ExecutionException;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.testcontainers.kafka.ConfluentKafkaContainer;
+
+/**
+ * The consumer on a real broker (the image of the template's docker-compose.yml), with the topics of kafka-init (the topic,
+ * {@code .retry.1}, {@code .retry.2}, {@code .dlq}) and the handler replaced: an event that fails once is tried again from
+ * {@code .retry.1} and then handled, and an event that is wrong goes to {@code .dlq} with its error. Schema Registry is not part
+ * of the test (the handler is replaced), so the schema code has its own tests.
+ */
+@EnabledIf("dev.wallpaperhub.media.asset.PostgresSupport#dockerAvailable")
+class UserDeletedConsumerKafkaTest {
+
+    private static final String IMAGE = "confluentinc/cp-kafka:8.4.1";
+    private static final String TOPIC = UserDeletedConsumer.TOPIC;
+    private static final List<String> TOPICS = List.of(TOPIC, TOPIC + ".retry.1", TOPIC + ".retry.2", TOPIC + ".dlq");
+
+    private static ConfluentKafkaContainer kafka;
+
+    @BeforeAll
+    static void startKafka() throws Exception {
+        if (!PostgresSupport.dockerAvailable()) {
+            return;
+        }
+        kafka = new ConfluentKafkaContainer(IMAGE);
+        kafka.start();
+        Properties props = new Properties();
+        props.put("bootstrap.servers", kafka.getBootstrapServers());
+        try (Admin admin = Admin.create(props)) {
+            admin.createTopics(TOPICS.stream()
+                            .map(name -> new NewTopic(name, 1, (short) 1))
+                            .toList())
+                    .all()
+                    .get();
+        }
+        awaitWritable(props);
+    }
+
+    @AfterAll
+    static void stopKafka() {
+        if (kafka != null) {
+            kafka.stop();
+        }
+    }
+
+    /** A topic that was created a moment ago can answer NOT_LEADER_OR_FOLLOWER for a few seconds: the fixture waits, not the test. */
+    private static void awaitWritable(Properties connection) throws InterruptedException {
+        Properties props = new Properties();
+        props.putAll(connection);
+        props.put("key.serializer", ByteArraySerializer.class.getName());
+        props.put("value.serializer", ByteArraySerializer.class.getName());
+        props.put("acks", "all");
+        props.put("delivery.timeout.ms", "5000");
+        props.put("request.timeout.ms", "2500");
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        try (KafkaProducer<byte[], byte[]> producer = new KafkaProducer<>(props)) {
+            for (String topic : TOPICS) {
+                while (true) {
+                    try {
+                        producer.send(new ProducerRecord<byte[], byte[]>(topic, 0, null, new byte[0]))
+                                .get();
+                        break;
+                    } catch (ExecutionException | KafkaException e) {
+                        if (System.nanoTime() > deadline) {
+                            throw new IllegalStateException(topic + " does not take writes", e);
+                        }
+                        Thread.sleep(250);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void anEventThatFailsOnceIsRetriedAndAWrongEventEndsInTheDeadLetterTopic() throws Exception {
+        UserDeletedHandler handler = mock(UserDeletedHandler.class);
+        when(handler.handle(any(), eq("evt-retry")))
+                .thenThrow(new UserDeletedHandler.Retryable("storage is down", new IllegalStateException("x")))
+                .thenReturn(UserDeletedHandler.Outcome.REMOVED);
+        when(handler.handle(any(), eq("evt-wrong")))
+                .thenThrow(new UserDeletedHandler.Permanent("not an event", new IllegalArgumentException("x")));
+        ConsumerProperties properties = new ConsumerProperties(
+                true, "media-test", Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofDays(7));
+        EventsProperties events = new EventsProperties(
+                true, kafka.getBootstrapServers(), "http://unused", Duration.ofSeconds(10), Duration.ofSeconds(60), 3);
+        byte[] retryValue = {0, 0, 0, 0, 1, 11};
+        byte[] wrongValue = {0, 0, 0, 0, 1, 22};
+
+        try (KafkaEventPublisher publisher =
+                new KafkaEventPublisher(kafka.getBootstrapServers(), "media-test", Duration.ofSeconds(10))) {
+            UserDeletedConsumer consumer =
+                    new UserDeletedConsumer(properties, events, handler, publisher, Clock.systemUTC());
+            consumer.start();
+            try {
+                publisher
+                        .send(TOPIC, "user-1", retryValue, Map.of("event-id", "evt-retry"))
+                        .get();
+                publisher
+                        .send(TOPIC, "user-2", wrongValue, Map.of("event-id", "evt-wrong"))
+                        .get();
+
+                verify(handler, timeout(40_000).times(2)).handle(any(), eq("evt-retry"));
+                verify(handler, timeout(40_000).times(1)).handle(any(), eq("evt-wrong"));
+                ConsumerRecord<byte[], byte[]> dead = readOne(TOPIC + ".dlq", "evt-wrong");
+                assertThat(dead.value()).isEqualTo(wrongValue);
+                assertThat(new String(dead.headers().lastHeader("source-topic").value(), StandardCharsets.UTF_8))
+                        .isEqualTo(TOPIC);
+                assertThat(dead.headers().lastHeader("error")).isNotNull();
+                verify(handler, times(2)).handle(any(), eq("evt-retry")); // and not a third time
+            } finally {
+                consumer.stop();
+            }
+        }
+    }
+
+    /** The first non-empty record of the topic that carries the event id (the fixture's empty records are skipped). */
+    private static ConsumerRecord<byte[], byte[]> readOne(String topic, String eventId) {
+        Properties props = new Properties();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "test-reader-" + topic);
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        try (KafkaConsumer<byte[], byte[]> reader = new KafkaConsumer<>(props)) {
+            reader.subscribe(List.of(topic));
+            while (System.nanoTime() < deadline) {
+                ConsumerRecords<byte[], byte[]> records = reader.poll(Duration.ofSeconds(1));
+                for (ConsumerRecord<byte[], byte[]> record : records) {
+                    Header header = record.headers().lastHeader("event-id");
+                    if (header != null && eventId.equals(new String(header.value(), StandardCharsets.UTF_8))) {
+                        return record;
+                    }
+                }
+            }
+        }
+        throw new AssertionError("no record with event-id " + eventId + " on " + topic);
+    }
+}
