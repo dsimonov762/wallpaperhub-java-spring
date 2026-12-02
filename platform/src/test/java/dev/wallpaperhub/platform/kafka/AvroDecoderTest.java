@@ -19,7 +19,8 @@ class AvroDecoderTest {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventId", "5c1a0b2e-0000-4000-8000-000000000001");
         payload.put("userId", "00000000-0000-4000-8000-000000000002");
-        payload.put("occurredAt", Long.valueOf(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli()));
+        payload.put(
+                "occurredAt", Long.valueOf(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli()));
         return AvroEvents.encode(schemaId, ContractSchemas.schema(TOPIC), payload);
     }
 
@@ -31,7 +32,8 @@ class AvroDecoderTest {
         GenericRecord record = AvroDecoder.decode(value, ContractSchemas.schema(TOPIC));
         assertThat(record.get("eventId")).hasToString("5c1a0b2e-0000-4000-8000-000000000001");
         assertThat(record.get("userId")).hasToString("00000000-0000-4000-8000-000000000002");
-        assertThat(record.get("occurredAt")).isEqualTo(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli());
+        assertThat(record.get("occurredAt"))
+                .isEqualTo(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli());
     }
 
     @Test
