@@ -1,5 +1,7 @@
 package dev.wallpaperhub.account.outbox;
 
+import dev.wallpaperhub.platform.kafka.EventPublisher;
+import dev.wallpaperhub.platform.kafka.KafkaReadiness;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

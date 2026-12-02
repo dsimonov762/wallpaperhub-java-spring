@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.Context;
@@ -30,11 +30,14 @@ public class KafkaEventPublisher implements EventPublisher {
             (carrier, key) -> carrier == null ? null : carrier.get(key);
 
     private final String bootstrapServers;
+    private final String clientId;
     private final Duration deliveryTimeout;
     private KafkaProducer<byte[], byte[]> producer;
 
-    public KafkaEventPublisher(String bootstrapServers, Duration deliveryTimeout) {
+    /** {@code clientId} names the producer in the broker's logs and metrics ({@code account-outbox-relay}, {@code media-events}). */
+    public KafkaEventPublisher(String bootstrapServers, String clientId, Duration deliveryTimeout) {
         this.bootstrapServers = bootstrapServers;
+        this.clientId = clientId;
         this.deliveryTimeout = deliveryTimeout;
     }
 
@@ -42,7 +45,7 @@ public class KafkaEventPublisher implements EventPublisher {
         if (producer == null) {
             Properties props = new Properties();
             props.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
-            props.put(CommonClientConfigs.CLIENT_ID_CONFIG, "account-outbox-relay");
+            props.put(CommonClientConfigs.CLIENT_ID_CONFIG, clientId);
             props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
             props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
             props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");

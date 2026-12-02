@@ -6,36 +6,47 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * {@link JobQueue} on two Redis lists: {@code queue:media:process} (new jobs go in at the head, workers take from the tail, so it is first in, first
  * out) and {@code queue:media:dead} (the last 1000 jobs that failed for good). An entry is {@code assetId|attempt}.
  */
-@Component
 class RedisJobQueue implements JobQueue {
 
     static final String PENDING = "queue:media:process";
     static final String DEAD = "queue:media:dead";
+    /** The same shape for the events that Kafka did not take (see {@link KafkaAssetEvents}); the entry is the asset, the kind of event follows from its status. */
+    static final String EVENTS = "queue:media:events";
+
+    static final String EVENTS_DEAD = "queue:media:events-dead";
     private static final long DEAD_KEPT = 1000;
     private static final Logger LOG = LoggerFactory.getLogger(RedisJobQueue.class);
 
     private final StringRedisTemplate redis;
+    private final String pending;
+    private final String dead;
 
+    /** The queue of image-processing jobs. */
     RedisJobQueue(StringRedisTemplate redis) {
+        this(redis, PENDING, DEAD);
+    }
+
+    RedisJobQueue(StringRedisTemplate redis, String pending, String dead) {
         this.redis = redis;
+        this.pending = pending;
+        this.dead = dead;
     }
 
     @Override
     public void enqueue(String assetId) {
-        push(PENDING, assetId + "|1");
+        push(pending, assetId + "|1");
     }
 
     @Override
     public Optional<Job> poll() {
         String entry;
         try {
-            entry = redis.opsForList().rightPop(PENDING);
+            entry = redis.opsForList().rightPop(pending);
         } catch (DataAccessException e) {
             throw unavailable(e);
         }
@@ -47,21 +58,21 @@ class RedisJobQueue implements JobQueue {
             return Optional.of(new Job(entry.substring(0, bar), Integer.parseInt(entry.substring(bar + 1))));
         } catch (RuntimeException e) {
             // not ours: dropping it is better than failing on it forever
-            LOG.warn("an entry of {} could not be read and was dropped: {}", PENDING, entry, e);
+            LOG.warn("an entry of {} could not be read and was dropped: {}", pending, entry, e);
             return Optional.empty();
         }
     }
 
     @Override
     public void retry(Job job) {
-        push(PENDING, job.assetId() + "|" + (job.attempt() + 1));
+        push(pending, job.assetId() + "|" + (job.attempt() + 1));
     }
 
     @Override
     public void deadLetter(Job job, String reason) {
-        push(DEAD, job.assetId() + "|" + job.attempt() + "|" + reason);
+        push(dead, job.assetId() + "|" + job.attempt() + "|" + reason);
         try {
-            redis.opsForList().trim(DEAD, 0, DEAD_KEPT - 1);
+            redis.opsForList().trim(dead, 0, DEAD_KEPT - 1);
         } catch (DataAccessException e) {
             throw unavailable(e);
         }
@@ -70,7 +81,7 @@ class RedisJobQueue implements JobQueue {
     @Override
     public long depth() {
         try {
-            Long size = redis.opsForList().size(PENDING);
+            Long size = redis.opsForList().size(pending);
             return size == null ? 0 : size;
         } catch (DataAccessException e) {
             throw unavailable(e);

@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 /**
  * The payload of an outbox row does not fit the Avro schema registered for its topic. Retrying cannot help: the row stays

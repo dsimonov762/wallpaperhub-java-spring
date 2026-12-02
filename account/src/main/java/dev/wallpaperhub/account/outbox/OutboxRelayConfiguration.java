@@ -1,5 +1,10 @@
 package dev.wallpaperhub.account.outbox;
 
+import dev.wallpaperhub.platform.kafka.EventPublisher;
+import dev.wallpaperhub.platform.kafka.KafkaEventPublisher;
+import dev.wallpaperhub.platform.kafka.KafkaReadiness;
+import dev.wallpaperhub.platform.kafka.SchemaLookup;
+import dev.wallpaperhub.platform.kafka.SchemaRegistryClient;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -31,7 +36,7 @@ class OutboxRelayConfiguration {
 
     @Bean
     EventPublisher eventPublisher(OutboxRelayProperties properties) {
-        return new KafkaEventPublisher(properties.bootstrapServers(), properties.sendTimeout());
+        return new KafkaEventPublisher(properties.bootstrapServers(), "account-outbox-relay", properties.sendTimeout());
     }
 
     @Bean

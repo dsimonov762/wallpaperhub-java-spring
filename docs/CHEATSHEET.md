@@ -117,6 +117,16 @@ docker exec wallpaperhub-redis-1 redis-cli llen queue:media:process      # jobs 
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:dead 0 -1  # jobs that failed for good
 ```
 
+Events (WP-S2 increment 4a): when an asset becomes `READY` media publishes `media.asset.processed.v1`, when it is `REJECTED` `media.asset.rejected.v1` (key = the asset id). Start the Kafka UI with `make up-tools T=kafka-ui` (it prints the link; messages are decoded through the Schema Registry), upload a picture as above and open the topic: the processed event has `assetId`, `ownerId`, `purpose`, `width`, `height`, `blurhash`, `palette` and the `variants` with their URLs; a tiny picture gives the rejected event with `reasonCode` `TOO_SMALL`. When Kafka is away the event waits in Redis and is published within seconds of its return:
+
+```
+docker compose -f .template/infra/docker-compose.yml stop kafka     # or however you stopped it: make down-obs is too much
+# upload a picture, wait for READY (GET /media/{id}), then
+docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # the asset id and the attempt: ast_...|1
+# start Kafka again: within ~5 s the list is empty and the event is on the topic
+docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
+```
+
 Orphan objects (WP-S2 increment 3b): an hourly job removes objects that no row points to. It only touches objects older than an hour whose key looks like `{avatar|banner|wallpaper}/{yyyy}/{mm}/ast_{26 characters}/{name}.{ext}`, so the quick check is the unit test `OrphanObjectsJobTest`. To see the job at work in the stack, upload a file the service did not write under `wallpaper/2026/12/ast_00000000000000000000000000/original.png` (Silo console, bucket `wallpaperhub-originals`), leave the service running, and after the first run that happens more than an hour later (runs are 10 minutes after the start and then hourly) the file is gone and the log says `orphan objects: 1 found, 1 removed`. Objects with another key layout are never removed.
 
 Idempotent upload, a presigned URL for the private original, and delete (WP-S2 increment 2b):

@@ -32,3 +32,10 @@ media:
     secret-key: ${S3_SECRET_KEY}
     bucket-originals: ${S3_BUCKET_ORIGINALS}
     bucket-public: ${S3_BUCKET_PUBLIC}
+  events:                               # media.asset.processed.v1 and media.asset.rejected.v1 (README 5.6), published after the commit of the asset
+    enabled: true                       # false: nothing is published and the service does not need Kafka
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    schema-registry-url: ${SCHEMA_REGISTRY_URL}
+    send-timeout: 5s                    # how long a job waits for the broker; then the event goes to the Redis retry queue
+    schema-cache-ttl: 60s
+    max-attempts: 120                   # tries every 5 s, so about ten minutes of a broker that is away

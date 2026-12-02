@@ -3,6 +3,8 @@ package dev.wallpaperhub.account.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wallpaperhub.account.user.PostgresSupport;
+import dev.wallpaperhub.platform.kafka.KafkaEventPublisher;
+import dev.wallpaperhub.platform.kafka.SchemaLookup;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -132,7 +134,8 @@ class OutboxRelayKafkaTest {
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc.sql("delete from outbox_event").update();
         // a short delivery timeout, so that a paused broker fails a batch in seconds
-        publisher = new KafkaEventPublisher(kafka.getBootstrapServers(), Duration.ofSeconds(4));
+        publisher = new KafkaEventPublisher(
+                kafka.getBootstrapServers(), "account-outbox-relay-test", Duration.ofSeconds(4));
         // the producer is created on first use: connect it now, so that the first batch of a test does not pay for the
         // connection
         publisher.probe(TOPIC);

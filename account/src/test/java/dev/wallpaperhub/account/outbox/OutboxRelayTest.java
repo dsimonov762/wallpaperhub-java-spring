@@ -3,6 +3,7 @@ package dev.wallpaperhub.account.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wallpaperhub.account.user.PostgresSupport;
+import dev.wallpaperhub.platform.kafka.SchemaLookup;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;

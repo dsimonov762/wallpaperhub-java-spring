@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -57,7 +57,7 @@ public final class AvroEvents {
         return out.toByteArray();
     }
 
-    static GenericRecord toRecord(Schema schema, Map<String, Object> json) {
+    public static GenericRecord toRecord(Schema schema, Map<String, Object> json) {
         if (schema.getType() != Schema.Type.RECORD) {
             throw new InvalidEventException("the schema of an event must be a record, not " + schema.getType());
         }

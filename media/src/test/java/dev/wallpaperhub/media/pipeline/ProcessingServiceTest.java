@@ -48,6 +48,7 @@ class ProcessingServiceTest {
     private MemoryStorage storage;
     private AtomicBoolean moderationAllows;
     private ProcessingService service;
+    private RecordingEvents events;
 
     @BeforeEach
     void setUp() {
@@ -59,12 +60,21 @@ class ProcessingServiceTest {
         repository = new PipelineRepository(jdbc, transaction);
         storage = new MemoryStorage();
         moderationAllows = new AtomicBoolean(true);
+        events = new RecordingEvents(id -> jdbc.sql("select status from media_asset where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single());
         service = serviceWith(PROPERTIES);
     }
 
     private ProcessingService serviceWith(PipelineProperties properties) {
         return new ProcessingService(
-                repository, storage, new JavaImageCodec(), (asset, overview) -> moderationAllows.get(), properties);
+                repository,
+                storage,
+                new JavaImageCodec(),
+                (asset, overview) -> moderationAllows.get(),
+                properties,
+                events);
     }
 
     // ------------------------------------------------------------------------------------------------ helpers
@@ -348,12 +358,51 @@ class ProcessingServiceTest {
                             .update();
                     return true;
                 },
-                PROPERTIES);
+                PROPERTIES,
+                new RecordingEvents(id -> "unused"));
 
         assertThat(deleting.process(id)).isEqualTo(Result.SKIPPED);
 
         assertThat(storage.objects.keySet().stream().filter(k -> k.startsWith("PUBLIC/")))
                 .isEmpty();
+    }
+
+    @Test
+    void aReadyAssetIsAnnouncedOnceAndAfterItsCommit() {
+        String id = upload("WALLPAPER", brightLeft(1920, 1080));
+
+        assertThat(service.process(id)).isEqualTo(Result.READY);
+
+        assertThat(events.announced).containsExactly(id + ":READY");
+    }
+
+    @Test
+    void aRejectedAssetIsAnnouncedOnceAndAfterItsCommit() {
+        String id = upload("WALLPAPER", brightLeft(640, 360));
+
+        assertThat(service.process(id)).isEqualTo(Result.REJECTED);
+
+        assertThat(events.announced).containsExactly(id + ":REJECTED");
+    }
+
+    @Test
+    void nothingIsAnnouncedForAnAssetThatIsSkippedOrWhoseStorageFailed() {
+        assertThat(service.process("ast_" + "0".repeat(26))).isEqualTo(Result.SKIPPED);
+        String id = upload("WALLPAPER", brightLeft(1920, 1080));
+        storage.down = true;
+        assertThatThrownBy(() -> service.process(id)).isInstanceOf(RuntimeException.class);
+
+        assertThat(events.announced).isEmpty();
+    }
+
+    @Test
+    void givingUpAnnouncesTheRejectionOnce() {
+        String id = upload("WALLPAPER", brightLeft(1920, 1080));
+
+        assertThat(service.giveUp(id)).isTrue();
+        assertThat(service.giveUp(id)).isFalse();
+
+        assertThat(events.announced).containsExactly(id + ":REJECTED");
     }
 
     @Test
