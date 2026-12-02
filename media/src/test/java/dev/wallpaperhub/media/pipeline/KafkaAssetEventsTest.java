@@ -119,7 +119,8 @@ class KafkaAssetEventsTest {
     }
 
     private static GenericRecord decode(String topic, byte[] value) throws IOException {
-        assertThat(value[0]).isZero(); // Confluent wire format: magic byte, the 4 bytes of the schema id, then the Avro binary
+        // Confluent wire format: magic byte, the 4 bytes of the schema id, then the Avro binary
+        assertThat(value[0]).isZero();
         assertThat(((value[1] & 0xff) << 24) | ((value[2] & 0xff) << 16) | ((value[3] & 0xff) << 8) | (value[4] & 0xff))
                 .isEqualTo(SCHEMA_ID);
         BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(value, 5, value.length - 5, null);
@@ -145,7 +146,8 @@ class KafkaAssetEventsTest {
         assertThat(event.get("blurhash").toString()).isEqualTo("LKO2?U%2Tw=w]~RBVZRi};RPxuwH");
         assertThat(((List<?>) event.get("palette")).stream().map(Object::toString))
                 .containsExactly("#2b3a2f", "#8aa08c");
-        assertThat(event.get("occurredAt")).isEqualTo(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli());
+        assertThat(event.get("occurredAt"))
+                .isEqualTo(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli());
         List<?> variants = (List<?>) event.get("variants");
         assertThat(variants).hasSize(3);
         GenericRecord thumbnail = (GenericRecord) variants.get(0);
@@ -156,7 +158,8 @@ class KafkaAssetEventsTest {
         assertThat(thumbnail.get("width")).isEqualTo(320);
         assertThat(thumbnail.get("format").toString()).isEqualTo("webp");
         assertThat(thumbnail.get("sizeBytes")).isEqualTo(4000L);
-        assertThat(sent.headers()).containsEntry("event-id", event.get("eventId").toString());
+        assertThat(sent.headers())
+                .containsEntry("event-id", event.get("eventId").toString());
         assertThat(sent.headers()).containsKey("correlation-id");
     }
 

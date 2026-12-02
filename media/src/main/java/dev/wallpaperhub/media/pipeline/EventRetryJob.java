@@ -65,7 +65,10 @@ class EventRetryJob {
     private void giveBack(Job job, RuntimeException cause) {
         if (job.attempt() < properties.maxAttempts()) {
             LOG.debug(
-                    "the event of asset {} still cannot be published (attempt {})", job.assetId(), job.attempt(), cause);
+                    "the event of asset {} still cannot be published (attempt {})",
+                    job.assetId(),
+                    job.attempt(),
+                    cause);
             queue.retry(job);
             return;
         }

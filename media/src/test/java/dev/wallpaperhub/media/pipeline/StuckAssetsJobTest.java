@@ -49,11 +49,10 @@ class StuckAssetsJobTest {
         when(lock.acquire("orphan-assets", Duration.ofMinutes(2))).thenReturn("token");
         PipelineRepository repository =
                 new PipelineRepository(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
-        events = new RecordingEvents(
-                id -> jdbc.sql("select status from media_asset where id = :id")
-                        .param("id", id)
-                        .query(String.class)
-                        .single());
+        events = new RecordingEvents(id -> jdbc.sql("select status from media_asset where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single());
         job = new StuckAssetsJob(repository, queue, lock, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC), events);
     }
 

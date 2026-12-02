@@ -171,7 +171,8 @@ class KafkaAssetEvents implements AssetEvents {
         } catch (IOException e) {
             throw new DeliveryException("Schema Registry has no schema for " + topic, e);
         }
-        // a payload that does not fit the schema is an InvalidEventException: not a DeliveryException, so it is not retried
+        // a payload that does not fit the schema is an InvalidEventException: not a DeliveryException, so it is not
+        // retried
         byte[] value = AvroEvents.encode(registered.id(), registered.schema(), payload);
         String eventId = eventId(asset).toString();
         Map<String, String> headers = new LinkedHashMap<>();

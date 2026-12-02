@@ -12,6 +12,7 @@ import org.apache.kafka.common.KafkaException;
 final class RecordingPublisher implements EventPublisher {
 
     /** One record that was handed to the producer. */
+    @SuppressWarnings("ArrayRecordComponent") // a test double: the bytes are only read, never compared with equals
     record Sent(String topic, String key, byte[] value, Map<String, String> headers) {}
 
     final List<Sent> sent = new ArrayList<>();

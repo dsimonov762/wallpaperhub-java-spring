@@ -359,7 +359,7 @@ class ProcessingServiceTest {
                     return true;
                 },
                 PROPERTIES,
-                new RecordingEvents(unused -> "unused"));
+                new RecordingEvents(_ -> "unused"));
 
         assertThat(deleting.process(id)).isEqualTo(Result.SKIPPED);
 
