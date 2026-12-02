@@ -33,8 +33,8 @@ class UserDeletedConsumerTest {
     void setUp() {
         handler = mock(UserDeletedHandler.class);
         publisher = new RecordingPublisher();
-        ConsumerProperties properties =
-                new ConsumerProperties(true, "media", Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofDays(7));
+        ConsumerProperties properties = new ConsumerProperties(
+                true, "media", Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofDays(7));
         EventsProperties events = new EventsProperties(
                 true, "kafka:29092", "http://registry", Duration.ofSeconds(1), Duration.ofSeconds(60), 3);
         consumer = new UserDeletedConsumer(properties, events, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC));

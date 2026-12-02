@@ -62,7 +62,9 @@ class UserDeletedConsumerKafkaTest {
         Properties props = new Properties();
         props.put("bootstrap.servers", kafka.getBootstrapServers());
         try (Admin admin = Admin.create(props)) {
-            admin.createTopics(TOPICS.stream().map(name -> new NewTopic(name, 1, (short) 1)).toList())
+            admin.createTopics(TOPICS.stream()
+                            .map(name -> new NewTopic(name, 1, (short) 1))
+                            .toList())
                     .all()
                     .get();
         }

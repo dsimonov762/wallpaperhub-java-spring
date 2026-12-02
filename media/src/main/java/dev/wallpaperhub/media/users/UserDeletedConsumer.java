@@ -207,7 +207,10 @@ class UserDeletedConsumer implements SmartLifecycle {
     }
 
     private void handOn(
-            ConsumerRecord<byte[], byte[]> record, Map<String, String> headers, RuntimeException failure, boolean retryable) {
+            ConsumerRecord<byte[], byte[]> record,
+            Map<String, String> headers,
+            RuntimeException failure,
+            boolean retryable) {
         int level = levelOf(record.topic());
         String base = TOPIC;
         String target;
@@ -222,7 +225,9 @@ class UserDeletedConsumer implements SmartLifecycle {
         headers.put("error", describe(failure));
         String key = record.key() == null ? null : new String(record.key(), StandardCharsets.UTF_8);
         try {
-            publisher.send(target, key, record.value(), headers).get(events.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            publisher
+                    .send(target, key, record.value(), headers)
+                    .get(events.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while handing an event on to " + target, e);
@@ -246,7 +251,8 @@ class UserDeletedConsumer implements SmartLifecycle {
     /** The error for a header and the log: the class and the message of the failure and of its cause, never more than a line. */
     private static String describe(RuntimeException failure) {
         Throwable cause = failure.getCause();
-        String text = failure.getMessage() + (cause == null ? "" : " (" + cause.getClass().getSimpleName() + ")");
+        String text = failure.getMessage()
+                + (cause == null ? "" : " (" + cause.getClass().getSimpleName() + ")");
         return text.length() > 200 ? text.substring(0, 200) : text;
     }
 }

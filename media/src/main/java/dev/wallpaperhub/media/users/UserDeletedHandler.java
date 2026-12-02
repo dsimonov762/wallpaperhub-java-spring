@@ -85,7 +85,8 @@ class UserDeletedHandler {
         } catch (InvalidEventException e) {
             throw new Permanent("the event is not valid Avro of a registered schema", e);
         } catch (IOException | RuntimeException e) {
-            // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back in a moment
+            // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back
+            // in a moment
             throw new Retryable("the schema of the event could not be read", e);
         }
     }
@@ -111,7 +112,10 @@ class UserDeletedHandler {
         try {
             consumed.release(eventId);
         } catch (RuntimeException e) {
-            LOG.warn("the claim of event {} could not be given back, a retry will skip it until the claim expires", eventId, e);
+            LOG.warn(
+                    "the claim of event {} could not be given back, a retry will skip it until the claim expires",
+                    eventId,
+                    e);
         }
     }
 }

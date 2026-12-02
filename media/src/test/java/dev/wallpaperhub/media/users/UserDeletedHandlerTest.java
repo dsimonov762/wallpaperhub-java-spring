@@ -44,7 +44,8 @@ class UserDeletedHandlerTest {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventId", EVENT);
         payload.put("userId", userId);
-        payload.put("occurredAt", Long.valueOf(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli()));
+        payload.put(
+                "occurredAt", Long.valueOf(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli()));
         return AvroEvents.encode(7, ContractSchemas.schema(UserDeletedConsumer.TOPIC), payload);
     }
 

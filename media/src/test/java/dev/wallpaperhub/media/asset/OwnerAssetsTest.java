@@ -93,7 +93,9 @@ class OwnerAssetsTest {
                         "ORIGINALS/" + original(3),
                         "PUBLIC/" + variant(3, "PREVIEW"),
                         "PUBLIC/" + variant(3, "THUMBNAIL"));
-        assertThat(jdbc.sql("select count(*) from media_variant").query(Integer.class).single())
+        assertThat(jdbc.sql("select count(*) from media_variant")
+                        .query(Integer.class)
+                        .single())
                 .isEqualTo(2);
     }
 
@@ -136,7 +138,8 @@ class OwnerAssetsTest {
     void anAssetThatIsStillProcessingIsRemovedToo() {
         asset(1, ALICE);
         jdbc.sql("delete from media_variant").update();
-        jdbc.sql("update media_asset set status = 'PROCESSING', width = null, height = null").update();
+        jdbc.sql("update media_asset set status = 'PROCESSING', width = null, height = null")
+                .update();
 
         assertThat(owned.removeAllOf(ALICE)).isEqualTo(1);
         assertThat(rowsOf(ALICE)).isZero();
