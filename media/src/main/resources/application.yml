@@ -39,3 +39,9 @@ media:
     send-timeout: 5s                    # how long a job waits for the broker; then the event goes to the Redis retry queue
     schema-cache-ttl: 60s
     max-attempts: 120                   # tries every 5 s, so about ten minutes of a broker that is away
+  consumer:                             # account.user.deleted.v1 (README 5.6) with retry topics and a DLQ; media.events.enabled=false switches it off too
+    enabled: true
+    group-id: media
+    first-retry-delay: 5s               # .retry.1
+    second-retry-delay: 30s             # .retry.2, then .dlq
+    dedup-ttl: 7d                       # dedup:media:{eventId}

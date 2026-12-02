@@ -20,7 +20,7 @@ class EventsConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "media.events", name = "enabled", havingValue = "true", matchIfMissing = true)
-    SchemaLookup schemaLookup(EventsProperties properties, Clock clock, JsonMapper mapper) {
+    SchemaRegistryClient schemaLookup(EventsProperties properties, Clock clock, JsonMapper mapper) {
         return new SchemaRegistryClient(properties.schemaRegistryUrl(), properties.schemaCacheTtl(), clock, mapper);
     }
 

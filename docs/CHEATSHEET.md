@@ -127,6 +127,16 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
+Events in (WP-S2 increment 4b): when account deletes a user, the relay publishes `account.user.deleted.v1` and media removes every asset of that user (objects and rows). Upload a picture as that user, wait for `READY`, delete the user (`DELETE /api/v1/users/{id}` of account, with the user's own token), and within a few seconds `GET /api/v1/media` of media for that user is empty and the objects are gone from Silo. The consumer's log says how many assets it removed. When something fails the record moves on:
+
+```
+# the topics of one event: the base topic, then .retry.1 (after 5 s), .retry.2 (after 30 s), then .dlq (open them in the Kafka UI)
+docker exec wallpaperhub-redis-1 redis-cli --scan --pattern "dedup:media:*"   # one key per handled event, 7 days
+# to see a retry: stop Silo (the storage), delete a user who has assets, start Silo again within a minute
+```
+
+A record in `.dlq` carries the headers `source-topic` and `error`; an event that is not valid Avro of a registered schema goes there straight away.
+
 Orphan objects (WP-S2 increment 3b): an hourly job removes objects that no row points to. It only touches objects older than an hour whose key looks like `{avatar|banner|wallpaper}/{yyyy}/{mm}/ast_{26 characters}/{name}.{ext}`, so the quick check is the unit test `OrphanObjectsJobTest`. To see the job at work in the stack, upload a file the service did not write under `wallpaper/2026/12/ast_00000000000000000000000000/original.png` (Silo console, bucket `wallpaperhub-originals`), leave the service running, and after the first run that happens more than an hour later (runs are 10 minutes after the start and then hourly) the file is gone and the log says `orphan objects: 1 found, 1 removed`. Objects with another key layout are never removed.
 
 Idempotent upload, a presigned URL for the private original, and delete (WP-S2 increment 2b):
