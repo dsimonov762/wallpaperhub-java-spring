@@ -40,7 +40,7 @@ public class OwnerAssets {
             }
             for (AssetKeys asset : batch) {
                 storage.delete(Bucket.ORIGINALS, asset.originalKey());
-                repository.delete(asset.id());
+                repository.delete(asset.id(), null);
                 removed++;
             }
             batch = repository.keysOf(owner, BATCH);

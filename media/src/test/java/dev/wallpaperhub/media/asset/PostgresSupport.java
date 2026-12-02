@@ -1,8 +1,17 @@
 package dev.wallpaperhub.media.asset;
 
+import dev.wallpaperhub.media.audit.AuditTrail;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
@@ -16,7 +25,7 @@ public final class PostgresSupport {
     // the version of the template's docker-compose.yml
     private static final String IMAGE = "postgres:18.7-trixie";
     // surefire runs in the module directory; contracts/ is in the repository root
-    private static final Path SCHEMA = Path.of("..", "contracts", "db-schema", "postgres", "media", "V1__init.sql")
+    private static final Path SCHEMAS = Path.of("..", "contracts", "db-schema", "postgres", "media")
             .toAbsolutePath()
             .normalize();
 
@@ -34,11 +43,30 @@ public final class PostgresSupport {
 
     private static void start() {
         if (postgres == null) {
-            postgres = new PostgreSQLContainer(IMAGE)
-                    .withCopyFileToContainer(
-                            MountableFile.forHostPath(SCHEMA), "/docker-entrypoint-initdb.d/V1__init.sql");
+            postgres = new PostgreSQLContainer(IMAGE);
+            // every migration of the contract; the entrypoint runs them in name order (V1, V2, ...)
+            for (Path file : migrations()) {
+                postgres.withCopyFileToContainer(
+                        MountableFile.forHostPath(file),
+                        "/docker-entrypoint-initdb.d/" + file.getFileName());
+            }
             postgres.start();
         }
+    }
+
+    private static List<Path> migrations() {
+        try (Stream<Path> files = Files.list(SCHEMAS)) {
+            return files.filter(file -> file.getFileName().toString().matches("V\\d+__.*\\.sql"))
+                    .sorted()
+                    .toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the migrations of the media schema cannot be listed", e);
+        }
+    }
+
+    /** The audit helper of a repository that reads and writes through {@code jdbc}, which must be made from the same {@code dataSource}. */
+    public static AuditTrail auditTrail(JdbcClient jdbc, DataSource dataSource) {
+        return new AuditTrail(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
     }
 
     /** For tests that need the database but not a Spring context: a connection per use, no pool. */

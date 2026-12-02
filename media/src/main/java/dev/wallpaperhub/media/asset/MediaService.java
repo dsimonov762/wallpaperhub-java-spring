@@ -92,7 +92,7 @@ class MediaService {
             storage.delete(Bucket.PUBLIC, variant.key());
         }
         storage.delete(Bucket.ORIGINALS, row.originalKey());
-        repository.delete(id);
+        repository.delete(id, row.ownerId());
     }
 
     private AssetRow owned(String id, String subject) {

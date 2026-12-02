@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.wallpaperhub.media.storage.Bucket;
 import java.util.Locale;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -25,11 +26,12 @@ class OwnerAssetsTest {
 
     @BeforeEach
     void setUp() {
-        jdbc = JdbcClient.create(PostgresSupport.dataSource());
+        DataSource dataSource = PostgresSupport.dataSource();
+        jdbc = JdbcClient.create(dataSource);
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
         storage = new FakeStorage();
-        owned = new OwnerAssets(new MediaRepository(jdbc), storage);
+        owned = new OwnerAssets(new MediaRepository(jdbc, PostgresSupport.auditTrail(jdbc, dataSource)), storage);
     }
 
     private static String id(int n) {
