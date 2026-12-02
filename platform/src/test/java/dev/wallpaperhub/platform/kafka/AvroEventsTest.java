@@ -112,8 +112,7 @@ class AvroEventsTest {
 
     @Test
     void aFieldWithoutValueAndDefaultIsRefused() {
-        Map<String, Object> payload =
-                viaJson(deleted());
+        Map<String, Object> payload = viaJson(deleted());
         payload.remove("userId");
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -123,8 +122,7 @@ class AvroEventsTest {
 
     @Test
     void aFieldThatTheSchemaDoesNotHaveIsRefused() {
-        Map<String, Object> payload =
-                viaJson(deleted());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("reason", "spam");
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -134,8 +132,7 @@ class AvroEventsTest {
 
     @Test
     void aValueOfAnotherTypeIsRefusedWithoutQuotingIt() {
-        Map<String, Object> payload =
-                viaJson(deleted());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("userId", 12345);
         payload.put("occurredAt", "secret-text");
 
@@ -152,8 +149,7 @@ class AvroEventsTest {
 
     @Test
     void aFractionIsNotALong() {
-        Map<String, Object> payload =
-                viaJson(deleted());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("occurredAt", 1.5);
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -163,8 +159,7 @@ class AvroEventsTest {
 
     @Test
     void nullIsRefusedWhereTheUnionHasNoNull() {
-        Map<String, Object> payload =
-                viaJson(deleted());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("userId", null);
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
