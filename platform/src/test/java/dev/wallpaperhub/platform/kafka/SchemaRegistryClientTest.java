@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

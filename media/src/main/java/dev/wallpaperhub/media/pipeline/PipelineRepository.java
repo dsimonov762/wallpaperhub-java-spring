@@ -156,6 +156,46 @@ class PipelineRepository {
                 .list();
     }
 
+    /** What the Kafka event of an asset is made of, whatever its status. */
+    Optional<EventAsset> findForEvent(String id) {
+        return jdbc.sql("""
+                        select id, owner_id, purpose, status, width, height, blurhash, cast(palette as text) as palette,
+                               reject_reason, version, updated_at
+                        from media_asset where id = :id
+                        """)
+                .param("id", id)
+                .query((rs, row) -> new EventAsset(
+                        rs.getString("id"),
+                        rs.getObject("owner_id", UUID.class),
+                        rs.getString("purpose"),
+                        rs.getString("status"),
+                        rs.getObject("width", Integer.class),
+                        rs.getObject("height", Integer.class),
+                        rs.getString("blurhash"),
+                        rs.getString("palette"),
+                        rs.getString("reject_reason"),
+                        rs.getLong("version"),
+                        rs.getObject("updated_at", OffsetDateTime.class).toInstant()))
+                .optional();
+    }
+
+    /** The variants of an asset, in the order they were created. */
+    List<NewVariant> variantsOf(String assetId) {
+        return jdbc.sql("""
+                        select kind, key, width, height, format, size_bytes
+                        from media_variant where asset_id = :id order by id
+                        """)
+                .param("id", assetId)
+                .query((rs, row) -> new NewVariant(
+                        rs.getString("kind"),
+                        rs.getString("key"),
+                        rs.getInt("width"),
+                        rs.getInt("height"),
+                        rs.getString("format"),
+                        rs.getLong("size_bytes")))
+                .list();
+    }
+
     /** Which of these keys are the {@code original_key} of an asset. */
     Set<String> knownOriginals(Collection<String> keys) {
         if (keys.isEmpty()) {

@@ -110,6 +110,17 @@
             <outputDirectory>${project.build.directory}/otel</outputDirectory>
           </configuration>
         </plugin>
+        <plugin>
+          <!-- The forked test JVM gets the same OTEL_SERVICE_NAME a deployed service must have (platform Startup refuses to start without it), so
+               JsonLayout logs "account-service" or "media-service" in tests instead of its fallback "unknown-service". It is the module's <name>, so
+               a new module is covered without touching this block. A module's own surefire <configuration> (argLine) is merged with this one. -->
+          <artifactId>maven-surefire-plugin</artifactId>
+          <configuration>
+            <environmentVariables>
+              <OTEL_SERVICE_NAME>${project.name}</OTEL_SERVICE_NAME>
+            </environmentVariables>
+          </configuration>
+        </plugin>
       </plugins>
     </pluginManagement>
     <plugins>

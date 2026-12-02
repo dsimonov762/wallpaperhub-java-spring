@@ -36,6 +36,7 @@ class StuckAssetsJobTest {
     private JobQueue queue;
     private RedisLock lock;
     private StuckAssetsJob job;
+    private RecordingEvents events;
 
     @BeforeEach
     void setUp() {
@@ -48,7 +49,11 @@ class StuckAssetsJobTest {
         when(lock.acquire("orphan-assets", Duration.ofMinutes(2))).thenReturn("token");
         PipelineRepository repository =
                 new PipelineRepository(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
-        job = new StuckAssetsJob(repository, queue, lock, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC));
+        events = new RecordingEvents(id -> jdbc.sql("select status from media_asset where id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single());
+        job = new StuckAssetsJob(repository, queue, lock, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC), events);
     }
 
     private static String id(int n) {
@@ -101,6 +106,7 @@ class StuckAssetsJobTest {
         assertThat(sweep).isEqualTo(new StuckAssetsJob.Sweep(0, 1));
         verify(queue, never()).enqueue(any());
         assertThat(status(1)).isEqualTo("REJECTED");
+        assertThat(events.announced).containsExactly(id(1) + ":REJECTED");
     }
 
     @Test

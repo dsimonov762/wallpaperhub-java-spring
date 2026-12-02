@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import java.io.IOException;
 import java.net.URI;

@@ -62,18 +62,21 @@ class ProcessingService {
     private final ImageCodec codec;
     private final Moderation moderation;
     private final PipelineProperties properties;
+    private final AssetEvents events;
 
     ProcessingService(
             PipelineRepository repository,
             ObjectStorage storage,
             ImageCodec codec,
             Moderation moderation,
-            PipelineProperties properties) {
+            PipelineProperties properties,
+            AssetEvents events) {
         this.repository = repository;
         this.storage = storage;
         this.codec = codec;
         this.moderation = moderation;
         this.properties = properties;
+        this.events = events;
     }
 
     Result process(String assetId) {
@@ -83,12 +86,17 @@ class ProcessingService {
         }
         Path directory = workDirectory();
         try {
-            return build(asset, directory);
+            Result result = build(asset, directory);
+            if (result == Result.READY) {
+                events.finished(asset.id()); // after the commit of markReady; it does not throw
+            }
+            return result;
         } catch (Rejection rejection) {
             if (!repository.markRejected(asset.id(), rejection.reason)) {
                 return Result.SKIPPED;
             }
             LOG.info("asset {} rejected: {} ({})", asset.id(), rejection.reason, rejection.getMessage());
+            events.finished(asset.id());
             return Result.REJECTED;
         } finally {
             removeQuietly(directory);
@@ -97,7 +105,11 @@ class ProcessingService {
 
     /** Gives up on an asset whose job cannot succeed (after the last attempt): the owner sees {@code REJECTED} instead of {@code PROCESSING} forever. */
     boolean giveUp(String assetId) {
-        return repository.markRejected(assetId, "OTHER");
+        boolean rejected = repository.markRejected(assetId, "OTHER");
+        if (rejected) {
+            events.finished(assetId);
+        }
+        return rejected;
     }
 
     private Result build(PendingAsset asset, Path directory) {

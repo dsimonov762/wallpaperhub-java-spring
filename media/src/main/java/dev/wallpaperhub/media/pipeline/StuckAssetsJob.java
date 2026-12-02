@@ -26,14 +26,21 @@ class StuckAssetsJob {
     private final RedisLock lock;
     private final PipelineProperties properties;
     private final Clock clock;
+    private final AssetEvents events;
 
     StuckAssetsJob(
-            PipelineRepository repository, JobQueue queue, RedisLock lock, PipelineProperties properties, Clock clock) {
+            PipelineRepository repository,
+            JobQueue queue,
+            RedisLock lock,
+            PipelineProperties properties,
+            Clock clock,
+            AssetEvents events) {
         this.repository = repository;
         this.queue = queue;
         this.lock = lock;
         this.properties = properties;
         this.clock = clock;
+        this.events = events;
     }
 
     @Scheduled(fixedDelay = 5, initialDelay = 1, timeUnit = TimeUnit.MINUTES)
@@ -66,6 +73,7 @@ class StuckAssetsJob {
             for (String id : repository.abandoned(abandoned, BATCH)) {
                 if (repository.markRejected(id, "OTHER")) {
                     LOG.warn("asset {} never left PROCESSING and was rejected", id);
+                    events.finished(id);
                     rejected++;
                 }
             }

@@ -1,5 +1,9 @@
 package dev.wallpaperhub.account.outbox;
 
+import dev.wallpaperhub.platform.kafka.AvroEvents;
+import dev.wallpaperhub.platform.kafka.EventPublisher;
+import dev.wallpaperhub.platform.kafka.InvalidEventException;
+import dev.wallpaperhub.platform.kafka.SchemaLookup;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;

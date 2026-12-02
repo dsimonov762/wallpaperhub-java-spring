@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import dev.wallpaperhub.platform.management.ReadinessCheck;
 
@@ -11,11 +11,11 @@ public class KafkaReadiness implements ReadinessCheck {
 
     private volatile boolean reached;
 
-    void markReached() {
+    public void markReached() {
         reached = true;
     }
 
-    boolean reached() {
+    public boolean reached() {
         return reached;
     }
 

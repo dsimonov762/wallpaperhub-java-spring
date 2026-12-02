@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.outbox;
+package dev.wallpaperhub.platform.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +33,27 @@ class AvroEventsTest {
         return JSON.readValue(JSON.writeValueAsString(payload), Map.class);
     }
 
+    /** The payload of account.user.profile-updated.v1 as the outbox stores it (the field names are those of the schema). */
+    private static Map<String, Object> profileUpdated(String avatarUrl) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", EVENT.toString());
+        payload.put("userId", USER.toString());
+        payload.put("username", "alice");
+        payload.put("displayName", "Alice");
+        payload.put("avatarUrl", avatarUrl);
+        payload.put("occurredAt", AT.toEpochMilli());
+        return payload;
+    }
+
+    /** The payload of account.user.deleted.v1. */
+    private static Map<String, Object> deleted() {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", EVENT.toString());
+        payload.put("userId", USER.toString());
+        payload.put("occurredAt", AT.toEpochMilli());
+        return payload;
+    }
+
     private static GenericRecord decode(Schema schema, byte[] bytes) throws IOException {
         // the writer's schema is the reader's: after the 5 bytes of the wire format, the record
         return new GenericDatumReader<GenericRecord>(schema)
@@ -41,9 +62,7 @@ class AvroEventsTest {
 
     @Test
     void profileUpdatedIsWrittenInTheConfluentWireFormat() throws IOException {
-        Map<String, Object> payload = UserEvents.profileUpdated(
-                        EVENT, USER, "alice", "Alice", "https://cdn.example/a.png", AT)
-                .payload();
+        Map<String, Object> payload = profileUpdated("https://cdn.example/a.png");
 
         byte[] bytes = AvroEvents.encode(258, PROFILE, viaJson(payload));
 
@@ -60,8 +79,7 @@ class AvroEventsTest {
 
     @Test
     void anAbsentAvatarIsANullUnionBranch() throws IOException {
-        Map<String, Object> payload = UserEvents.profileUpdated(EVENT, USER, "alice", "Alice", null, AT)
-                .payload();
+        Map<String, Object> payload = profileUpdated(null);
 
         GenericRecord record = decode(PROFILE, AvroEvents.encode(1, PROFILE, viaJson(payload)));
 
@@ -70,7 +88,7 @@ class AvroEventsTest {
 
     @Test
     void deletedRoundTrips() throws IOException {
-        Map<String, Object> payload = UserEvents.deleted(EVENT, USER, AT).payload();
+        Map<String, Object> payload = deleted();
 
         GenericRecord record = decode(DELETED, AvroEvents.encode(2, DELETED, viaJson(payload)));
 
@@ -94,8 +112,7 @@ class AvroEventsTest {
 
     @Test
     void aFieldWithoutValueAndDefaultIsRefused() {
-        Map<String, Object> payload =
-                viaJson(UserEvents.deleted(EVENT, USER, AT).payload());
+        Map<String, Object> payload = viaJson(deleted());
         payload.remove("userId");
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -105,8 +122,7 @@ class AvroEventsTest {
 
     @Test
     void aFieldThatTheSchemaDoesNotHaveIsRefused() {
-        Map<String, Object> payload =
-                viaJson(UserEvents.deleted(EVENT, USER, AT).payload());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("reason", "spam");
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -116,8 +132,7 @@ class AvroEventsTest {
 
     @Test
     void aValueOfAnotherTypeIsRefusedWithoutQuotingIt() {
-        Map<String, Object> payload =
-                viaJson(UserEvents.deleted(EVENT, USER, AT).payload());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("userId", 12345);
         payload.put("occurredAt", "secret-text");
 
@@ -134,8 +149,7 @@ class AvroEventsTest {
 
     @Test
     void aFractionIsNotALong() {
-        Map<String, Object> payload =
-                viaJson(UserEvents.deleted(EVENT, USER, AT).payload());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("occurredAt", 1.5);
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))
@@ -145,8 +159,7 @@ class AvroEventsTest {
 
     @Test
     void nullIsRefusedWhereTheUnionHasNoNull() {
-        Map<String, Object> payload =
-                viaJson(UserEvents.deleted(EVENT, USER, AT).payload());
+        Map<String, Object> payload = viaJson(deleted());
         payload.put("userId", null);
 
         assertThatThrownBy(() -> AvroEvents.encode(2, DELETED, payload))

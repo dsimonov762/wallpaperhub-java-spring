@@ -1,5 +1,6 @@
 package dev.wallpaperhub.account.outbox;
 
+import dev.wallpaperhub.platform.kafka.EventPublisher;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
