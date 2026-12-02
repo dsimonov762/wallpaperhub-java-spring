@@ -118,6 +118,10 @@ class KafkaAssetEventsTest {
                 .update();
     }
 
+    private static String eventIdOf(RecordingPublisher.Sent sent) throws IOException {
+        return decode(sent.topic(), sent.value()).get("eventId").toString();
+    }
+
     private static GenericRecord decode(String topic, byte[] value) throws IOException {
         // Confluent wire format: magic byte, the 4 bytes of the schema id, then the Avro binary
         assertThat(value[0]).isZero();
@@ -186,8 +190,9 @@ class KafkaAssetEventsTest {
         events.finished(id(1));
 
         assertThat(publisher.sent).hasSize(2);
-        assertThat(decode("media.asset.processed.v1", publisher.sent.get(0).value()).get("eventId").toString())
-                .isEqualTo(decode("media.asset.processed.v1", publisher.sent.get(1).value()).get("eventId").toString());
+        String first = eventIdOf(publisher.sent.get(0));
+        String second = eventIdOf(publisher.sent.get(1));
+        assertThat(first).isEqualTo(second);
     }
 
     @Test
@@ -197,10 +202,7 @@ class KafkaAssetEventsTest {
                                                  created_at, updated_at)
                         values (:id, :owner, 'WALLPAPER', 'PROCESSING', 'wallpaper/2026/12/x/original.png', 'image/png', 10,
                                 repeat('c', 64), now(), now())
-                        """)
-                .param("id", id(3))
-                .param("owner", ALICE)
-                .update();
+                        """).param("id", id(3)).param("owner", ALICE).update();
 
         events.finished(id(3));
         events.finished(id(4));
