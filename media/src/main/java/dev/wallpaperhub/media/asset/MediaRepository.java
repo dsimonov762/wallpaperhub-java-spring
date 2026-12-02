@@ -93,9 +93,11 @@ class MediaRepository {
      * null for a removal that nobody asked for (the user was deleted): the audit row then says "system".
      */
     void delete(String id, UUID actor) {
-        audit.run(actor, () -> jdbc.sql("delete from media_asset where id = :id")
-                .param("id", id)
-                .update());
+        audit.run(
+                actor,
+                () -> jdbc.sql("delete from media_asset where id = :id")
+                        .param("id", id)
+                        .update());
     }
 
     Optional<AssetRow> find(String id) {

@@ -89,9 +89,7 @@ class MediaAuditTest {
         jdbc.sql("""
                         update media_asset set status = 'READY', width = 1920, height = 1080, sha256 = repeat('a', 64),
                             updated_at = now(), version = version + 1 where id = :id
-                        """)
-                .param("id", ID)
-                .update();
+                        """).param("id", ID).update();
 
         assertThat(trail()).hasSize(2).last().satisfies(row -> {
             assertThat(row.action()).isEqualTo("ASSET_READY");
