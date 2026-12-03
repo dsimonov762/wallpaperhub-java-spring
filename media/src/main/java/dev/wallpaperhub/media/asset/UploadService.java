@@ -3,6 +3,7 @@ package dev.wallpaperhub.media.asset;
 import dev.wallpaperhub.media.idempotency.Claim;
 import dev.wallpaperhub.media.idempotency.IdempotencyStore;
 import dev.wallpaperhub.media.idempotency.StoredResponse;
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.pipeline.JobQueue;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectStorage;
@@ -42,6 +43,7 @@ class UploadService {
     private final IdempotencyStore idempotency;
     private final JsonMapper mapper;
     private final JobQueue queue;
+    private final MediaMetrics metrics;
 
     UploadService(
             MediaRepository repository,
@@ -49,13 +51,15 @@ class UploadService {
             Clock clock,
             IdempotencyStore idempotency,
             JsonMapper mapper,
-            JobQueue queue) {
+            JobQueue queue,
+            MediaMetrics metrics) {
         this.repository = repository;
         this.storage = storage;
         this.clock = clock;
         this.idempotency = idempotency;
         this.mapper = mapper;
         this.queue = queue;
+        this.metrics = metrics;
     }
 
     /**
@@ -65,12 +69,19 @@ class UploadService {
      *     remembered: a request that failed gives the key back.
      */
     UploadAccepted upload(UUID owner, Purpose purpose, MultipartFile file, String idempotencyKey) {
-        // the declared size first: a file that is too large is refused before it is read into memory
-        purpose.requireSize(file.getSize());
-        byte[] content = read(file);
-        purpose.requireSize(content.length);
-        ImageFormat format = ImageSniffer.detect(content).orElse(null);
-        purpose.requireFormat(format);
+        byte[] content;
+        ImageFormat format;
+        try {
+            // the declared size first: a file that is too large is refused before it is read into memory
+            purpose.requireSize(file.getSize());
+            content = read(file);
+            purpose.requireSize(content.length);
+            format = ImageSniffer.detect(content).orElse(null);
+            purpose.requireFormat(format);
+        } catch (AppException e) {
+            metrics.uploadRejected(purpose.name());
+            throw e;
+        }
         String contentHash = sha256(content);
         if (idempotencyKey == null) {
             return store(owner, purpose, content, format, contentHash);
@@ -137,6 +148,7 @@ class UploadService {
             throw e;
         }
         enqueue(id);
+        metrics.uploadAccepted(purpose.name());
         return new UploadAccepted(id, "PROCESSING");
     }
 

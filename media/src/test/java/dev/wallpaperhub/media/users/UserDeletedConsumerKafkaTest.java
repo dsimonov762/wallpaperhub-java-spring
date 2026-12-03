@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.media.asset.PostgresSupport;
+import dev.wallpaperhub.media.metrics.RecordedMetrics;
 import dev.wallpaperhub.media.pipeline.EventsProperties;
 import dev.wallpaperhub.platform.kafka.KafkaEventPublisher;
 import java.nio.charset.StandardCharsets;
@@ -118,13 +119,14 @@ class UserDeletedConsumerKafkaTest {
                 true, "media-test", Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofDays(7));
         EventsProperties events = new EventsProperties(
                 true, kafka.getBootstrapServers(), "http://unused", Duration.ofSeconds(10), Duration.ofSeconds(60), 3);
+        RecordedMetrics recorded = new RecordedMetrics();
         byte[] retryValue = {0, 0, 0, 0, 1, 11};
         byte[] wrongValue = {0, 0, 0, 0, 1, 22};
 
         try (KafkaEventPublisher publisher =
                 new KafkaEventPublisher(kafka.getBootstrapServers(), "media-test", Duration.ofSeconds(10))) {
-            UserDeletedConsumer consumer =
-                    new UserDeletedConsumer(properties, events, handler, publisher, Clock.systemUTC());
+            UserDeletedConsumer consumer = new UserDeletedConsumer(
+                    properties, events, handler, publisher, Clock.systemUTC(), recorded.metrics());
             consumer.start();
             try {
                 publisher
@@ -142,9 +144,21 @@ class UserDeletedConsumerKafkaTest {
                         .isEqualTo(TOPIC);
                 assertThat(dead.headers().lastHeader("error")).isNotNull();
                 verify(handler, times(2)).handle(any(), eq("evt-retry")); // and not a third time
+                awaitLagOfAllTopics(recorded);
+                assertThat(recorded.longValues("kafka.consumer.lag").keySet())
+                        .hasSize(3)
+                        .allMatch(key -> key.startsWith("group=media-test,topic=" + TOPIC));
             } finally {
                 consumer.stop();
             }
+        }
+    }
+
+    /** The consumer measures its lag when it has its partitions (and then every 10 s): the three topics show up within moments. */
+    private static void awaitLagOfAllTopics(RecordedMetrics recorded) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (recorded.longValues("kafka.consumer.lag").size() < 3 && System.nanoTime() < deadline) {
+            Thread.sleep(250);
         }
     }
 

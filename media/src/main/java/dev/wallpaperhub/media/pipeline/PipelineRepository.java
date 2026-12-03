@@ -28,7 +28,8 @@ class PipelineRepository {
     /** The asset, if it still waits for processing (a deleted, finished or rejected one is not worked on). */
     Optional<PendingAsset> findProcessing(String id) {
         return jdbc.sql("""
-                        select id, owner_id, purpose, original_key, sha256
+                        select id, owner_id, purpose, original_key, sha256,
+                               extract(epoch from (now() - created_at)) as age_seconds
                         from media_asset where id = :id and status = 'PROCESSING'
                         """)
                 .param("id", id)
@@ -37,7 +38,8 @@ class PipelineRepository {
                         rs.getObject("owner_id", UUID.class),
                         rs.getString("purpose"),
                         rs.getString("original_key"),
-                        rs.getString("sha256")))
+                        rs.getString("sha256"),
+                        rs.getDouble("age_seconds")))
                 .optional();
     }
 
