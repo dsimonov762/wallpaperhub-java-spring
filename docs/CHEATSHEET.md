@@ -127,15 +127,37 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
-Metrics (WP-S2 increment 5a): with `make up-obs` running, upload a picture or two (CHEATSHEET, "Media") and open Grafana, Explore, Prometheus (<http://localhost:3000>):
+Metrics (WP-S2 increment 5a): with `make up-obs` running, upload a picture or two (CHEATSHEET, "Media") and open Grafana, Explore, Prometheus (<http://localhost:3000>). The queries below are typed in **Code** mode (the switch at the top right of the query box, next to Builder); in Builder mode the "Metric" box takes a metric name only, so a whole expression typed there finds nothing and the graph says "No data". Run with Shift+Enter.
 
 ```
-uploads_total                                   # purpose, status: accepted / rejected
-histogram_quantile(0.95, sum by (le) (rate(image_processing_seconds_bucket[5m])))
-queue_depth                                     # queue: process / events
-outbox_pending                                  # the events that Kafka has not taken (media-service)
-kafka_consumer_lag                              # group media, the topic of user deletions and its retry topics
+uploads_total                                   # purpose, status: accepted / rejected (a counter: it only grows)
+sum by (purpose, status) (increase(uploads_total[5m]))                  # uploads per purpose and outcome in the last 5 minutes
+histogram_quantile(0.95, sum by (le) (rate(image_processing_seconds_bucket[5m])))     # p95 of the processing time, in seconds
+queue_depth                                     # queue: process (pictures waiting) / events (events that Kafka has not taken)
+outbox_pending{job="media-service"}             # the events that Kafka has not taken; account-service has the same name (its outbox table), so filter the job
+kafka_consumer_lag                              # group media, the topic of user deletions and its retry topics (.retry.1, .retry.2)
 ```
+
+The processing time, more closely:
+
+```
+# did anything get processed? (a histogram exists after the first processed picture)
+sum by (result) (increase(image_processing_seconds_count[5m]))
+# only the finished pictures: a rejected one ends fast (TOO_SMALL, DUPLICATE) and pulls the percentile down
+histogram_quantile(0.95, sum by (le) (rate(image_processing_seconds_bucket{result="ready"}[5m])))
+# the median is steadier than p95 when there are only a few pictures
+histogram_quantile(0.5, sum by (le) (rate(image_processing_seconds_bucket{result="ready"}[5m])))
+# the average
+sum(rate(image_processing_seconds_sum[5m])) / sum(rate(image_processing_seconds_count[5m]))
+```
+
+- **What the p95 query does:** `rate(..._bucket[5m])` is the per-second rate of each bucket (`le` = "took at most that many seconds"), `sum by (le)` adds instances and results together and keeps the boundary, `histogram_quantile(0.95, ...)` estimates the time that 95 % of the pictures beat. The buckets are 0.1 to 300 s, so the value is interpolated inside a bucket: 49 means "between 30 and 60 s", not a measured 49. With a few pictures p95 is the slowest one or two.
+- **The time includes the wait in the queue** (from the upload to the end of the processing), so a burst of uploads lengthens it for the pictures at the end.
+- **"No data" or `NaN`** with a correct query: the 5-minute window holds no processed picture (every bucket rate is 0, and 0/0 is `NaN`). Upload again, set the time range so that it covers the uploads, or use a longer window (`[15m]`). In a dashboard use `$__rate_interval` instead of `[5m]` (the template's Business dashboard does); in Explore it may not be known, then use a fixed window.
+- **A counter starts at its first increment:** `rate()` and `increase()` do not count the step from "no series" to 1, so the first upload after a start can seem missing in `increase(uploads_total[...])`. `uploads_total` itself shows it.
+- **Several `instance` labels** for one metric (`outbox_pending`, `queue_depth`, ...): after a restart the service has a new `instance`; the old series stays in the graph for the time range and leaves the Raw table after a few minutes. It is not a second service.
+- **Short spikes to 1** in `queue_depth` (`process`, `events`), `outbox_pending` and `kafka_consumer_lag` (a retry topic) right after an upload, an event or a deleted user are normal: the item waits for a worker, for Kafka or for the 5 s / 30 s of the retry topics and is gone at the next collection. A value that stays above 0 is the thing to look at.
+- `outbox_pending{job="media-service"}` is the same list as `queue_depth{queue="events"}`: media has no outbox table, and the dashboard's "outbox" panel looks for this name. `outbox_oldest_age_seconds` is not reported by media.
 
 The Business dashboard has the media panels (uploads/s, acceptance, processing time). Metrics are pushed every few seconds, so allow a moment. Without `make up-obs` (or without the agent) nothing is exported and nothing fails.
 
