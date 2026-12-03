@@ -46,7 +46,8 @@ class MediaMetricsTest {
     void aNegativeDurationIsRecordedAsZero() {
         metrics.processed("ready", -3.0);
 
-        assertThat(recorded.histogram("image_processing").get("result=ready").getSum()).isZero();
+        assertThat(recorded.histogram("image_processing").get("result=ready").getSum())
+                .isZero();
     }
 
     @Test

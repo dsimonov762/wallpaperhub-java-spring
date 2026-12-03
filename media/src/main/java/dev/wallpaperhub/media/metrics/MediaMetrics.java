@@ -142,7 +142,8 @@ public class MediaMetrics {
         try {
             measurement.record(source.getAsLong(), attributes);
         } catch (RuntimeException e) {
-            LOG.debug("a gauge of media-service cannot be read ({})", e.getClass().getSimpleName());
+            LOG.debug(
+                    "a gauge of media-service cannot be read ({})", e.getClass().getSimpleName());
         }
     }
 }
