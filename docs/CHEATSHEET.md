@@ -127,6 +127,14 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
+Audit (WP-S2 increment 4c): the database writes a row to `audit_log` for every change of an asset (the trigger of the template's `V2__audit.sql`). After an upload and its processing (and, if you like, a `DELETE`):
+
+```
+docker exec wallpaperhub-postgres-media-1 psql -U media -d media -c "select id, actor_id, action, entity_id, trace_id, created_at from audit_log order by id desc limit 10"
+```
+
+An upload shows `ASSET_CREATED` with your user id as `actor_id` and the request's `trace_id` (paste it into Tempo); `ASSET_READY` or `ASSET_REJECTED` come from the pipeline and have no actor. `before` and `after` hold the changed columns. The seed's assets have `ASSET_CREATED` rows with no actor.
+
 Events in (WP-S2 increment 4b): when account deletes a user, the relay publishes `account.user.deleted.v1` and media removes every asset of that user (objects and rows). Upload a picture as that user, wait for `READY`, delete the user (`DELETE /api/v1/users/{id}` of account, with the user's own token), and within a few seconds `GET /api/v1/media` of media for that user is empty and the objects are gone from Silo. The consumer's log says how many assets it removed. When something fails the record moves on:
 
 ```

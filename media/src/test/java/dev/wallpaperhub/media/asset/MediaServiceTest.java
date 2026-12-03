@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -35,12 +36,13 @@ class MediaServiceTest {
 
     @BeforeEach
     void setUp() {
-        jdbc = JdbcClient.create(PostgresSupport.dataSource());
+        DataSource dataSource = PostgresSupport.dataSource();
+        jdbc = JdbcClient.create(dataSource);
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
         storage = new FakeStorage();
         service = new MediaService(
-                new MediaRepository(jdbc),
+                new MediaRepository(jdbc, PostgresSupport.auditTrail(jdbc, dataSource)),
                 new MediaProperties(BASE),
                 JsonMapper.builder().build(),
                 storage);

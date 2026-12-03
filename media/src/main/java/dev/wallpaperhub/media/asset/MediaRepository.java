@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.asset;
 
+import dev.wallpaperhub.media.audit.AuditTrail;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -31,13 +32,29 @@ class MediaRepository {
             """;
 
     private final JdbcClient jdbc;
+    private final AuditTrail audit;
 
-    MediaRepository(JdbcClient jdbc) {
+    MediaRepository(JdbcClient jdbc, AuditTrail audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
-    /** A new upload: the original is stored, nothing is known about the image yet (the pipeline fills in the rest). */
+    /**
+     * A new upload: the original is stored, nothing is known about the image yet (the pipeline fills in the rest). The audit row names
+     * the owner as the actor.
+     */
     void insertProcessing(
+            String id,
+            UUID owner,
+            String purpose,
+            String originalKey,
+            String contentType,
+            long sizeBytes,
+            String sha256) {
+        audit.run(owner, () -> insert(id, owner, purpose, originalKey, contentType, sizeBytes, sha256));
+    }
+
+    private void insert(
             String id,
             UUID owner,
             String purpose,
@@ -71,9 +88,16 @@ class MediaRepository {
     /** What is needed to remove an asset from the storage. */
     record AssetKeys(String id, String originalKey) {}
 
-    /** The row; its variants go with it ({@code on delete cascade} of media_variant). */
-    void delete(String id) {
-        jdbc.sql("delete from media_asset where id = :id").param("id", id).update();
+    /**
+     * The row; its variants go with it ({@code on delete cascade} of media_variant). {@code actor} is the person who asked for it, or
+     * null for a removal that nobody asked for (the user was deleted): the audit row then says "system".
+     */
+    void delete(String id, UUID actor) {
+        audit.run(
+                actor,
+                () -> jdbc.sql("delete from media_asset where id = :id")
+                        .param("id", id)
+                        .update());
     }
 
     Optional<AssetRow> find(String id) {
