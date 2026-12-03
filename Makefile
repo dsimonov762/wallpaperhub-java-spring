@@ -16,7 +16,7 @@ export ACCOUNT_DOCKERFILE := account/Dockerfile
 export MEDIA_DIR := $(CURDIR)
 export MEDIA_DOCKERFILE := media/Dockerfile
 
-.PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos github-plan github-apply github-check
+.PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos up-load github-plan github-apply github-check
 
 help: ## this list, then the template's
 	@echo "wallpaperhub-java-spring (template pinned to $$(cat .template-version))"
@@ -72,6 +72,23 @@ up-chaos: ## account and media (real) and the gateway behind Toxiproxy, mocks fo
 	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
 	@echo "Toxiproxy API: http://localhost:$${PORT_TOXIPROXY:-8474}   try: make chaos-run S=redis-down   (account with direct connections again: make run SVC=account)"
+
+# The template's up-load has the same problem as its up-chaos (it builds all four services), so this one is the same recipe as up-chaos
+# with the load-test overlay: real account and media, Prism mocks for catalog and notification, and the gateway with the rate limits of
+# its Envoy file multiplied (scripts/loadtest-gateway.py of the template writes infra/loadtest/envoy.generated.yaml, which the overlay mounts).
+# The mocks answer with fixed examples, so the browse/search/inbox journeys measure the gateway and the mock, not catalog and notification.
+# Needs `make up` or `make up-obs` first, then `make seed` (the users of the journeys) and `make load-data` (the pictures of `uploads`).
+LOAD_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.loadtest.yml --profile infra
+
+up-load: ## account and media (real) and the gateway with raised rate limits, mocks for the other services; then: make load-run P=uploads
+	@scripts/template.sh ensure
+	@$(MAKE) --no-print-directory -C $(TEMPLATE) env
+	cd $(TEMPLATE) && { [ -d .venv-validate ] || python3 -m venv .venv-validate; } && .venv-validate/bin/pip install -q -r scripts/validate/requirements.txt && .venv-validate/bin/python scripts/loadtest-gateway.py --factor $(or $(LOAD_RL_FACTOR),100)
+	$(LOAD_COMPOSE) up -d --build --no-deps account media catalog-mock notification-mock gateway
+	bash $(TEMPLATE)/scripts/wait-healthy.sh 600
+	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
+	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
+	@echo "gateway with raised rate limits. Pictures for the upload profile: make load-data N=200. Then: make load-run P=smoke | uploads | load SKIP=graphql   (production limits again: make run SVC=account)"
 
 github-plan: ## print the repository settings that github-apply would send
 	python3 scripts/github-setup.py apply --dry-run
