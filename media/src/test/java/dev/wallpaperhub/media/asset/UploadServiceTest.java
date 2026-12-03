@@ -3,6 +3,7 @@ package dev.wallpaperhub.media.asset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.wallpaperhub.media.metrics.RecordedMetrics;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -32,6 +33,7 @@ class UploadServiceTest {
     private FakeIdempotency idempotency;
     private FakeQueue queue;
     private UploadService service;
+    private RecordedMetrics recorded;
 
     @BeforeEach
     void setUp() {
@@ -39,6 +41,7 @@ class UploadServiceTest {
         jdbc = JdbcClient.create(dataSource);
         jdbc.sql("delete from media_variant").update();
         jdbc.sql("delete from media_asset").update();
+        recorded = new RecordedMetrics();
         storage = new FakeStorage();
         idempotency = new FakeIdempotency();
         queue = new FakeQueue();
@@ -48,7 +51,8 @@ class UploadServiceTest {
                 CLOCK,
                 idempotency,
                 JsonMapper.builder().build(),
-                queue);
+                queue,
+                recorded.metrics());
     }
 
     private static MockMultipartFile file(byte[] content) {
@@ -280,6 +284,29 @@ class UploadServiceTest {
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.WALLPAPER, text, null))
                 .isInstanceOf(AppException.class);
         assertThat(queue.enqueued).isEmpty();
+    }
+
+    @Test
+    void anAcceptedUploadIsCountedByItsPurposeAndAReplayIsNot() {
+        byte[] png = ImageSnifferTest.png();
+        service.upload(ALICE, Purpose.WALLPAPER, file(png), "counted");
+
+        service.upload(ALICE, Purpose.WALLPAPER, file(png), "counted");
+
+        assertThat(recorded.longValues("uploads"))
+                .containsExactly(Map.entry("purpose=WALLPAPER,status=accepted", 1L));
+    }
+
+    @Test
+    void aRefusedFileIsCountedAsRejected() {
+        MockMultipartFile text =
+                new MockMultipartFile("file", "a.png", "image/png", "no".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, text, null))
+                .isInstanceOf(AppException.class);
+
+        assertThat(recorded.longValues("uploads"))
+                .containsExactly(Map.entry("purpose=AVATAR,status=rejected", 1L));
     }
 
     private static byte[] sha256(byte[] data) {

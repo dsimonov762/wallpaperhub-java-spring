@@ -1,15 +1,18 @@
 package dev.wallpaperhub.media.users;
 
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.pipeline.EventsProperties;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -43,28 +46,34 @@ class UserDeletedConsumer implements SmartLifecycle {
     private static final Logger LOG = LoggerFactory.getLogger(UserDeletedConsumer.class);
     private static final int LAST_RETRY = 2;
     private static final Duration PAUSE_AFTER_FAILURE = Duration.ofSeconds(5);
+    private static final Duration LAG_INTERVAL = Duration.ofSeconds(10);
+    private static final Duration LAG_TIMEOUT = Duration.ofSeconds(5);
 
     private final ConsumerProperties properties;
     private final EventsProperties events;
     private final UserDeletedHandler handler;
     private final EventPublisher publisher;
     private final Clock clock;
+    private final MediaMetrics metrics;
 
     private volatile boolean running;
     private volatile KafkaConsumer<byte[], byte[]> active;
     private Thread thread;
+    private Instant lagMeasuredAt; // only the consumer thread reads and writes it
 
     UserDeletedConsumer(
             ConsumerProperties properties,
             EventsProperties events,
             UserDeletedHandler handler,
             EventPublisher publisher,
-            Clock clock) {
+            Clock clock,
+            MediaMetrics metrics) {
         this.properties = properties;
         this.events = events;
         this.handler = handler;
         this.publisher = publisher;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @Override
@@ -112,6 +121,33 @@ class UserDeletedConsumer implements SmartLifecycle {
         return props;
     }
 
+    /** At most every 10 s: how far behind the consumer is on each topic it reads, for {@code kafka_consumer_lag}. */
+    private void measureLag(KafkaConsumer<byte[], byte[]> consumer) {
+        Instant now = clock.instant();
+        if (lagMeasuredAt != null && Duration.between(lagMeasuredAt, now).compareTo(LAG_INTERVAL) < 0) {
+            return;
+        }
+        try {
+            Set<TopicPartition> assigned = consumer.assignment();
+            if (assigned.isEmpty()) {
+                return; // not assigned yet (the group is still being formed); try again at the next poll
+            }
+            lagMeasuredAt = now;
+            Map<TopicPartition, Long> ends = consumer.endOffsets(assigned, LAG_TIMEOUT);
+            Map<String, Long> behind = new TreeMap<>();
+            for (TopicPartition partition : assigned) {
+                long position = consumer.position(partition, LAG_TIMEOUT);
+                long messages = Math.max(0, ends.getOrDefault(partition, position) - position);
+                behind.merge(partition.topic(), messages, Long::sum);
+            }
+            behind.forEach((topic, count) -> metrics.consumerLag(properties.groupId(), topic, count));
+        } catch (WakeupException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.debug("the lag of the consumer of {} could not be measured", TOPIC, e);
+        }
+    }
+
     private void run() {
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(config())) {
             active = consumer;
@@ -125,6 +161,7 @@ class UserDeletedConsumer implements SmartLifecycle {
                                 new TopicPartition(record.topic(), record.partition()),
                                 new OffsetAndMetadata(record.offset() + 1)));
                     }
+                    measureLag(consumer);
                 } catch (WakeupException e) {
                     LOG.debug("the consumer was woken up", e);
                 } catch (InterruptedException e) {

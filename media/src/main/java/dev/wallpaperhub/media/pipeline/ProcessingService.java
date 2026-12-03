@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.pipeline;
 
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectNotFoundException;
 import dev.wallpaperhub.media.storage.ObjectStorage;
@@ -63,6 +64,7 @@ class ProcessingService {
     private final Moderation moderation;
     private final PipelineProperties properties;
     private final AssetEvents events;
+    private final MediaMetrics metrics;
 
     ProcessingService(
             PipelineRepository repository,
@@ -70,13 +72,15 @@ class ProcessingService {
             ImageCodec codec,
             Moderation moderation,
             PipelineProperties properties,
-            AssetEvents events) {
+            AssetEvents events,
+            MediaMetrics metrics) {
         this.repository = repository;
         this.storage = storage;
         this.codec = codec;
         this.moderation = moderation;
         this.properties = properties;
         this.events = events;
+        this.metrics = metrics;
     }
 
     Result process(String assetId) {
@@ -84,11 +88,13 @@ class ProcessingService {
         if (asset == null) {
             return Result.SKIPPED;
         }
+        long started = System.nanoTime();
         Path directory = workDirectory();
         try {
             Result result = build(asset, directory);
             if (result == Result.READY) {
                 events.finished(asset.id()); // after the commit of markReady; it does not throw
+                metrics.processed("ready", sinceUpload(asset, started));
             }
             return result;
         } catch (Rejection rejection) {
@@ -97,10 +103,16 @@ class ProcessingService {
             }
             LOG.info("asset {} rejected: {} ({})", asset.id(), rejection.reason, rejection.getMessage());
             events.finished(asset.id());
+            metrics.processed("rejected", sinceUpload(asset, started));
             return Result.REJECTED;
         } finally {
             removeQuietly(directory);
         }
+    }
+
+    /** The age of the asset when this job took it, plus the time this job has run since: the database's clock and the JVM's, never mixed. */
+    private static double sinceUpload(PendingAsset asset, long startedNanos) {
+        return asset.ageSeconds() + (System.nanoTime() - startedNanos) / 1_000_000_000.0;
     }
 
     /** Gives up on an asset whose job cannot succeed (after the last attempt): the owner sees {@code REJECTED} instead of {@code PROCESSING} forever. */

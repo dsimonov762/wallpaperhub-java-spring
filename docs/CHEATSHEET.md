@@ -127,6 +127,18 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
+Metrics (WP-S2 increment 5a): with `make up-obs` running, upload a picture or two (CHEATSHEET, "Media") and open Grafana, Explore, Prometheus (<http://localhost:3000>):
+
+```
+uploads_total                                   # purpose, status: accepted / rejected
+histogram_quantile(0.95, sum by (le) (rate(image_processing_seconds_bucket[5m])))
+queue_depth                                     # queue: process / events
+outbox_pending                                  # the events that Kafka has not taken (media-service)
+kafka_consumer_lag                              # group media, the topic of user deletions and its retry topics
+```
+
+The Business dashboard has the media panels (uploads/s, acceptance, processing time). Metrics are pushed every few seconds, so allow a moment. Without `make up-obs` (or without the agent) nothing is exported and nothing fails.
+
 Audit (WP-S2 increment 4c): the database writes a row to `audit_log` for every change of an asset (the trigger of the template's `V2__audit.sql`). After an upload and its processing (and, if you like, a `DELETE`):
 
 ```

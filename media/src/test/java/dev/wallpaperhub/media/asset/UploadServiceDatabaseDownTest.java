@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -32,7 +33,8 @@ class UploadServiceDatabaseDownTest {
                 Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC),
                 new FakeIdempotency(),
                 JsonMapper.builder().build(),
-                new FakeQueue());
+                new FakeQueue(),
+                new MediaMetrics());
         MockMultipartFile file = new MockMultipartFile("file", "a.png", "image/png", ImageSnifferTest.png());
 
         assertThatThrownBy(() -> service.upload(UUID.randomUUID(), Purpose.WALLPAPER, file, null))

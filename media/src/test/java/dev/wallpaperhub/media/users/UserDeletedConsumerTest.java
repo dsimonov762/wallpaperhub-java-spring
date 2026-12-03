@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.pipeline.EventsProperties;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -37,7 +38,7 @@ class UserDeletedConsumerTest {
                 true, "media", Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofDays(7));
         EventsProperties events = new EventsProperties(
                 true, "kafka:29092", "http://registry", Duration.ofSeconds(1), Duration.ofSeconds(60), 3);
-        consumer = new UserDeletedConsumer(properties, events, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC));
+        consumer = new UserDeletedConsumer(properties, events, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC), new MediaMetrics());
     }
 
     private static ConsumerRecord<byte[], byte[]> record(String topic, String retryAfter) {

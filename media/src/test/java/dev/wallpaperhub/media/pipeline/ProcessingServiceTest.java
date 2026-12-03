@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.wallpaperhub.media.asset.PostgresSupport;
+import dev.wallpaperhub.media.metrics.MediaMetrics;
+import dev.wallpaperhub.media.metrics.RecordedMetrics;
 import dev.wallpaperhub.media.pipeline.ProcessingService.Result;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.platform.problem.AppException;
+import io.opentelemetry.sdk.metrics.data.HistogramPointData;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -49,6 +52,7 @@ class ProcessingServiceTest {
     private AtomicBoolean moderationAllows;
     private ProcessingService service;
     private RecordingEvents events;
+    private RecordedMetrics recorded;
 
     @BeforeEach
     void setUp() {
@@ -64,6 +68,7 @@ class ProcessingServiceTest {
                 .param("id", id)
                 .query(String.class)
                 .single());
+        recorded = new RecordedMetrics();
         service = serviceWith(PROPERTIES);
     }
 
@@ -74,7 +79,8 @@ class ProcessingServiceTest {
                 new JavaImageCodec(),
                 (asset, overview) -> moderationAllows.get(),
                 properties,
-                events);
+                events,
+                recorded.metrics());
     }
 
     // ------------------------------------------------------------------------------------------------ helpers
@@ -228,6 +234,27 @@ class ProcessingServiceTest {
         assertThat(variants(avatar).get(0).get("key")).isEqualTo("avatar/2026/11/" + avatar + "/avatar_512.webp");
     }
 
+    @Test
+    void theTimeSinceTheUploadIsRecordedForReadyAndForRejectedAssets() {
+        assertThat(service.process(upload("WALLPAPER", brightLeft(1920, 1080)))).isEqualTo(Result.READY);
+        assertThat(rejectionOf("AVATAR", brightLeft(100, 100))).isEqualTo("TOO_SMALL");
+
+        Map<String, HistogramPointData> points = recorded.histogram("image_processing");
+        assertThat(points.keySet()).containsExactlyInAnyOrder("result=ready", "result=rejected");
+        assertThat(points.get("result=ready").getCount()).isEqualTo(1);
+        assertThat(points.get("result=ready").getSum()).isNotNegative();
+        assertThat(points.get("result=rejected").getCount()).isEqualTo(1);
+    }
+
+    @Test
+    void anAssetThatIsGivenUpIsNotInTheHistogram() {
+        String id = upload("WALLPAPER", brightLeft(1920, 1080));
+
+        assertThat(service.giveUp(id)).isTrue();
+
+        assertThat(recorded.histogram("image_processing")).isEmpty();
+    }
+
     // ------------------------------------------------------------------------------------------------ rejections
 
     @Test
@@ -359,7 +386,8 @@ class ProcessingServiceTest {
                     return true;
                 },
                 PROPERTIES,
-                new RecordingEvents(_ -> "unused"));
+                new RecordingEvents(_ -> "unused"),
+                new MediaMetrics());
 
         assertThat(deleting.process(id)).isEqualTo(Result.SKIPPED);
 

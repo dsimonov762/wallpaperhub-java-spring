@@ -1,6 +1,7 @@
 package dev.wallpaperhub.media.users;
 
 import dev.wallpaperhub.media.asset.OwnerAssets;
+import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.pipeline.EventsProperties;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import dev.wallpaperhub.platform.kafka.SchemaById;
@@ -37,7 +38,8 @@ class UsersConfiguration {
             EventsProperties events,
             UserDeletedHandler handler,
             EventPublisher publisher,
-            Clock clock) {
-        return new UserDeletedConsumer(properties, events, handler, publisher, clock);
+            Clock clock,
+            MediaMetrics metrics) {
+        return new UserDeletedConsumer(properties, events, handler, publisher, clock, metrics);
     }
 }
