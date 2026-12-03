@@ -19,10 +19,11 @@ class MediaMetricsTest {
         metrics.uploadRejected("AVATAR");
 
         assertThat(recorded.longValues("uploads"))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        "purpose=WALLPAPER,status=accepted", 2L, "purpose=AVATAR,status=rejected", 1L));
-        assertThat(recorded.metric("uploads")).get().satisfies(data -> assertThat(data.getUnit())
-                .isEqualTo("{upload}"));
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of("purpose=WALLPAPER,status=accepted", 2L, "purpose=AVATAR,status=rejected", 1L));
+        assertThat(recorded.metric("uploads"))
+                .get()
+                .satisfies(data -> assertThat(data.getUnit()).isEqualTo("{upload}"));
     }
 
     @Test
@@ -36,16 +37,16 @@ class MediaMetricsTest {
         assertThat(points.get("result=ready").getCount()).isEqualTo(2);
         assertThat(points.get("result=ready").getSum()).isEqualTo(13.5);
         assertThat(points.get("result=ready").getBoundaries()).isEqualTo(MediaMetrics.PROCESSING_BUCKETS);
-        assertThat(recorded.metric("image_processing")).get().satisfies(data -> assertThat(data.getUnit())
-                .isEqualTo("s"));
+        assertThat(recorded.metric("image_processing"))
+                .get()
+                .satisfies(data -> assertThat(data.getUnit()).isEqualTo("s"));
     }
 
     @Test
     void aNegativeDurationIsRecordedAsZero() {
         metrics.processed("ready", -3.0);
 
-        assertThat(recorded.histogram("image_processing").get("result=ready").getSum())
-                .isZero();
+        assertThat(recorded.histogram("image_processing").get("result=ready").getSum()).isZero();
     }
 
     @Test
@@ -87,10 +88,10 @@ class MediaMetricsTest {
         metrics.consumerLag("media", "account.user.deleted.v1", 2); // the latest value wins
         metrics.consumerLag("media", "account.user.deleted.v1.retry.2", -1); // never negative
 
-        assertThat(recorded.longValues("kafka.consumer.lag"))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        "group=media,topic=account.user.deleted.v1", 2L,
-                        "group=media,topic=account.user.deleted.v1.retry.1", 0L,
-                        "group=media,topic=account.user.deleted.v1.retry.2", 0L));
+        Map<String, Long> lag = recorded.longValues("kafka.consumer.lag");
+        assertThat(lag).hasSize(3);
+        assertThat(lag).containsEntry("group=media,topic=account.user.deleted.v1", 2L);
+        assertThat(lag).containsEntry("group=media,topic=account.user.deleted.v1.retry.1", 0L);
+        assertThat(lag).containsEntry("group=media,topic=account.user.deleted.v1.retry.2", 0L);
     }
 }

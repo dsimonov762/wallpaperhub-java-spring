@@ -293,8 +293,7 @@ class UploadServiceTest {
 
         service.upload(ALICE, Purpose.WALLPAPER, file(png), "counted");
 
-        assertThat(recorded.longValues("uploads"))
-                .containsExactly(Map.entry("purpose=WALLPAPER,status=accepted", 1L));
+        assertThat(recorded.longValues("uploads")).containsExactly(Map.entry("purpose=WALLPAPER,status=accepted", 1L));
     }
 
     @Test
@@ -305,8 +304,7 @@ class UploadServiceTest {
         assertThatThrownBy(() -> service.upload(ALICE, Purpose.AVATAR, text, null))
                 .isInstanceOf(AppException.class);
 
-        assertThat(recorded.longValues("uploads"))
-                .containsExactly(Map.entry("purpose=AVATAR,status=rejected", 1L));
+        assertThat(recorded.longValues("uploads")).containsExactly(Map.entry("purpose=AVATAR,status=rejected", 1L));
     }
 
     private static byte[] sha256(byte[] data) {

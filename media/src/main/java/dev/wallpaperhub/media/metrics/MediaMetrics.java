@@ -45,7 +45,8 @@ public class MediaMetrics {
     private static final AttributeKey<String> TOPIC = AttributeKey.stringKey("topic");
 
     /** Seconds: a small picture takes a few hundred milliseconds, a huge one half a minute, one that waited in the queue longer. */
-    static final List<Double> PROCESSING_BUCKETS = List.of(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0);
+    static final List<Double> PROCESSING_BUCKETS =
+            List.of(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0);
 
     private record Lag(String group, String topic) {}
 
@@ -63,35 +64,28 @@ public class MediaMetrics {
         Meter meter = telemetry.getMeter("dev.wallpaperhub.media");
         this.uploads = meter.counterBuilder("uploads")
                 .setUnit("{upload}")
-                .setDescription("Upload requests by purpose and outcome (accepted, rejected)")
+                .setDescription("Uploads by purpose and outcome (accepted, rejected)")
                 .build();
         this.processing = meter.histogramBuilder("image_processing")
                 .setUnit("s")
-                .setDescription("From the upload to the end of the processing (derivatives ready, or the picture refused)")
+                .setDescription("From the upload to the end of the processing")
                 .setExplicitBucketBoundariesAdvice(PROCESSING_BUCKETS)
                 .build();
         meter.gaugeBuilder("queue.depth")
                 .ofLongs()
                 .setUnit("{job}")
-                .setDescription("Jobs waiting in a queue of media-service (process, events)")
-                .buildWithCallback(measurement ->
-                        queues.forEach((name, depth) -> sample(measurement, depth, Attributes.of(QUEUE, name))));
+                .setDescription("Jobs waiting in a queue (process, events)")
+                .buildWithCallback(this::observeQueues);
         meter.gaugeBuilder("outbox.pending")
                 .ofLongs()
                 .setUnit("{event}")
-                .setDescription("Events that Kafka has not taken yet (media keeps them in a Redis list, not in a table)")
-                .buildWithCallback(measurement -> {
-                    LongSupplier pending = outbox;
-                    if (pending != null) {
-                        sample(measurement, pending, Attributes.empty());
-                    }
-                });
+                .setDescription("Events that Kafka has not taken yet")
+                .buildWithCallback(this::observeOutbox);
         meter.gaugeBuilder("kafka.consumer.lag")
                 .ofLongs()
                 .setUnit("{message}")
-                .setDescription("Messages produced to a topic that the consumer of media-service has not processed yet")
-                .buildWithCallback(measurement -> lags.forEach(
-                        (lag, messages) -> measurement.record(messages, Attributes.of(GROUP, lag.group(), TOPIC, lag.topic()))));
+                .setDescription("Messages that the consumer has not processed yet")
+                .buildWithCallback(this::observeLags);
     }
 
     /** A new asset was stored and queued. */
@@ -122,6 +116,26 @@ public class MediaMetrics {
     /** The consumer reports how far it is behind on one topic (the sum over its partitions). */
     public void consumerLag(String group, String topic, long messages) {
         lags.put(new Lag(group, topic), Math.max(0, messages));
+    }
+
+    private void observeQueues(ObservableLongMeasurement measurement) {
+        for (Map.Entry<String, LongSupplier> queue : queues.entrySet()) {
+            sample(measurement, queue.getValue(), Attributes.of(QUEUE, queue.getKey()));
+        }
+    }
+
+    private void observeOutbox(ObservableLongMeasurement measurement) {
+        LongSupplier pending = outbox;
+        if (pending != null) {
+            sample(measurement, pending, Attributes.empty());
+        }
+    }
+
+    private void observeLags(ObservableLongMeasurement measurement) {
+        for (Map.Entry<Lag, Long> lag : lags.entrySet()) {
+            Lag key = lag.getKey();
+            measurement.record(lag.getValue(), Attributes.of(GROUP, key.group(), TOPIC, key.topic()));
+        }
     }
 
     private static void sample(ObservableLongMeasurement measurement, LongSupplier source, Attributes attributes) {
