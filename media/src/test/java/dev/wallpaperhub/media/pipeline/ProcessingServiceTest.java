@@ -247,12 +247,16 @@ class ProcessingServiceTest {
     }
 
     @Test
-    void anAssetThatIsGivenUpIsNotInTheHistogram() {
+    void anAssetThatIsGivenUpIsInTheHistogramOnce() {
         String id = upload("WALLPAPER", brightLeft(1920, 1080));
 
         assertThat(service.giveUp(id)).isTrue();
+        assertThat(service.giveUp(id)).isFalse();
 
-        assertThat(recorded.histogram("image_processing")).isEmpty();
+        Map<String, HistogramPointData> points = recorded.histogram("image_processing");
+        assertThat(points.keySet()).containsExactly("result=gave_up");
+        assertThat(points.get("result=gave_up").getCount()).isEqualTo(1);
+        assertThat(points.get("result=gave_up").getSum()).isNotNegative();
     }
 
     // ------------------------------------------------------------------------------------------------ rejections
