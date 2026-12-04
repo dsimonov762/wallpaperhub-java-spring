@@ -131,9 +131,9 @@ Load test (WP-S2 increment 5c): the template's `make up-load` builds services th
 
 ```
 make seed                  # the users of the journeys
-make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/)
+make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
 make up-load               # account and media (real), mocks for catalog and notification, the gateway with raised limits
-make load-smoke            # every journey once: does the harness work? (the mocks answer browse/search/inbox)
+make load-smoke SKIP=graphql   # every journey once: does the harness work? (SKIP=graphql: the catalog mock has no /graphql route)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
 ```
