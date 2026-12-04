@@ -45,3 +45,13 @@ account:
     request-timeout: 2s              # with the connect timeout: a media-service that hangs answers 503 well within 3 s
     breaker-threshold: 5             # failures in a row that open the circuit breaker
     breaker-open-for: 10s
+  keycloak:                          # the admin API of Keycloak, to create the user of a registration (README 4.1); the client is account-svc
+    base-url: ${KEYCLOAK_BASE_URL}
+    realm: ${KEYCLOAK_REALM}
+    token-uri: ${OIDC_TOKEN_URI}
+    client-id: ${OIDC_CLIENT_ID}
+    client-secret: ${OIDC_CLIENT_SECRET}   # from the environment only; never logged (KeycloakProperties.toString leaves it out)
+    connect-timeout: 1s
+    request-timeout: 3s              # with the connect timeout: a Keycloak that hangs answers 503 within 4 s
+    breaker-threshold: 5
+    breaker-open-for: 10s

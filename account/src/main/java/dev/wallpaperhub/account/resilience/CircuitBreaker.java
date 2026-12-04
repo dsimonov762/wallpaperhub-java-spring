@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.media;
+package dev.wallpaperhub.account.resilience;
 
 import java.time.Duration;
 import java.util.function.LongSupplier;
@@ -6,12 +6,13 @@ import java.util.function.LongSupplier;
 /**
  * Stops asking a dependency that keeps failing: after {@code threshold} failures in a row the breaker is open and every call is
  * refused at once for {@code openFor}; then one call is let through (half open), and its result closes the breaker or opens it
- * again. Chaos scenario media-down: a clean, fast 503 instead of a wait for the timeout of every request.
+ * again. Chaos scenario media-down: a clean, fast 503 instead of a wait for the timeout of every request. Used for media-service
+ * and for Keycloak.
  *
  * <p>Only failures of the dependency count (it does not answer, or answers with a server error); an answer such as
  * {@code 404} is a working dependency.
  */
-final class CircuitBreaker {
+public final class CircuitBreaker {
 
     private final int threshold;
     private final long openForNanos;
@@ -21,14 +22,14 @@ final class CircuitBreaker {
     private boolean trialRunning;
     private long openedAt;
 
-    CircuitBreaker(int threshold, Duration openFor, LongSupplier nanoTime) {
+    public CircuitBreaker(int threshold, Duration openFor, LongSupplier nanoTime) {
         this.threshold = threshold;
         this.openForNanos = openFor.toNanos();
         this.nanoTime = nanoTime;
     }
 
     /** Whether a call may be made now. A {@code true} must be followed by {@link #success()} or {@link #failure()}. */
-    synchronized boolean allow() {
+    public synchronized boolean allow() {
         if (!open) {
             return true;
         }
@@ -39,13 +40,13 @@ final class CircuitBreaker {
         return false;
     }
 
-    synchronized void success() {
+    public synchronized void success() {
         failures = 0;
         open = false;
         trialRunning = false;
     }
 
-    synchronized void failure() {
+    public synchronized void failure() {
         trialRunning = false;
         failures++;
         if (open || failures >= threshold) {
@@ -54,7 +55,7 @@ final class CircuitBreaker {
         }
     }
 
-    synchronized boolean isOpen() {
+    public synchronized boolean isOpen() {
         return open;
     }
 }
