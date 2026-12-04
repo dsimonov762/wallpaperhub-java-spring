@@ -127,6 +127,19 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
+Load test (WP-S2 increment 5c): the template's `make up-load` builds services that are not in this repository, so use this repository's one. With `make up-obs` (or `make up`) running, and Docker Desktop with enough memory (media 640 MiB or your own limit, account, gateway, two mocks, the infrastructure):
+
+```
+make seed                  # the users of the journeys
+make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
+make up-load               # account and media (real), mocks for catalog and notification, the gateway with raised limits
+make load-smoke SKIP=graphql   # every journey once: does the harness work? (SKIP=graphql: the catalog mock has no /graphql route)
+make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
+docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
+```
+
+Slow machine: `BUDGET_SCALE=2 make load-run P=uploads`. Back to the production limits of the gateway: `make run SVC=account`. After the run, the p95 of `image_processing_seconds` (see "Metrics") and the `upload_to_ready` line of k6 are the two numbers to send back.
+
 Metrics (WP-S2 increment 5a): with `make up-obs` running, upload a picture or two (CHEATSHEET, "Media") and open Grafana, Explore, Prometheus (<http://localhost:3000>). The queries below are typed in **Code** mode (the switch at the top right of the query box, next to Builder); in Builder mode the "Metric" box takes a metric name only, so a whole expression typed there finds nothing and the graph says "No data". Run with Shift+Enter.
 
 ```
