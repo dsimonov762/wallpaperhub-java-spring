@@ -23,7 +23,7 @@ import org.slf4j.LoggerFactory;
  *       too large, not an image of a known format, ...). A replay of an {@code Idempotency-Key} is neither, and a failure of the service itself (503, 500) is
  *       not counted: the HTTP metrics have it;
  *   <li>{@code image_processing} in seconds is {@code image_processing_seconds_*{result}}: from the upload to the end of the processing, for
- *       {@code ready} and {@code rejected} (an asset given up after its attempts is not in it);
+ *       {@code ready}, {@code rejected} and {@code gave_up} (given up after its attempts; the sweep's rejection of an old {@code PROCESSING} row is not in it);
  *   <li>{@code queue.depth{queue}} is {@code queue_depth}: the jobs waiting in {@code process} (the pictures) and {@code events} (the events that Kafka has not
  *       taken yet);
  *   <li>{@code outbox.pending} is {@code outbox_pending}: media has no outbox table (its schema is the contract's), so this is the same list as
@@ -98,7 +98,7 @@ public class MediaMetrics {
         uploads.add(1, Attributes.of(PURPOSE, purpose, STATUS, "rejected"));
     }
 
-    /** {@code result} is {@code ready} or {@code rejected}; {@code seconds} is the time since the upload. */
+    /** {@code result} is {@code ready}, {@code rejected} or {@code gave_up}; {@code seconds} is the time since the upload. */
     public void processed(String result, double seconds) {
         processing.record(Math.max(0, seconds), Attributes.of(RESULT, result));
     }

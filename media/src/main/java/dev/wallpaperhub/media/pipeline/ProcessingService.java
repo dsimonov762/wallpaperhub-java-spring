@@ -117,9 +117,12 @@ class ProcessingService {
 
     /** Gives up on an asset whose job cannot succeed (after the last attempt): the owner sees {@code REJECTED} instead of {@code PROCESSING} forever. */
     boolean giveUp(String assetId) {
+        double age =
+                repository.findProcessing(assetId).map(PendingAsset::ageSeconds).orElse(0.0);
         boolean rejected = repository.markRejected(assetId, "OTHER");
         if (rejected) {
             events.finished(assetId);
+            metrics.processed("gave_up", age);
         }
         return rejected;
     }
