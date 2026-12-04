@@ -73,7 +73,8 @@ class HttpKeycloakAdminTest {
     }
 
     private void adminHandler(HttpExchange exchange) throws IOException {
-        adminCalls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+        adminCalls.add(
+                exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
         adminAuthorization.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
         adminBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         Integer next = adminStatuses.poll();

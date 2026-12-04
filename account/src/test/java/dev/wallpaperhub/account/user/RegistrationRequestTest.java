@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 /** The constraints of RegistrationRequest in account.yaml, checked with the same Bean Validation that the web layer uses. */
 class RegistrationRequestTest {
 
-    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
+    private static final Validator VALIDATOR =
+            Validation.buildDefaultValidatorFactory().getValidator();
     private static final String PASSWORD = "Correct-horse-1";
     private static final String EMAIL = "a@example.test";
 

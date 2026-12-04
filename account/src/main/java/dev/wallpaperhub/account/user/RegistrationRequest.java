@@ -10,10 +10,15 @@ import jakarta.validation.constraints.Size;
  * {@code en}. The password rules beyond the length (not the same as the username) are checked by {@link RegistrationService}.
  */
 public record RegistrationRequest(
-        @NotNull @Size(min = 3, max = 30) @Pattern(regexp = "[a-z0-9_]+") String username,
+        @NotNull @Size(min = 3, max = 30) @Pattern(regexp = "[a-z0-9_]+")
+        String username,
+
         @NotNull @Email @Size(max = 254) String email,
         @NotNull @Size(min = 8, max = 128) String password,
-        @NotNull @Size(min = 1, max = 60) @Pattern(regexp = ".*\\S.*") String displayName,
+
+        @NotNull @Size(min = 1, max = 60) @Pattern(regexp = ".*\\S.*")
+        String displayName,
+
         @Pattern(regexp = "en|de|es") String locale) {
 
     /** Never the password: a request that ends up in a log line or an exception message must not leak it. */

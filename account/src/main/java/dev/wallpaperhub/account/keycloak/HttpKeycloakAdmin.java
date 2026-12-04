@@ -234,7 +234,8 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
         body.put("email", user.email());
         body.put("enabled", true);
         body.put("emailVerified", false);
-        // Keycloak's default user profile wants a first and a last name before a user can sign in with a password; the real
+        // Keycloak's default user profile wants a first and a last name before a user can sign in with a password; the
+        // real
         // profile is the one of this service, so the display name and the username stand in
         body.put("firstName", user.displayName());
         body.put("lastName", user.username());
