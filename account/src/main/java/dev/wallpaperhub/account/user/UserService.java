@@ -227,7 +227,6 @@ class UserService {
         }
     }
 
-    /** Milliseconds, like the events (Avro timestamp-millis) and like what a client sees after a round trip. */
     /**
      * The profile of a user that Keycloak has just created (README 4.1 step 1): the row, the audit entry and the
      * {@code UserRegistered} event in one transaction. The actor of the audit entry is the new user.
@@ -245,6 +244,7 @@ class UserService {
         return user;
     }
 
+    /** Milliseconds, like the events (Avro timestamp-millis) and like what a client sees after a round trip. */
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MILLIS);
     }

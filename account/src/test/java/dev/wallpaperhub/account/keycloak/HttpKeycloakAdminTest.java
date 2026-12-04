@@ -67,8 +67,8 @@ class HttpKeycloakAdminTest {
 
     private void tokenHandler(HttpExchange exchange) throws IOException {
         tokenForms.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-        String json = "{\"access_token\":\"token-%d\",\"expires_in\":%d}";
-        String body = String.format(json, tokens.incrementAndGet(), tokenSeconds);
+        String body = """
+                {"access_token":"token-%d","expires_in":%d}""".formatted(tokens.incrementAndGet(), tokenSeconds);
         respond(exchange, tokenStatus, body, null);
     }
 
