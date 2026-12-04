@@ -64,11 +64,11 @@ class RegistrationServiceTest {
     }
 
     private void keycloakRefuses(KeycloakRefusedException.Reason reason) {
-        when(keycloak.createUser(any())).thenThrow(new KeycloakRefusedException(reason));
+        doThrow(new KeycloakRefusedException(reason)).when(keycloak).createUser(any());
     }
 
     private void profileFails(RuntimeException failure) {
-        when(users.createProfile(any(), any(), any(), any(), any())).thenThrow(failure);
+        doThrow(failure).when(users).createProfile(any(), any(), any(), any(), any());
     }
 
     @Test
