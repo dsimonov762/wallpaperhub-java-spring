@@ -62,7 +62,7 @@ public class KafkaEventPublisher implements EventPublisher {
     @Override
     public Future<?> send(String topic, String key, byte[] value, Map<String, String> headers) {
         ProducerRecord<byte[], byte[]> record =
-                new ProducerRecord<>(topic, key.getBytes(StandardCharsets.UTF_8), value);
+                new ProducerRecord<>(topic, key == null ? null : key.getBytes(StandardCharsets.UTF_8), value);
         headers.forEach((name, header) -> record.headers().add(name, header.getBytes(StandardCharsets.UTF_8)));
         // The trace of the request that made the change (stored as the traceparent header) becomes the parent of the
         // producer
