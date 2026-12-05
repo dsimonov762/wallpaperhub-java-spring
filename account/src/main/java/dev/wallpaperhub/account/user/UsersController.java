@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The user operations of contracts/openapi/account.yaml, except registration and the educational token endpoints (later
- * increments of WP-S1). Avatar and banner need media-service as well ({@link ProfileImages}).
+ * The user operations of contracts/openapi/account.yaml, except registration ({@code RegistrationController}) and the
+ * educational token endpoints ({@code AuthController}). Avatar and banner need media-service as well ({@link ProfileImages}).
  */
 @RestController
 @RequestMapping("/api/v1/users")
@@ -30,10 +30,12 @@ class UsersController {
 
     private final UserService service;
     private final ProfileImages images;
+    private final DeletionService deletion;
 
-    UsersController(UserService service, ProfileImages images) {
+    UsersController(UserService service, ProfileImages images, DeletionService deletion) {
         this.service = service;
         this.images = images;
+        this.deletion = deletion;
     }
 
     @GetMapping("/me")
@@ -107,7 +109,7 @@ class UsersController {
 
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
-        service.delete(id, callerId(authentication), isAdmin(authentication));
+        deletion.delete(id, callerId(authentication), isAdmin(authentication));
         return ResponseEntity.noContent().build();
     }
 
