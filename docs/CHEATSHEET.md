@@ -107,6 +107,27 @@ curl -s -X PUT localhost:8101/api/v1/users/me/avatar -H "authorization: Bearer $
 
 `avatarUrl` is the largest variant. It is `null` when the asset was still `PROCESSING` at the time of the call; account then fills it in by itself when media publishes `media.asset.processed.v1` (a second or two; no second `PUT` needed). To watch it: link the asset right after the upload, then `curl -s localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" | jq .avatarUrl` a few times (`null`, then the URL), and `select action from audit_log where action = 'AVATAR_PROCESSED'` in the account database (no actor). A picture that the pipeline rejects after accepting the upload (one below media's minimum size for an avatar: `TOO_SMALL`) unlinks itself, if it is linked before the rejection arrives: `avatarAssetId` goes back to `null`. An asset of somebody else is 403 `media.asset-not-owned`, an unknown one 404, a banner picture for the avatar 409 `media.asset-purpose-mismatch`; with media-service stopped the answer is 503 within a few seconds and nothing changes. The `profile-updated` event of an avatar change is in `outbox_event` (next section); a banner change writes none.
 
+## Retention: the purge of deleted users and the outbox cleanup
+
+Two daily jobs of account (README 11), each under a Redis lock (`lock:purge-users`, `lock:outbox-cleanup`), the first run 5 minutes after the start. The purge removes a user for good **30 days** after the soft delete: the Keycloak user first, then the row; the audit rows of that user stay but lose their `before`/`after`, and a `USER_PURGED` row without actor is added. The cleanup removes published outbox rows older than 7 days (rows that wait for Kafka are never removed). To try it without waiting, run account in host mode with a short interval (`make host SVC=account`, then start it with these in its environment, next to `infra/host/account.env`):
+
+```
+ACCOUNT_RETENTION_INTERVAL=PT15S ACCOUNT_RETENTION_INITIAL_DELAY=PT5S
+```
+
+```
+TOKEN=$(PASSWORD=Correct-horse-1 .template/scripts/token.sh --no-cache erin)    # register erin first (Registration above)
+ID=$(curl -s localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" | jq -r .id)
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8101/api/v1/users/$ID -H "authorization: Bearer $TOKEN"
+sleep 2    # the relay publishes the delete's event; the next line must not backdate it too early
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "update users set deleted_at = now() - interval '31 days' where id = '$ID'"
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "update outbox_event set published_at = now() - interval '8 days' where published_at is not null"
+sleep 20
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select count(*) from users where id = '$ID'" -c "select action, actor_id, before, after from audit_log where entity_id = '$ID' order by id" -c "select count(*) from outbox_event where published_at is not null"
+```
+
+Expected: the user is gone (`0`), its audit rows have `before` and `after` empty and the last one is `USER_PURGED` with no actor, and no published outbox row is older than 7 days (the count of published rows is `0`). In Keycloak (<http://localhost:8180>, realm `wallpaperhub`) the user is gone too, so the name `erin` can be registered again. The log says `purge of deleted users: 1 removed, 0 failed` and `outbox cleanup: N published rows removed`. With Keycloak stopped the purge leaves the row (`could not be purged, the next run tries again`).
+
 ## Media
 
 The read side of media-service (WP-S2 increment 1) answers from the seeded database; `make seed` puts alice's avatar, banner and wallpapers there (ids in `.template/seed/out/manifest.json`). Port 8102 on the host, 8080 in the container.

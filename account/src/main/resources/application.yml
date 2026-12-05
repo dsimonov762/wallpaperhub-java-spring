@@ -2,6 +2,10 @@
 spring:
   config:
     import: classpath:wallpaperhub-platform.yml
+  task:
+    scheduling:
+      pool:
+        size: 2                      # the two daily jobs (purge of deleted users, outbox cleanup); the outbox relay has a thread of its own
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USER}
@@ -39,6 +43,14 @@ outbox:
     schema-cache-ttl: 60s
 
 account:
+  retention:                         # README 9 and 11: the daily jobs under lock:purge-users and lock:outbox-cleanup
+    deleted-users: 30d               # a soft-deleted user is removed for good after this long (also from Keycloak)
+    published-outbox: 7d             # published outbox rows are removed after this long
+    batch-size: 100
+    max-per-run: 1000                # users removed by one purge run
+    max-failures: 5                  # a purge run stops after this many users it could not remove
+    interval: PT24H                  # ISO-8601, for the two schedules (PT15S to try it out)
+    initial-delay: PT5M
   consumer:                          # media.asset.processed.v1 and .rejected.v1: the URL of an avatar or a banner (README 5.6); the broker is outbox.relay's
     enabled: true                    # false: the consumer does not start (it is also off when outbox.relay.enabled is false)
     group-id: account
