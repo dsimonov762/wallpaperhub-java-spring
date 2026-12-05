@@ -30,7 +30,7 @@ class OutboxRelayConfiguration {
     }
 
     @Bean
-    SchemaLookup schemaLookup(OutboxRelayProperties properties, Clock clock, JsonMapper mapper) {
+    SchemaRegistryClient schemaLookup(OutboxRelayProperties properties, Clock clock, JsonMapper mapper) {
         return new SchemaRegistryClient(properties.schemaRegistryUrl(), properties.schemaCacheTtl(), clock, mapper);
     }
 
