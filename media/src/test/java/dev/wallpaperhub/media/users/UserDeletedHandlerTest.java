@@ -12,6 +12,9 @@ import static org.mockito.Mockito.when;
 import dev.wallpaperhub.media.asset.OwnerAssets;
 import dev.wallpaperhub.platform.kafka.AvroEvents;
 import dev.wallpaperhub.platform.kafka.SchemaById;
+import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
+import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
+import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -33,7 +36,7 @@ class UserDeletedHandlerTest {
 
     @BeforeEach
     void setUp() {
-        schemas = id -> ContractSchemas.schema(UserDeletedConsumer.TOPIC);
+        schemas = id -> ContractSchemas.schema(UsersConfiguration.USER_DELETED);
         consumed = mock(ConsumedEvents.class);
         when(consumed.claim(any())).thenReturn(true);
         assets = mock(OwnerAssets.class);
@@ -46,7 +49,7 @@ class UserDeletedHandlerTest {
         payload.put("userId", userId);
         payload.put(
                 "occurredAt", Long.valueOf(Instant.parse("2026-12-02T10:00:00Z").toEpochMilli()));
-        return AvroEvents.encode(7, ContractSchemas.schema(UserDeletedConsumer.TOPIC), payload);
+        return AvroEvents.encode(7, ContractSchemas.schema(UsersConfiguration.USER_DELETED), payload);
     }
 
     @Test
@@ -77,8 +80,7 @@ class UserDeletedHandlerTest {
     void aFailedCleanupGivesTheClaimBackAndIsRetryable() {
         doThrow(new IllegalStateException("storage is down")).when(assets).removeAllOf(USER);
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(UserDeletedHandler.Retryable.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(consumed).release(EVENT);
     }
@@ -87,8 +89,7 @@ class UserDeletedHandlerTest {
     void aRedisThatDoesNotAnswerIsRetryableAndNothingIsRemoved() {
         when(consumed.claim(any())).thenThrow(new IllegalStateException("redis is down"));
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(UserDeletedHandler.Retryable.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(assets, never()).removeAllOf(any());
     }
@@ -102,23 +103,20 @@ class UserDeletedHandlerTest {
                 consumed,
                 assets);
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(UserDeletedHandler.Retryable.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(assets, never()).removeAllOf(any());
     }
 
     @Test
     void bytesThatAreNotAnEventArePermanentlyWrong() {
-        assertThatThrownBy(() -> handler.handle(new byte[] {1, 2, 3}, null))
-                .isInstanceOf(UserDeletedHandler.Permanent.class);
-        assertThatThrownBy(() -> handler.handle(null, null)).isInstanceOf(UserDeletedHandler.Permanent.class);
+        assertThatThrownBy(() -> handler.handle(new byte[] {1, 2, 3}, null)).isInstanceOf(PermanentException.class);
+        assertThatThrownBy(() -> handler.handle(null, null)).isInstanceOf(PermanentException.class);
     }
 
     @Test
     void aUserIdThatIsNotAUuidIsPermanentlyWrongAndNothingIsClaimed() {
-        assertThatThrownBy(() -> handler.handle(event("not-a-uuid"), null))
-                .isInstanceOf(UserDeletedHandler.Permanent.class);
+        assertThatThrownBy(() -> handler.handle(event("not-a-uuid"), null)).isInstanceOf(PermanentException.class);
 
         verify(consumed, never()).claim(any());
         verify(assets, never()).removeAllOf(any());

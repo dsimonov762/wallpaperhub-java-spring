@@ -4,6 +4,9 @@ import dev.wallpaperhub.media.asset.OwnerAssets;
 import dev.wallpaperhub.platform.kafka.AvroDecoder;
 import dev.wallpaperhub.platform.kafka.InvalidEventException;
 import dev.wallpaperhub.platform.kafka.SchemaById;
+import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
+import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
+import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
 import java.io.IOException;
 import java.util.UUID;
 import org.apache.avro.generic.GenericRecord;
@@ -12,30 +15,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * What media does for one {@code account.user.deleted.v1}: decode it (with the schema it was written with), claim its id so that a second delivery is skipped, and remove
- * everything the user owns. Failures are sorted for the consumer: {@link Retryable} (the registry, Redis, the database or the storage failed: another try may work) and
- * {@link Permanent} (the event itself is wrong: no try will work, it goes to the dead-letter topic).
+ * everything the user owns. Failures are sorted for the consumer: {@link RetryableException} (the registry, Redis, the database or the storage failed: another try may work) and
+ * {@link PermanentException} (the event itself is wrong: no try will work, it goes to the dead-letter topic).
  */
 class UserDeletedHandler {
-
-    /** Another try may work. */
-    static final class Retryable extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        Retryable(String message, Throwable cause) {
-            super(message, cause);
-        }
-    }
-
-    /** No try will work. */
-    static final class Permanent extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        Permanent(String message, Throwable cause) {
-            super(message, cause);
-        }
-    }
 
     enum Outcome {
         REMOVED,
@@ -63,7 +46,7 @@ class UserDeletedHandler {
         try {
             first = consumed.claim(eventId);
         } catch (RuntimeException e) {
-            throw new Retryable("Redis did not answer for the dedupe of an event", e);
+            throw new RetryableException("Redis did not answer for the dedupe of an event", e);
         }
         if (!first) {
             LOG.info("event {} was handled already", eventId);
@@ -73,7 +56,7 @@ class UserDeletedHandler {
             assets.removeAllOf(user);
         } catch (RuntimeException e) {
             release(eventId);
-            throw new Retryable("the assets of a deleted user could not be removed", e);
+            throw new RetryableException("the assets of a deleted user could not be removed", e);
         }
         return Outcome.REMOVED;
     }
@@ -83,11 +66,11 @@ class UserDeletedHandler {
             int schemaId = AvroDecoder.schemaId(value);
             return AvroDecoder.decode(value, schemas.byId(schemaId));
         } catch (InvalidEventException e) {
-            throw new Permanent("the event is not valid Avro of a registered schema", e);
+            throw new PermanentException("the event is not valid Avro of a registered schema", e);
         } catch (IOException | RuntimeException e) {
             // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back
             // in a moment
-            throw new Retryable("the schema of the event could not be read", e);
+            throw new RetryableException("the schema of the event could not be read", e);
         }
     }
 
@@ -96,14 +79,14 @@ class UserDeletedHandler {
         try {
             return UUID.fromString(text);
         } catch (IllegalArgumentException e) {
-            throw new Permanent("the userId of the event is not a UUID", e);
+            throw new PermanentException("the userId of the event is not a UUID", e);
         }
     }
 
     private static String text(GenericRecord event, String field) {
         Object value = event.hasField(field) ? event.get(field) : null;
         if (value == null) {
-            throw new Permanent("the event has no " + field, new IllegalArgumentException(field));
+            throw new PermanentException("the event has no " + field, new IllegalArgumentException(field));
         }
         return value.toString();
     }

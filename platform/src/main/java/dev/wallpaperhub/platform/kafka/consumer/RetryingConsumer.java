@@ -1,12 +1,11 @@
-package dev.wallpaperhub.media.users;
+package dev.wallpaperhub.platform.kafka.consumer;
 
-import dev.wallpaperhub.media.metrics.MediaMetrics;
-import dev.wallpaperhub.media.pipeline.EventsProperties;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,50 +29,47 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
- * The consumer of {@code account.user.deleted.v1} with the retry topics and the dead-letter topic of README 5.6. One thread reads {@code <topic>}, {@code <topic>.retry.1}
- * and {@code <topic>.retry.2} in the group {@code media}; the offset of a record is committed only after the record has been handled <em>or</em> handed on:
+ * A consumer with the retry topics and the dead-letter topic of README 5.6. One thread reads each {@code <topic>}, {@code <topic>.retry.1} and
+ * {@code <topic>.retry.2} of {@link ConsumerSettings#topics()} in the group of the settings; the offset of a record is committed only after the record has been
+ * handled <em>or</em> handed on:
  * <ul>
- *   <li>handled: the user's assets are removed (see {@link UserDeletedHandler});
- *   <li>a failure that another try may fix goes to the next retry topic with a {@code retry-after} header, and from {@code .retry.2} to the dead-letter topic;
- *   <li>a failure that no try can fix goes straight to {@code <topic>.dlq}, with the error in a header.
+ *   <li>handled: the {@link EventHandler} returned;
+ *   <li>a {@link RetryableException} goes to the next retry topic with a {@code retry-after} header, and from {@code .retry.2} to the dead-letter topic;
+ *   <li>a {@link PermanentException} goes straight to {@code <topic>.dlq}, with the error in a header.
  * </ul>
  * A retry record that is not due yet makes the thread wait (the delays are seconds, far below {@code max.poll.interval.ms}). If even the hand-over fails (Kafka is
  * away), nothing is committed, the consumer goes back to its last committed offsets and tries again a few seconds later.
  */
-class UserDeletedConsumer implements SmartLifecycle {
+public class RetryingConsumer implements SmartLifecycle {
 
-    static final String TOPIC = "account.user.deleted.v1";
-    private static final Logger LOG = LoggerFactory.getLogger(UserDeletedConsumer.class);
+    private static final Logger LOG = LoggerFactory.getLogger(RetryingConsumer.class);
     private static final int LAST_RETRY = 2;
     private static final Duration PAUSE_AFTER_FAILURE = Duration.ofSeconds(5);
     private static final Duration LAG_INTERVAL = Duration.ofSeconds(10);
     private static final Duration LAG_TIMEOUT = Duration.ofSeconds(5);
 
-    private final ConsumerProperties properties;
-    private final EventsProperties events;
-    private final UserDeletedHandler handler;
+    private final ConsumerSettings settings;
+    private final EventHandler handler;
     private final EventPublisher publisher;
     private final Clock clock;
-    private final MediaMetrics metrics;
+    private final LagListener lagListener;
 
     private volatile boolean running;
     private volatile KafkaConsumer<byte[], byte[]> active;
     private Thread thread;
     private Instant lagMeasuredAt; // only the consumer thread reads and writes it
 
-    UserDeletedConsumer(
-            ConsumerProperties properties,
-            EventsProperties events,
-            UserDeletedHandler handler,
+    public RetryingConsumer(
+            ConsumerSettings settings,
+            EventHandler handler,
             EventPublisher publisher,
             Clock clock,
-            MediaMetrics metrics) {
-        this.properties = properties;
-        this.events = events;
+            LagListener lagListener) {
+        this.settings = settings;
         this.handler = handler;
         this.publisher = publisher;
         this.clock = clock;
-        this.metrics = metrics;
+        this.lagListener = lagListener;
     }
 
     @Override
@@ -82,7 +78,7 @@ class UserDeletedConsumer implements SmartLifecycle {
             return;
         }
         running = true;
-        thread = new Thread(this::run, "media-user-deleted");
+        thread = new Thread(this::run, settings.clientId());
         thread.setDaemon(true);
         thread.start();
     }
@@ -110,15 +106,25 @@ class UserDeletedConsumer implements SmartLifecycle {
 
     private Properties config() {
         Properties props = new Properties();
-        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, events.bootstrapServers());
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, properties.groupId());
-        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "media-user-deleted");
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, settings.bootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, settings.groupId());
+        props.put(ConsumerConfig.CLIENT_ID_CONFIG, settings.clientId());
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "20");
         return props;
+    }
+
+    private List<String> subscription() {
+        List<String> all = new ArrayList<>();
+        for (String topic : settings.topics()) {
+            all.add(topic);
+            all.add(topic + ".retry.1");
+            all.add(topic + ".retry.2");
+        }
+        return all;
     }
 
     /** At most every 10 s: how far behind the consumer is on each topic it reads, for {@code kafka_consumer_lag}. */
@@ -140,18 +146,18 @@ class UserDeletedConsumer implements SmartLifecycle {
                 long messages = Math.max(0, ends.getOrDefault(partition, position) - position);
                 behind.merge(partition.topic(), messages, Long::sum);
             }
-            behind.forEach((topic, count) -> metrics.consumerLag(properties.groupId(), topic, count));
+            behind.forEach((topic, count) -> lagListener.lag(settings.groupId(), topic, count));
         } catch (WakeupException e) {
             throw e;
         } catch (RuntimeException e) {
-            LOG.debug("the lag of the consumer of {} could not be measured", TOPIC, e);
+            LOG.debug("the lag of the consumer {} could not be measured", settings.clientId(), e);
         }
     }
 
     private void run() {
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(config())) {
             active = consumer;
-            consumer.subscribe(List.of(TOPIC, TOPIC + ".retry.1", TOPIC + ".retry.2"));
+            consumer.subscribe(subscription());
             while (running) {
                 try {
                     ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.ofSeconds(1));
@@ -168,13 +174,16 @@ class UserDeletedConsumer implements SmartLifecycle {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (RuntimeException e) {
-                    LOG.warn("the consumer of {} failed, it goes back to its last commit and tries again", TOPIC, e);
+                    LOG.warn(
+                            "the consumer {} failed, it goes back to its last commit and tries again",
+                            settings.clientId(),
+                            e);
                     rewind(consumer);
                     pause();
                 }
             }
         } catch (RuntimeException e) {
-            LOG.error("the consumer of {} stopped", TOPIC, e);
+            LOG.error("the consumer {} stopped", settings.clientId(), e);
         } finally {
             active = null;
             running = false;
@@ -206,10 +215,10 @@ class UserDeletedConsumer implements SmartLifecycle {
         Map<String, String> headers = headers(record);
         waitUntilDue(headers);
         try {
-            handler.handle(record.value(), headers.get("event-id"));
-        } catch (UserDeletedHandler.Retryable e) {
+            handler.handle(baseOf(record.topic()), record.value(), headers.get("event-id"));
+        } catch (RetryableException e) {
             handOn(record, headers, e, true);
-        } catch (UserDeletedHandler.Permanent e) {
+        } catch (PermanentException e) {
             handOn(record, headers, e, false);
         }
     }
@@ -249,13 +258,13 @@ class UserDeletedConsumer implements SmartLifecycle {
             RuntimeException failure,
             boolean retryable) {
         int level = levelOf(record.topic());
-        String base = TOPIC;
+        String base = baseOf(record.topic());
         String target;
         if (!retryable || level >= LAST_RETRY) {
             target = base + ".dlq";
         } else {
             target = base + ".retry." + (level + 1);
-            Duration delay = level == 0 ? properties.firstRetryDelay() : properties.secondRetryDelay();
+            Duration delay = level == 0 ? settings.firstRetryDelay() : settings.secondRetryDelay();
             headers.put("retry-after", Long.toString(clock.millis() + delay.toMillis()));
         }
         headers.put("source-topic", record.topic());
@@ -264,7 +273,7 @@ class UserDeletedConsumer implements SmartLifecycle {
         try {
             publisher
                     .send(target, key, record.value(), headers)
-                    .get(events.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
+                    .get(settings.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while handing an event on to " + target, e);
@@ -283,6 +292,11 @@ class UserDeletedConsumer implements SmartLifecycle {
             return 1;
         }
         return topic.endsWith(".retry.2") ? 2 : 0;
+    }
+
+    /** The topic an event was first published to: the name without {@code .retry.1} or {@code .retry.2}. */
+    static String baseOf(String topic) {
+        return levelOf(topic) == 0 ? topic : topic.substring(0, topic.length() - ".retry.1".length());
     }
 
     /** The error for a header and the log: the class and the message of the failure and of its cause, never more than a line. */

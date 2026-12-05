@@ -1,45 +1,83 @@
-package dev.wallpaperhub.media.users;
+package dev.wallpaperhub.platform.kafka.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import dev.wallpaperhub.media.metrics.MediaMetrics;
-import dev.wallpaperhub.media.pipeline.EventsProperties;
+import dev.wallpaperhub.platform.kafka.EventPublisher;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.KafkaException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Where an event goes: handled, a retry topic, or the dead-letter topic. No broker: the publisher is a recording one. */
-class UserDeletedConsumerTest {
+class RetryingConsumerTest {
 
-    private static final String TOPIC = UserDeletedConsumer.TOPIC;
+    private static final String TOPIC = "account.user.deleted.v1";
     private static final Instant NOW = Instant.parse("2026-12-02T10:00:00Z");
     private static final byte[] VALUE = {0, 0, 0, 0, 7, 1, 2, 3};
 
-    private UserDeletedHandler handler;
+    /** One record that was handed to the producer. */
+    @SuppressWarnings("ArrayRecordComponent") // a test double: the bytes are only read
+    record Sent(String topic, String key, byte[] value, Map<String, String> headers) {}
+
+    /** A broker for the tests: it keeps what it was handed on, and can refuse. */
+    static final class RecordingPublisher implements EventPublisher {
+
+        final List<Sent> sent = new ArrayList<>();
+        boolean refuses;
+
+        @Override
+        public Future<?> send(String topic, String key, byte[] value, Map<String, String> headers) {
+            if (refuses) {
+                return CompletableFuture.failedFuture(new KafkaException("not enough replicas"));
+            }
+            sent.add(new Sent(topic, key, value, Map.copyOf(headers)));
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void probe(String topic) {
+            // not used by the tests
+        }
+
+        @Override
+        public void close() {
+            // nothing to close
+        }
+    }
+
+    private EventHandler handler;
     private RecordingPublisher publisher;
-    private UserDeletedConsumer consumer;
+    private RetryingConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        handler = mock(UserDeletedHandler.class);
+        handler = mock(EventHandler.class);
         publisher = new RecordingPublisher();
-        ConsumerProperties properties = new ConsumerProperties(
-                true, "media", Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofDays(7));
-        EventsProperties events = new EventsProperties(
-                true, "kafka:29092", "http://registry", Duration.ofSeconds(1), Duration.ofSeconds(60), 3);
-        consumer = new UserDeletedConsumer(
-                properties, events, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC), new MediaMetrics());
+        ConsumerSettings settings = new ConsumerSettings(
+                "kafka:29092",
+                "media",
+                "media-user-deleted",
+                List.of(TOPIC),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(30),
+                Duration.ofSeconds(1));
+        LagListener ignored = (group, topic, messages) -> {};
+        consumer = new RetryingConsumer(settings, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC), ignored);
     }
 
     private static ConsumerRecord<byte[], byte[]> record(String topic, String retryAfter) {
@@ -52,24 +90,33 @@ class UserDeletedConsumerTest {
         return record;
     }
 
+    private void handlerFailsWith(RuntimeException failure) {
+        doThrow(failure).when(handler).handle(any(), any(), any());
+    }
+
     @Test
     void aHandledEventGoesNowhere() throws InterruptedException {
         consumer.process(record(TOPIC, null));
 
-        verify(handler).handle(VALUE, "evt-1");
+        verify(handler).handle(TOPIC, VALUE, "evt-1");
         assertThat(publisher.sent).isEmpty();
     }
 
     @Test
+    void theHandlerGetsTheOriginalTopicAlsoForARetryRecord() throws InterruptedException {
+        consumer.process(record(TOPIC + ".retry.2", null));
+
+        verify(handler).handle(TOPIC, VALUE, "evt-1");
+    }
+
+    @Test
     void aRetryableFailureGoesToTheFirstRetryTopicWithItsDelayAndItsHeaders() throws InterruptedException {
-        doThrow(new UserDeletedHandler.Retryable("storage is down", new IllegalStateException("x")))
-                .when(handler)
-                .handle(any(), any());
+        handlerFailsWith(new RetryableException("storage is down", new IllegalStateException("x")));
 
         consumer.process(record(TOPIC, null));
 
         assertThat(publisher.sent).hasSize(1);
-        RecordingPublisher.Sent sent = publisher.sent.get(0);
+        Sent sent = publisher.sent.get(0);
         assertThat(sent.topic()).isEqualTo(TOPIC + ".retry.1");
         assertThat(sent.key()).isEqualTo("user-key");
         assertThat(sent.value()).isEqualTo(VALUE);
@@ -82,9 +129,7 @@ class UserDeletedConsumerTest {
 
     @Test
     void aFailureOfTheFirstRetryGoesToTheSecondWithALongerDelay() throws InterruptedException {
-        doThrow(new UserDeletedHandler.Retryable("storage is down", new IllegalStateException("x")))
-                .when(handler)
-                .handle(any(), any());
+        handlerFailsWith(new RetryableException("storage is down", new IllegalStateException("x")));
 
         consumer.process(record(TOPIC + ".retry.1", Long.toString(NOW.toEpochMilli() - 1)));
 
@@ -96,9 +141,7 @@ class UserDeletedConsumerTest {
 
     @Test
     void aFailureOfTheSecondRetryGoesToTheDeadLetterTopic() throws InterruptedException {
-        doThrow(new UserDeletedHandler.Retryable("storage is down", new IllegalStateException("x")))
-                .when(handler)
-                .handle(any(), any());
+        handlerFailsWith(new RetryableException("storage is down", new IllegalStateException("x")));
 
         consumer.process(record(TOPIC + ".retry.2", null));
 
@@ -109,9 +152,7 @@ class UserDeletedConsumerTest {
 
     @Test
     void aPermanentFailureGoesStraightToTheDeadLetterTopic() throws InterruptedException {
-        doThrow(new UserDeletedHandler.Permanent("not an event", new IllegalArgumentException("x")))
-                .when(handler)
-                .handle(any(), any());
+        handlerFailsWith(new PermanentException("not an event", new IllegalArgumentException("x")));
 
         consumer.process(record(TOPIC, null));
 
@@ -122,9 +163,7 @@ class UserDeletedConsumerTest {
 
     @Test
     void whenEvenTheHandOverFailsTheRecordIsNotConsumed() {
-        doThrow(new UserDeletedHandler.Permanent("not an event", new IllegalArgumentException("x")))
-                .when(handler)
-                .handle(any(), eq(null));
+        handlerFailsWith(new PermanentException("not an event", new IllegalArgumentException("x")));
         publisher.refuses = true;
         ConsumerRecord<byte[], byte[]> noEventId = new ConsumerRecord<>(TOPIC, 0, 1L, null, VALUE);
 
@@ -132,9 +171,12 @@ class UserDeletedConsumerTest {
     }
 
     @Test
-    void theLevelOfATopicFollowsItsSuffix() {
-        assertThat(UserDeletedConsumer.levelOf(TOPIC)).isZero();
-        assertThat(UserDeletedConsumer.levelOf(TOPIC + ".retry.1")).isEqualTo(1);
-        assertThat(UserDeletedConsumer.levelOf(TOPIC + ".retry.2")).isEqualTo(2);
+    void theLevelAndTheBaseOfATopicFollowItsSuffix() {
+        assertThat(RetryingConsumer.levelOf(TOPIC)).isZero();
+        assertThat(RetryingConsumer.levelOf(TOPIC + ".retry.1")).isEqualTo(1);
+        assertThat(RetryingConsumer.levelOf(TOPIC + ".retry.2")).isEqualTo(2);
+        assertThat(RetryingConsumer.baseOf(TOPIC)).isEqualTo(TOPIC);
+        assertThat(RetryingConsumer.baseOf(TOPIC + ".retry.1")).isEqualTo(TOPIC);
+        assertThat(RetryingConsumer.baseOf(TOPIC + ".retry.2")).isEqualTo(TOPIC);
     }
 }
