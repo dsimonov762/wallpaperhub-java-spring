@@ -172,8 +172,10 @@ class RetentionRepositoryTest {
         assertThat(repository.deletePublishedBefore(weekAgo, 2)).isEqualTo(1);
         assertThat(repository.deletePublishedBefore(weekAgo, 2)).isZero();
 
-        assertThat(count("select count(*) from outbox_event")).isEqualTo(2);
-        assertThat(count("select count(*) from outbox_event where published_at is null")).isEqualTo(1);
+        String all = "select count(*) from outbox_event";
+        String waiting = "select count(*) from outbox_event where published_at is null";
+        assertThat(count(all)).isEqualTo(2);
+        assertThat(count(waiting)).isEqualTo(1);
     }
 
     @Test
@@ -185,7 +187,8 @@ class RetentionRepositoryTest {
         assertThat(purged).isTrue();
         String scrubbed = "select count(*) from audit_log where entity_id = '" + OLD_DELETED + "' and before is null";
         String system = "select count(*) from audit_log where action = 'USER_PURGED' and actor_id is null";
-        assertThat(count("select count(*) from users where username = 'old_deleted'")).isZero();
+        String gone = "select count(*) from users where username = 'old_deleted'";
+        assertThat(count(gone)).isZero();
         assertThat(count(scrubbed)).isEqualTo(2);
         assertThat(count(system)).isEqualTo(1);
     }

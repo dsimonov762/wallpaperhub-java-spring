@@ -30,11 +30,7 @@ class RetentionRepository {
                         where deleted_at is not null and deleted_at < :cutoff
                         order by deleted_at, id
                         limit :limit
-                        """)
-                .param("cutoff", at(cutoff))
-                .param("limit", limit)
-                .query(UUID.class)
-                .list();
+                        """).param("cutoff", at(cutoff)).param("limit", limit).query(UUID.class).list();
     }
 
     /** Removes the row, but only if it is still a user that was deleted before the cutoff. */
@@ -42,10 +38,7 @@ class RetentionRepository {
         int rows = jdbc.sql("""
                         delete from users
                         where id = :id and deleted_at is not null and deleted_at < :cutoff
-                        """)
-                .param("id", id)
-                .param("cutoff", at(cutoff))
-                .update();
+                        """).param("id", id).param("cutoff", at(cutoff)).update();
         return rows > 0;
     }
 
@@ -57,9 +50,7 @@ class RetentionRepository {
         return jdbc.sql("""
                         update audit_log set before = null, after = null
                         where entity_type = 'user' and entity_id = :id and (before is not null or after is not null)
-                        """)
-                .param("id", id.toString())
-                .update();
+                        """).param("id", id.toString()).update();
     }
 
     /** Removes up to {@code limit} published outbox rows from before the cutoff and says how many were removed. */
@@ -72,9 +63,6 @@ class RetentionRepository {
                             order by published_at
                             limit :limit
                         )
-                        """)
-                .param("cutoff", at(cutoff))
-                .param("limit", limit)
-                .update();
+                        """).param("cutoff", at(cutoff)).param("limit", limit).update();
     }
 }

@@ -49,8 +49,8 @@ class RetentionServiceTest {
     }
 
     private RetentionService service(int batchSize, int maxPerRun, int maxFailures) {
-        RetentionProperties properties = new RetentionProperties(
-                Duration.ofDays(30), Duration.ofDays(7), batchSize, maxPerRun, maxFailures);
+        RetentionProperties properties =
+                new RetentionProperties(Duration.ofDays(30), Duration.ofDays(7), batchSize, maxPerRun, maxFailures);
         return new RetentionService(repository, purger, keycloak, properties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
