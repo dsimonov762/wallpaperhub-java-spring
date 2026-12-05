@@ -10,6 +10,6 @@ class AccountSecurity {
 
     @Bean
     PublicPaths accountPublicPaths() {
-        return new PublicPaths("/api/v1/registrations");
+        return new PublicPaths("/api/v1/registrations", "/api/v1/auth/refresh", "/api/v1/auth/logout");
     }
 }

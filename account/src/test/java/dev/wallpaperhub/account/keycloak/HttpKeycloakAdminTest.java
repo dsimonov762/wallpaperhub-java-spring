@@ -254,6 +254,45 @@ class HttpKeycloakAdminTest {
     }
 
     @Test
+    void disableReadsTheUserAndPutsItBackWithEnabledFalse() {
+        adminStatuses.add(200);
+        adminStatuses.add(204);
+        errorBody = "{\"id\":\"x\",\"username\":\"carol\",\"enabled\":true,\"attributes\":{\"locale\":[\"de\"]}}";
+
+        admin.disableUser(NEW_ID);
+
+        String url = "/admin/realms/wh/users/" + NEW_ID;
+        assertThat(adminCalls).containsExactly("GET " + url, "PUT " + url);
+        JsonNode sent = JSON.readTree(adminBodies.get(1));
+        String locale = sent.get("attributes").get("locale").get(0).asString();
+        assertThat(sent.get("enabled").asBoolean()).isFalse();
+        assertThat(sent.get("username").asString()).isEqualTo("carol");
+        assertThat(locale).isEqualTo("de");
+    }
+
+    @Test
+    void disablingAnUnknownUserIsNotAnError() {
+        adminStatuses.add(404);
+
+        admin.disableUser(NEW_ID);
+
+        assertThat(adminCalls).hasSize(1);
+    }
+
+    @Test
+    void aFailedLookupOrUpdateWhileDisablingIsAnUnavailableKeycloak() {
+        adminStatuses.add(500);
+        AppException lookup = unavailable(() -> admin.disableUser(NEW_ID));
+        assertThat(lookup.status()).isEqualTo(503);
+
+        adminStatuses.add(200);
+        adminStatuses.add(500);
+        errorBody = "{\"username\":\"carol\"}";
+        AppException update = unavailable(() -> admin.disableUser(NEW_ID));
+        assertThat(update.status()).isEqualTo(503);
+    }
+
+    @Test
     void aFailedDeleteIsAnUnavailableKeycloak() {
         adminStatuses.add(500);
 

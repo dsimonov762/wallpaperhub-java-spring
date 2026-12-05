@@ -16,6 +16,12 @@ public interface KeycloakAdmin {
      */
     UUID createUser(NewKeycloakUser user);
 
+    /**
+     * Sets {@code enabled=false}: the user can no longer sign in or refresh a token (access tokens already issued stay valid until
+     * they expire). An unknown id is not an error: there is nothing to disable.
+     */
+    void disableUser(UUID id);
+
     /** Removes a user; an unknown id is not an error. Used to undo a registration whose profile could not be saved. */
     void deleteUser(UUID id);
 }

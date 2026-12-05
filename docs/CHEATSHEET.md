@@ -81,6 +81,19 @@ PASSWORD=Correct-horse-1 .template/scripts/token.sh --decode dora     # signs in
 
 The same request again is `409 user.username-taken`; the same address with another name is `409 user.email-taken`. The event: `account.user.registered.v1` in the Kafka UI. With Keycloak stopped (`docker compose stop keycloak`) the answer is `503` within 4 s, then at once while the breaker is open (10 s). `docker compose logs account` never shows the password or the secret.
 
+## Tokens
+
+`/auth/refresh` and `/auth/logout` are educational: normally the client talks to Keycloak directly. They need a refresh token of a public client (`e2e-tests` here):
+
+```
+TOKENS=$(PASSWORD=Correct-horse-1 .template/scripts/token.sh --json dora)
+RT=$(echo "$TOKENS" | jq -r .refresh_token)
+curl -s -X POST localhost:8101/api/v1/auth/refresh -H 'content-type: application/json' -d "{\"refreshToken\":\"$RT\"}" | jq 'del(.accessToken, .refreshToken)'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8101/api/v1/auth/logout -H 'content-type: application/json' -d "{\"refreshToken\":\"$RT\"}"
+```
+
+The first refresh gives new tokens, the logout is `204`, and the old refresh token is `401 auth.refresh-token-invalid` afterwards (the same goes for a token that is not a refresh token, for instance the access token). Deleting an account (`DELETE /api/v1/users/{id}`) disables the user in Keycloak: signing in with the same password fails afterwards (`token.sh` says so), and with Keycloak stopped the delete is `503` and the user is still there.
+
 ## Avatar and banner
 
 Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (An uploaded asset is `PROCESSING` for a moment until the pipeline of WP-S2 increment 3a has made its variants; account accepts `PROCESSING` assets but stores no URL for them, so PUT again once it is `READY`. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)

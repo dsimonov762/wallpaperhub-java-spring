@@ -18,6 +18,7 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The Keycloak admin API over {@code java.net.http.HttpClient}: bounded in time and behind a circuit breaker, like the client to
@@ -45,14 +46,6 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
     private String token;
     private long tokenFetchedAt;
     private long tokenLifetimeNanos;
-
-    public HttpKeycloakAdmin(KeycloakProperties properties, JsonMapper mapper) {
-        this(
-                properties,
-                mapper,
-                new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime),
-                System::nanoTime);
-    }
 
     HttpKeycloakAdmin(KeycloakProperties properties, JsonMapper mapper, CircuitBreaker breaker, LongSupplier nanos) {
         this.properties = properties;
@@ -88,6 +81,28 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
     }
 
     @Override
+    public void disableUser(UUID id) {
+        String url = usersUrl + "/" + id;
+        if (!breaker.allow()) {
+            throw AppException.dependencyDown("keycloak");
+        }
+        HttpResponse<String> found = send("GET", url, null);
+        if (found.statusCode() == 404) {
+            breaker.success();
+            return;
+        }
+        if (found.statusCode() != 200) {
+            throw failed(found.statusCode(), "a user lookup");
+        }
+        // the whole representation goes back: a partial update can fail the user profile of Keycloak or drop attributes
+        HttpResponse<String> updated = send("PUT", url, disabled(found.body()));
+        if (updated.statusCode() != 204) {
+            throw failed(updated.statusCode(), "a user update");
+        }
+        breaker.success();
+    }
+
+    @Override
     public void deleteUser(UUID id) {
         HttpResponse<String> response = call("DELETE", usersUrl + "/" + id, null);
         int status = response.statusCode();
@@ -95,9 +110,25 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
             breaker.success();
             return;
         }
+        throw failed(status, "a user deletion");
+    }
+
+    private AppException failed(int status, String what) {
         breaker.failure();
-        LOG.warn("Keycloak answered {} to a user deletion", status);
-        throw AppException.dependencyDown("keycloak");
+        LOG.warn("Keycloak answered {} to {}", status, what);
+        return AppException.dependencyDown("keycloak");
+    }
+
+    private String disabled(String representation) {
+        try {
+            ObjectNode user = (ObjectNode) mapper.readTree(representation);
+            user.put("enabled", false);
+            return mapper.writeValueAsString(user);
+        } catch (RuntimeException e) {
+            breaker.failure();
+            LOG.warn("Keycloak sent no usable user: {}", e.getClass().getSimpleName());
+            throw AppException.dependencyDown("keycloak");
+        }
     }
 
     /** Keycloak answered, so it works: the user is refused ({@code 409}: name or address taken; {@code 400}: not valid). */
@@ -137,6 +168,11 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
         if (!breaker.allow()) {
             throw AppException.dependencyDown("keycloak");
         }
+        return send(method, url, json);
+    }
+
+    /** As {@link #call}, for a caller that has asked the breaker already and makes several requests. */
+    private HttpResponse<String> send(String method, String url, String json) {
         try {
             HttpResponse<String> response = exchange(method, url, json, token());
             if (response.statusCode() == 401) {
