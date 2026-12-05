@@ -3,16 +3,21 @@ package dev.wallpaperhub.media.users;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.media.asset.PostgresSupport;
 import dev.wallpaperhub.media.metrics.RecordedMetrics;
-import dev.wallpaperhub.media.pipeline.EventsProperties;
 import dev.wallpaperhub.platform.kafka.KafkaEventPublisher;
+import dev.wallpaperhub.platform.kafka.consumer.ConsumerSettings;
+import dev.wallpaperhub.platform.kafka.consumer.EventHandler;
+import dev.wallpaperhub.platform.kafka.consumer.LagListener;
+import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
+import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
+import dev.wallpaperhub.platform.kafka.consumer.RetryingConsumer;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,7 +53,7 @@ import org.testcontainers.kafka.ConfluentKafkaContainer;
 class UserDeletedConsumerKafkaTest {
 
     private static final String IMAGE = "confluentinc/cp-kafka:8.4.1";
-    private static final String TOPIC = UserDeletedConsumer.TOPIC;
+    private static final String TOPIC = UsersConfiguration.USER_DELETED;
     private static final List<String> TOPICS = List.of(TOPIC, TOPIC + ".retry.1", TOPIC + ".retry.2", TOPIC + ".dlq");
 
     private static ConfluentKafkaContainer kafka;
@@ -109,24 +114,30 @@ class UserDeletedConsumerKafkaTest {
 
     @Test
     void anEventThatFailsOnceIsRetriedAndAWrongEventEndsInTheDeadLetterTopic() throws Exception {
-        UserDeletedHandler handler = mock(UserDeletedHandler.class);
-        when(handler.handle(any(), eq("evt-retry")))
-                .thenThrow(new UserDeletedHandler.Retryable("storage is down", new IllegalStateException("x")))
-                .thenReturn(UserDeletedHandler.Outcome.REMOVED);
-        when(handler.handle(any(), eq("evt-wrong")))
-                .thenThrow(new UserDeletedHandler.Permanent("not an event", new IllegalArgumentException("x")));
-        ConsumerProperties properties = new ConsumerProperties(
-                true, "media-test", Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofDays(7));
-        EventsProperties events = new EventsProperties(
-                true, kafka.getBootstrapServers(), "http://unused", Duration.ofSeconds(10), Duration.ofSeconds(60), 3);
+        EventHandler handler = mock(EventHandler.class);
+        doThrow(new RetryableException("storage is down", new IllegalStateException("x")))
+                .doNothing()
+                .when(handler)
+                .handle(any(), any(), eq("evt-retry"));
+        doThrow(new PermanentException("not an event", new IllegalArgumentException("x")))
+                .when(handler)
+                .handle(any(), any(), eq("evt-wrong"));
+        ConsumerSettings settings = new ConsumerSettings(
+                kafka.getBootstrapServers(),
+                "media-test",
+                "media-test",
+                List.of(TOPIC),
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(10));
         RecordedMetrics recorded = new RecordedMetrics();
         byte[] retryValue = {0, 0, 0, 0, 1, 11};
         byte[] wrongValue = {0, 0, 0, 0, 1, 22};
 
         try (KafkaEventPublisher publisher =
                 new KafkaEventPublisher(kafka.getBootstrapServers(), "media-test", Duration.ofSeconds(10))) {
-            UserDeletedConsumer consumer = new UserDeletedConsumer(
-                    properties, events, handler, publisher, Clock.systemUTC(), recorded.metrics());
+            LagListener lag = recorded.metrics()::consumerLag;
+            RetryingConsumer consumer = new RetryingConsumer(settings, handler, publisher, Clock.systemUTC(), lag);
             consumer.start();
             try {
                 publisher
@@ -136,14 +147,14 @@ class UserDeletedConsumerKafkaTest {
                         .send(TOPIC, "user-2", wrongValue, Map.of("event-id", "evt-wrong"))
                         .get();
 
-                verify(handler, timeout(40_000).times(2)).handle(any(), eq("evt-retry"));
-                verify(handler, timeout(40_000).times(1)).handle(any(), eq("evt-wrong"));
+                verify(handler, timeout(40_000).times(2)).handle(eq(TOPIC), any(), eq("evt-retry"));
+                verify(handler, timeout(40_000).times(1)).handle(eq(TOPIC), any(), eq("evt-wrong"));
                 ConsumerRecord<byte[], byte[]> dead = readOne(TOPIC + ".dlq", "evt-wrong");
                 assertThat(dead.value()).isEqualTo(wrongValue);
                 assertThat(new String(dead.headers().lastHeader("source-topic").value(), StandardCharsets.UTF_8))
                         .isEqualTo(TOPIC);
                 assertThat(dead.headers().lastHeader("error")).isNotNull();
-                verify(handler, times(2)).handle(any(), eq("evt-retry")); // and not a third time
+                verify(handler, times(2)).handle(any(), any(), eq("evt-retry")); // and not a third time
                 awaitLagOfAllTopics(recorded);
                 assertThat(recorded.longValues("kafka.consumer.lag").keySet())
                         .hasSize(3)
