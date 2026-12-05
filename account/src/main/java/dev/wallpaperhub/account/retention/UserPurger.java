@@ -22,7 +22,12 @@ class UserPurger {
         this.audit = audit;
     }
 
-    /** @return false when the user is no longer there or is no longer a deleted one (restored, or purged by another instance) */
+    /**
+     * Removes the user if it is still a deleted one older than the cutoff.
+     *
+     * @return false when the user is no longer there or is no longer a deleted one (restored, or purged by another
+     *     instance)
+     */
     @Transactional
     boolean purge(UUID id, Instant cutoff) {
         if (!repository.deleteUser(id, cutoff)) {
