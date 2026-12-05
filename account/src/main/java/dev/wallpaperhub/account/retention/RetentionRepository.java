@@ -30,7 +30,11 @@ class RetentionRepository {
                         where deleted_at is not null and deleted_at < :cutoff
                         order by deleted_at, id
                         limit :limit
-                        """).param("cutoff", at(cutoff)).param("limit", limit).query(UUID.class).list();
+                        """)
+                .param("cutoff", at(cutoff))
+                .param("limit", limit)
+                .query(UUID.class)
+                .list();
     }
 
     /** Removes the row, but only if it is still a user that was deleted before the cutoff. */
