@@ -39,6 +39,12 @@ outbox:
     schema-cache-ttl: 60s
 
 account:
+  consumer:                          # media.asset.processed.v1 and .rejected.v1: the URL of an avatar or a banner (README 5.6); the broker is outbox.relay's
+    enabled: true                    # false: the consumer does not start (it is also off when outbox.relay.enabled is false)
+    group-id: account
+    first-retry-delay: 5s
+    second-retry-delay: 30s
+    dedup-ttl: 7d                    # dedup:account:{eventId}
   media:                             # media-service, asked before an avatar or a banner is linked (README 4.2)
     base-url: ${MEDIA_BASE_URL}
     connect-timeout: 1s

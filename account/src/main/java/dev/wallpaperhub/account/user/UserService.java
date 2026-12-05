@@ -183,6 +183,82 @@ class UserService {
         return user;
     }
 
+    /**
+     * media-service finished an image ({@code media.asset.processed.v1}): the URL is stored, but only when the user still has <em>this</em> asset
+     * linked (the user may have picked another one meanwhile, or the event may arrive before the user linked it: then the link reads the URL from
+     * media itself, see {@link ProfileImages}) and only when the URL is new. An unknown or deleted user is not an error: the event is old news.
+     * The actor of the audit row is the system. The avatar is part of the {@code profile-updated} snapshot, so it writes that event as well.
+     *
+     * @return whether anything changed
+     */
+    @Transactional
+    boolean imageProcessed(UUID id, ImageKind kind, String assetId, String url) {
+        UserEntity user = users.findById(id).filter(found -> !found.isDeleted()).orElse(null);
+        if (user == null) {
+            return false;
+        }
+        boolean avatar = kind == ImageKind.AVATAR;
+        String linked = avatar ? user.getAvatarAssetId() : user.getBannerAssetId();
+        String oldUrl = avatar ? user.getAvatarUrl() : user.getBannerUrl();
+        if (!assetId.equals(linked) || url.equals(oldUrl)) {
+            return false;
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        before.put(kind.urlField(), oldUrl);
+        after.put(kind.urlField(), url);
+        link(user, kind, assetId, url);
+        Instant now = now();
+        user.touch(now);
+        flush(user);
+        audit.record(null, kind.processedAction(), id.toString(), before, after);
+        evictAfterCommit(id);
+        if (avatar) {
+            outbox.add(UserEvents.profileUpdated(
+                    UUID.randomUUID(), id, user.getUsername(), user.getDisplayName(), user.getAvatarUrl(), now));
+        }
+        return true;
+    }
+
+    /**
+     * media-service refused an image ({@code media.asset.rejected.v1}): the link to it is removed, but only when it is still the linked asset and
+     * still has no URL (an image that is shown is not taken away by a late message). Nothing visible changes, so there is no
+     * {@code profile-updated} event.
+     *
+     * @return whether anything changed
+     */
+    @Transactional
+    boolean imageRejected(UUID id, ImageKind kind, String assetId) {
+        UserEntity user = users.findById(id).filter(found -> !found.isDeleted()).orElse(null);
+        if (user == null) {
+            return false;
+        }
+        boolean avatar = kind == ImageKind.AVATAR;
+        String linked = avatar ? user.getAvatarAssetId() : user.getBannerAssetId();
+        String url = avatar ? user.getAvatarUrl() : user.getBannerUrl();
+        if (!assetId.equals(linked) || url != null) {
+            return false;
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        before.put(kind.assetField(), assetId);
+        after.put(kind.assetField(), null);
+        link(user, kind, null, null);
+        user.touch(now());
+        flush(user);
+        audit.record(null, kind.rejectedAction(), id.toString(), before, after);
+        evictAfterCommit(id);
+        return true;
+    }
+
+    private static void link(UserEntity user, ImageKind kind, String assetId, String url) {
+        if (kind == ImageKind.AVATAR) {
+            user.changeAvatar(assetId, url);
+        } else {
+            user.changeBanner(assetId, url);
+        }
+    }
+
     /** The caller may delete themselves; an administrator may delete anyone. Others are refused before anything is looked up. */
     @Transactional
     void delete(UUID id, UUID actor, boolean actorIsAdmin) {
