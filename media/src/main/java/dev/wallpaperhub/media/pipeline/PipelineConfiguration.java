@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.pipeline;
 
+import dev.wallpaperhub.platform.lock.RedisLock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,12 @@ class PipelineConfiguration {
     @Bean("eventQueue")
     JobQueue eventQueue(StringRedisTemplate redis) {
         return new RedisJobQueue(redis, RedisJobQueue.EVENTS, RedisJobQueue.EVENTS_DEAD);
+    }
+
+    /** The lock of the jobs ({@code lock:{job}}, README 11): only one instance runs each of them. */
+    @Bean
+    RedisLock redisLock(StringRedisTemplate redis) {
+        return new RedisLock(redis);
     }
 
     /** Moderation is a stub (README 10 step 6): everything passes. */

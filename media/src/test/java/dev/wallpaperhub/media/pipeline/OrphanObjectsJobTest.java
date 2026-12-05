@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.media.asset.PostgresSupport;
 import dev.wallpaperhub.media.storage.Bucket;
+import dev.wallpaperhub.platform.lock.RedisLock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

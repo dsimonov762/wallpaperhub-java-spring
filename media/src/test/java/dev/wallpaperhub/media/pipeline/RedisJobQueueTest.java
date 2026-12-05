@@ -2,6 +2,7 @@ package dev.wallpaperhub.media.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.wallpaperhub.platform.lock.RedisLock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;

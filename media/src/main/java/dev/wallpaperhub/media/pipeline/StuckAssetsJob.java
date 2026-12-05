@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.pipeline;
 
+import dev.wallpaperhub.platform.lock.RedisLock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

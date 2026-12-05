@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.media.asset.PostgresSupport;
+import dev.wallpaperhub.platform.lock.RedisLock;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
