@@ -41,6 +41,18 @@ class UserEventsTest {
     }
 
     @Test
+    void registeredMatchesItsSchemaAndCarriesTheAddress() throws IOException {
+        OutboxMessage message = UserEvents.registered(EVENT, USER, "alice", "alice@example.com", "de", AT);
+
+        assertThat(message.payload().keySet())
+                .containsExactlyInAnyOrderElementsOf(fields("account.user.registered.v1.avsc"));
+        assertThat(message.payload()).containsEntry("email", "alice@example.com");
+        assertThat(message.payload()).containsEntry("locale", "de");
+        assertThat(message.topic()).isEqualTo("account.user.registered.v1");
+        assertThat(message.aggregateId()).isEqualTo(USER.toString());
+    }
+
+    @Test
     void deletedMatchesItsSchemaAndCarriesNoPersonalData() throws IOException {
         OutboxMessage message = UserEvents.deleted(EVENT, USER, AT);
 

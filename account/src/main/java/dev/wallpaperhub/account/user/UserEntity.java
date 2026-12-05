@@ -2,19 +2,23 @@ package dev.wallpaperhub.account.user;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 
 /**
  * A row of {@code users} (contracts/db-schema/postgres/account/V1__init.sql and V2__image_urls.sql; the schema is never created from this class,
  * Hibernate only validates it). The id is the Keycloak {@code sub} and is never generated here. {@code version} is the
- * optimistic lock and the ETag; {@code updatedAt} is maintained by the application, not by a trigger.
+ * optimistic lock and the ETag; {@code updatedAt} is maintained by the application, not by a trigger. The id is assigned, so
+ * the entity says itself when it is new ({@link #create}): {@code save} then inserts, instead of looking the row up to decide.
  */
 @Entity
 @Table(name = "users")
-public class UserEntity {
+public class UserEntity implements Persistable<UUID> {
 
     @Id
     private UUID id;
@@ -36,6 +40,9 @@ public class UserEntity {
     @Version
     private long version;
 
+    @Transient
+    private boolean fresh;
+
     /** For JPA. */
     protected UserEntity() {}
 
@@ -51,9 +58,21 @@ public class UserEntity {
         user.status = UserStatus.ACTIVE.name();
         user.createdAt = now;
         user.updatedAt = now;
+        user.fresh = true;
         return user;
     }
 
+    @Override
+    public boolean isNew() {
+        return fresh;
+    }
+
+    @PostPersist
+    void persisted() {
+        fresh = false;
+    }
+
+    @Override
     public UUID getId() {
         return id;
     }

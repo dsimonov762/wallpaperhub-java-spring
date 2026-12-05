@@ -11,6 +11,12 @@ import org.springframework.data.repository.query.Param;
 
 interface UserRepository extends JpaRepository<UserEntity, UUID>, JpaSpecificationExecutor<UserEntity> {
 
+    /** Also true for a deleted user: the unique index covers every row, so the name stays taken until the purge. */
+    boolean existsByUsername(String username);
+
+    /** As {@link #existsByUsername}; the address is stored in lower case. */
+    boolean existsByEmail(String email);
+
     /** The first chunk of the resync stream: every live user changed at or after {@code since}, oldest first (index users_updated_idx). */
     List<UserEntity> findByDeletedAtIsNullAndUpdatedAtGreaterThanEqualOrderByUpdatedAtAscIdAsc(
             Instant since, Pageable page);

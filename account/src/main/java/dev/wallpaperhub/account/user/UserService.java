@@ -227,6 +227,23 @@ class UserService {
         }
     }
 
+    /**
+     * The profile of a user that Keycloak has just created (README 4.1 step 1): the row, the audit entry and the
+     * {@code UserRegistered} event in one transaction. The actor of the audit entry is the new user.
+     */
+    @Transactional
+    UserEntity createProfile(UUID id, String username, String email, String displayName, String locale) {
+        Instant now = now();
+        UserEntity user = users.saveAndFlush(UserEntity.create(id, username, email, displayName, locale, now));
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("username", username);
+        after.put("displayName", displayName);
+        after.put("locale", locale);
+        audit.record(id, "USER_REGISTERED", id.toString(), null, after);
+        outbox.add(UserEvents.registered(UUID.randomUUID(), id, username, email, locale, now));
+        return user;
+    }
+
     /** Milliseconds, like the events (Avro timestamp-millis) and like what a client sees after a round trip. */
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MILLIS);

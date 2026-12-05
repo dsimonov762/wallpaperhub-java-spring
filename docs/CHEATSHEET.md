@@ -69,6 +69,18 @@ grpcurl -plaintext -H "authorization: Bearer $TOKEN" -d '{"id":"<uuid>"}' localh
 
 A user's token (`scripts/token.sh alice`) is answered with `PERMISSION_DENIED`, no token with `UNAUTHENTICATED`. The classes are generated from `contracts/proto` by `protobuf-maven-plugin` into `account/target/generated-sources/protobuf`; there is no copy of the `.proto` under `src/`.
 
+## Registration
+
+Needs Keycloak, PostgreSQL and Kafka (`make up-obs`; `make run SVC=account`). The realm's password policy is length 8 and not the username.
+
+```
+curl -s -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' \
+  -d '{"username":"dora","email":"dora@example.test","password":"Correct-horse-1","displayName":"Dora"}' | jq
+PASSWORD=Correct-horse-1 .template/scripts/token.sh --decode dora     # signs in with the new account
+```
+
+The same request again is `409 user.username-taken`; the same address with another name is `409 user.email-taken`. The event: `account.user.registered.v1` in the Kafka UI. With Keycloak stopped (`docker compose stop keycloak`) the answer is `503` within 4 s, then at once while the breaker is open (10 s). `docker compose logs account` never shows the password or the secret.
+
 ## Avatar and banner
 
 Upload a picture to media-service, wait until it is `READY`, then link it. media-service applies the owner check with the same token. (An uploaded asset is `PROCESSING` for a moment until the pipeline of WP-S2 increment 3a has made its variants; account accepts `PROCESSING` assets but stores no URL for them, so PUT again once it is `READY`. The Prism mock of media answers every id with a `WALLPAPER` asset, which gives 409 `media.asset-purpose-mismatch`, so run the real one: `make run SVC=media`.)

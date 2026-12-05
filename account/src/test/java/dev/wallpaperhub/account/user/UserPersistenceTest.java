@@ -12,6 +12,7 @@ import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -60,6 +62,9 @@ class UserPersistenceTest {
     private static final UUID BOB = UUID.fromString("00000000-0000-4000-8000-000000000002");
     private static final UUID CAROL = UUID.fromString("00000000-0000-4000-8000-000000000003");
     private static final UUID DAVE = UUID.fromString("00000000-0000-4000-8000-000000000004");
+    private static final UUID EVE = UUID.fromString("00000000-0000-4000-8000-000000000005");
+    private static final String AUDIT_ACTIONS = "select action from audit_log where entity_id = :id";
+    private static final String OUTBOX_TOPICS = "select topic from outbox_event where aggregate_id = :id";
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
@@ -141,6 +146,10 @@ class UserPersistenceTest {
         UpdateProfileRequest request = new UpdateProfileRequest();
         request.setDisplayName(value);
         return request;
+    }
+
+    private List<String> column(String sql, String id) {
+        return jdbc.sql(sql).param("id", id).query(String.class).list();
     }
 
     private long count(String table) {
@@ -318,5 +327,40 @@ class UserPersistenceTest {
 
         assertThatThrownBy(() -> outbox.add(message)).isInstanceOf(IllegalTransactionStateException.class);
         assertThat(count("outbox_event")).isZero();
+    }
+
+    @Test
+    void registrationWritesTheProfileTheAuditEntryAndTheEventTogether() {
+        UserEntity user = service.createProfile(EVE, "eve", "Eve@Example.com", "Eve E.", "de");
+
+        assertThat(user.getVersion()).isZero();
+        UserEntity stored = users.findById(EVE).orElseThrow();
+        assertThat(stored.getEmail()).isEqualTo("eve@example.com");
+        assertThat(stored.getLocale()).isEqualTo("de");
+        assertThat(stored.getStatus()).isEqualTo("ACTIVE");
+        List<String> actions = column(AUDIT_ACTIONS, EVE.toString());
+        List<String> topics = column(OUTBOX_TOPICS, EVE.toString());
+        assertThat(actions).containsExactly("USER_REGISTERED");
+        assertThat(topics).containsExactly("account.user.registered.v1");
+    }
+
+    @Test
+    void aTakenNameOrAddressIsRefusedByTheUniqueIndexesAndNothingIsWritten() {
+        assertThatThrownBy(() -> service.createProfile(EVE, "alice", "eve@example.com", "Eve", "en"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("users_username_uq");
+        assertThatThrownBy(() -> service.createProfile(EVE, "eve", "alice@example.com", "Eve", "en"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("users_email_uq");
+
+        assertThat(count("outbox_event")).isZero();
+        assertThat(count("audit_log")).isZero();
+    }
+
+    @Test
+    void aDeletedUserKeepsItsNameAndAddressTakenForTheChecksOfRegistration() {
+        assertThat(users.existsByUsername("carol")).isTrue();
+        assertThat(users.existsByEmail("carol@example.com")).isTrue();
+        assertThat(users.existsByUsername("nobody")).isFalse();
     }
 }

@@ -1,5 +1,6 @@
 package dev.wallpaperhub.account.media;
 
+import dev.wallpaperhub.account.resilience.CircuitBreaker;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.io.IOException;
 import java.net.URI;
