@@ -80,8 +80,7 @@ class UserDeletedHandlerTest {
     void aFailedCleanupGivesTheClaimBackAndIsRetryable() {
         doThrow(new IllegalStateException("storage is down")).when(assets).removeAllOf(USER);
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(RetryableException.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(consumed).release(EVENT);
     }
@@ -90,8 +89,7 @@ class UserDeletedHandlerTest {
     void aRedisThatDoesNotAnswerIsRetryableAndNothingIsRemoved() {
         when(consumed.claim(any())).thenThrow(new IllegalStateException("redis is down"));
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(RetryableException.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(assets, never()).removeAllOf(any());
     }
@@ -105,23 +103,20 @@ class UserDeletedHandlerTest {
                 consumed,
                 assets);
 
-        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null))
-                .isInstanceOf(RetryableException.class);
+        assertThatThrownBy(() -> handler.handle(event(USER.toString()), null)).isInstanceOf(RetryableException.class);
 
         verify(assets, never()).removeAllOf(any());
     }
 
     @Test
     void bytesThatAreNotAnEventArePermanentlyWrong() {
-        assertThatThrownBy(() -> handler.handle(new byte[] {1, 2, 3}, null))
-                .isInstanceOf(PermanentException.class);
+        assertThatThrownBy(() -> handler.handle(new byte[] {1, 2, 3}, null)).isInstanceOf(PermanentException.class);
         assertThatThrownBy(() -> handler.handle(null, null)).isInstanceOf(PermanentException.class);
     }
 
     @Test
     void aUserIdThatIsNotAUuidIsPermanentlyWrongAndNothingIsClaimed() {
-        assertThatThrownBy(() -> handler.handle(event("not-a-uuid"), null))
-                .isInstanceOf(PermanentException.class);
+        assertThatThrownBy(() -> handler.handle(event("not-a-uuid"), null)).isInstanceOf(PermanentException.class);
 
         verify(consumed, never()).claim(any());
         verify(assets, never()).removeAllOf(any());
