@@ -1,6 +1,7 @@
 package dev.wallpaperhub.account.retention;
 
 import dev.wallpaperhub.account.keycloak.KeycloakAdmin;
+import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -62,7 +63,7 @@ class RetentionService {
                     }
                 } catch (RuntimeException e) {
                     failed++;
-                    LOG.warn("the user {} could not be purged, the next run tries again", id, e);
+                    logFailure(id, e);
                 }
             }
             if (batch.size() < properties.batchSize() || purged == purgedBefore) {
@@ -70,6 +71,19 @@ class RetentionService {
             }
         }
         return new Purge(purged, failed);
+    }
+
+    /**
+     * A dependency that does not answer is the expected reason for a failure, and the same for every user of the run: one line that names
+     * the reason, without a stack trace. Any other failure is unexpected and keeps its stack trace.
+     */
+    private static void logFailure(UUID id, RuntimeException e) {
+        if (e instanceof AppException app && "upstream-unavailable".equals(app.slug())) {
+            String reason = app.getMessage() + " " + app.args();
+            LOG.warn("the user {} could not be purged, the next run tries again: {}", id, reason);
+        } else {
+            LOG.warn("the user {} could not be purged, the next run tries again", id, e);
+        }
     }
 
     /** Removes the published outbox rows that are older than the retention; the rows that wait for Kafka are never touched. */

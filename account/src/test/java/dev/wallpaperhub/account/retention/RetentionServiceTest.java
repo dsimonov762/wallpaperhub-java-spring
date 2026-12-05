@@ -12,6 +12,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import dev.wallpaperhub.account.keycloak.KeycloakAdmin;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
@@ -21,9 +24,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.slf4j.LoggerFactory;
 
 /** The two daily jobs without their lock and schedule: what is removed, in which order, and when a run stops. */
 class RetentionServiceTest {
@@ -35,6 +40,8 @@ class RetentionServiceTest {
     private RetentionRepository repository;
     private UserPurger purger;
     private KeycloakAdmin keycloak;
+    private Logger serviceLogger;
+    private ListAppender<ILoggingEvent> logs;
 
     private static UUID id(int n) {
         return new UUID(0L, n);
@@ -60,6 +67,15 @@ class RetentionServiceTest {
         purger = mock(UserPurger.class);
         keycloak = mock(KeycloakAdmin.class);
         when(purger.purge(any(), any())).thenReturn(true);
+        serviceLogger = (Logger) LoggerFactory.getLogger(RetentionService.class);
+        logs = new ListAppender<>();
+        logs.start();
+        serviceLogger.addAppender(logs);
+    }
+
+    @AfterEach
+    void tearDown() {
+        serviceLogger.detachAppender(logs);
     }
 
     @Test
@@ -84,6 +100,36 @@ class RetentionServiceTest {
         assertThat(result).isEqualTo(new RetentionService.Purge(1, 1));
         verify(purger, never()).purge(eq(id(1)), any());
         verify(purger).purge(id(2), USER_CUTOFF);
+    }
+
+    @Test
+    void anOutageOfKeycloakIsLoggedAsOneLineWithTheReasonAndWithoutStackTrace() {
+        when(repository.deletedBefore(USER_CUTOFF, 100)).thenReturn(List.of(id(1)));
+        doThrow(AppException.dependencyDown("keycloak")).when(keycloak).deleteUser(id(1));
+
+        service(100, 1000, 5).purgeUsers();
+
+        assertThat(logs.list).hasSize(1);
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getFormattedMessage())
+                .contains("could not be purged, the next run tries again")
+                .contains("upstream.unavailable")
+                .contains("keycloak");
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
+    void anUnexpectedFailureIsLoggedWithItsStackTrace() {
+        when(repository.deletedBefore(USER_CUTOFF, 100)).thenReturn(List.of(id(1)));
+        when(purger.purge(id(1), USER_CUTOFF)).thenThrow(new IllegalStateException("database is down"));
+
+        service(100, 1000, 5).purgeUsers();
+
+        assertThat(logs.list).hasSize(1);
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getFormattedMessage()).contains("could not be purged, the next run tries again");
+        assertThat(event.getThrowableProxy()).isNotNull();
+        assertThat(event.getThrowableProxy().getMessage()).isEqualTo("database is down");
     }
 
     @Test

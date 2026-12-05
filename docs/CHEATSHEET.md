@@ -119,6 +119,7 @@ ACCOUNT_RETENTION_INTERVAL=PT15S ACCOUNT_RETENTION_INITIAL_DELAY=PT5S
 TOKEN=$(PASSWORD=Correct-horse-1 .template/scripts/token.sh --no-cache erin)    # register erin first (Registration above)
 ID=$(curl -s localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" | jq -r .id)
 curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8101/api/v1/users/$ID -H "authorization: Bearer $TOKEN"
+sleep 2    # the relay publishes the delete's event; the next line must not backdate it too early
 docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "update users set deleted_at = now() - interval '31 days' where id = '$ID'"
 docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "update outbox_event set published_at = now() - interval '8 days' where published_at is not null"
 sleep 20
