@@ -1,11 +1,11 @@
 package dev.wallpaperhub.account.user;
 
+import dev.wallpaperhub.account.metrics.AccountMetrics;
 import dev.wallpaperhub.account.outbox.OutboxRelayProperties;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import dev.wallpaperhub.platform.kafka.SchemaById;
 import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
 import dev.wallpaperhub.platform.kafka.consumer.ConsumerSettings;
-import dev.wallpaperhub.platform.kafka.consumer.LagListener;
 import dev.wallpaperhub.platform.kafka.consumer.RetryingConsumer;
 import java.time.Clock;
 import java.util.List;
@@ -43,7 +43,8 @@ class MediaEventsConfiguration {
             OutboxRelayProperties relay,
             MediaEventHandler handler,
             EventPublisher publisher,
-            Clock clock) {
+            Clock clock,
+            AccountMetrics metrics) {
         ConsumerSettings settings = new ConsumerSettings(
                 relay.bootstrapServers(),
                 properties.groupId(),
@@ -52,7 +53,6 @@ class MediaEventsConfiguration {
                 properties.firstRetryDelay(),
                 properties.secondRetryDelay(),
                 relay.sendTimeout());
-        LagListener noMetricsYet = (group, topic, messages) -> {};
-        return new RetryingConsumer(settings, handler, publisher, clock, noMetricsYet);
+        return new RetryingConsumer(settings, handler, publisher, clock, metrics::consumerLag);
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.account.cache.CacheStore;
+import dev.wallpaperhub.account.metrics.RecordedMetrics;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Duration;
 import java.time.Instant;
@@ -103,6 +104,36 @@ class UserCacheTest {
 
         assertThat(cache.get(ALICE, this::load)).isEqualTo(VIEW);
         assertThat(loads).hasValue(1);
+    }
+
+    @Test
+    void everyReadCountsAsAHitOrAMissInTheHitRatio() {
+        RecordedMetrics recorded = new RecordedMetrics();
+        UserCache counted =
+                new UserCache(store, JsonMapper.builder().build(), recorded.metrics(), clock::get, () -> 0.5);
+
+        counted.get(ALICE, this::load); // miss, fills
+        counted.get(ALICE, this::load); // hit
+        counted.get(ALICE, this::load); // hit
+        counted.get(ALICE, this::load); // hit
+        assertThat(recorded.doubleValues("cache.hit.ratio")).containsEntry("cache=user", 0.75);
+
+        store.data.put("cache:user:" + ALICE, "{not json"); // an entry that cannot be read is a miss
+        counted.get(ALICE, this::load);
+        assertThat(recorded.doubleValues("cache.hit.ratio")).containsEntry("cache=user", 0.6);
+    }
+
+    @Test
+    void aReadWhileRedisIsDownIsAMiss() {
+        RecordedMetrics recorded = new RecordedMetrics();
+        UserCache counted =
+                new UserCache(store, JsonMapper.builder().build(), recorded.metrics(), clock::get, () -> 0.5);
+        store.down = true;
+
+        counted.get(ALICE, this::load);
+        counted.get(ALICE, this::load); // Redis is left alone for a while, still a miss
+
+        assertThat(recorded.doubleValues("cache.hit.ratio")).containsEntry("cache=user", 0.0);
     }
 
     @Test

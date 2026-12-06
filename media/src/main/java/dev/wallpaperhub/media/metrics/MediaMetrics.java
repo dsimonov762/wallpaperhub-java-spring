@@ -1,5 +1,6 @@
 package dev.wallpaperhub.media.metrics;
 
+import dev.wallpaperhub.platform.kafka.consumer.ConsumerLag;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
@@ -41,19 +42,15 @@ public class MediaMetrics {
     private static final AttributeKey<String> STATUS = AttributeKey.stringKey("status");
     private static final AttributeKey<String> RESULT = AttributeKey.stringKey("result");
     private static final AttributeKey<String> QUEUE = AttributeKey.stringKey("queue");
-    private static final AttributeKey<String> GROUP = AttributeKey.stringKey("group");
-    private static final AttributeKey<String> TOPIC = AttributeKey.stringKey("topic");
 
     /** Seconds: a small picture takes a few hundred milliseconds, a huge one half a minute, one that waited in the queue longer. */
     static final List<Double> PROCESSING_BUCKETS =
             List.of(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0);
 
-    private record Lag(String group, String topic) {}
-
     private final LongCounter uploads;
     private final DoubleHistogram processing;
     private final Map<String, LongSupplier> queues = new ConcurrentHashMap<>();
-    private final Map<Lag, Long> lags = new ConcurrentHashMap<>();
+    private final ConsumerLag lags;
     private volatile LongSupplier outbox;
 
     public MediaMetrics() {
@@ -81,11 +78,7 @@ public class MediaMetrics {
                 .setUnit("{event}")
                 .setDescription("Events that Kafka has not taken yet")
                 .buildWithCallback(this::observeOutbox);
-        meter.gaugeBuilder("kafka.consumer.lag")
-                .ofLongs()
-                .setUnit("{message}")
-                .setDescription("Messages that the consumer has not processed yet")
-                .buildWithCallback(this::observeLags);
+        this.lags = new ConsumerLag(meter);
     }
 
     /** A new asset was stored and queued. */
@@ -115,7 +108,7 @@ public class MediaMetrics {
 
     /** The consumer reports how far it is behind on one topic (the sum over its partitions). */
     public void consumerLag(String group, String topic, long messages) {
-        lags.put(new Lag(group, topic), Math.max(0, messages));
+        lags.lag(group, topic, messages);
     }
 
     private void observeQueues(ObservableLongMeasurement measurement) {
@@ -128,13 +121,6 @@ public class MediaMetrics {
         LongSupplier pending = outbox;
         if (pending != null) {
             sample(measurement, pending, Attributes.empty());
-        }
-    }
-
-    private void observeLags(ObservableLongMeasurement measurement) {
-        for (Map.Entry<Lag, Long> lag : lags.entrySet()) {
-            Lag key = lag.getKey();
-            measurement.record(lag.getValue(), Attributes.of(GROUP, key.group(), TOPIC, key.topic()));
         }
     }
 

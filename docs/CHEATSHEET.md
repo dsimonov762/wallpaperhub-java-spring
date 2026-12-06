@@ -128,6 +128,18 @@ docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "selec
 
 Expected: the user is gone (`0`), its audit rows have `before` and `after` empty and the last one is `USER_PURGED` with no actor, and no published outbox row is older than 7 days (the count of published rows is `0`). In Keycloak (<http://localhost:8180>, realm `wallpaperhub`) the user is gone too, so the name `erin` can be registered again. The log says `purge of deleted users: 1 removed, 0 failed` and `outbox cleanup: N published rows removed`. With Keycloak stopped the purge leaves the row (`could not be purged, the next run tries again`).
 
+## Account metrics
+
+With `make up-obs` and account running (`make run SVC=account`), open Grafana, Explore, Prometheus (<http://localhost:3000>) and type the queries in **Code** mode (see "Metrics" under Media). The outbox gauges were there before; these three are new:
+
+```
+cache_hit_ratio{job="account-service"}                          # cache="user", 0 to 1; there is no point before the first read
+circuit_breaker_state{job="account-service"}                    # name="keycloak" and name="media": 0 closed, 1 half open, 2 open
+kafka_consumer_lag{group="account"}                             # media.asset.processed.v1 and .rejected.v1 and their .retry.1 / .retry.2 topics
+```
+
+To see them move: read one profile twice (`curl -s localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN"`, a miss and then hits, so the ratio goes above 0 and towards 1 with more reads; after `docker compose stop redis` every read is a miss and the ratio falls); `docker compose stop keycloak`, try to register or sign in a few times (five failures in a row open it): `circuit_breaker_state{name="keycloak"}` is `2`, goes to `1` after 10 s and to `0` when Keycloak answers again; stop the media container (`docker ps` shows its name) and link an avatar five times (`PUT /api/v1/users/me/avatar`, see "Avatar and banner") for the same effect on `name="media"`. Metrics reach Prometheus every 10 s or so, so wait a little. The lag of the consumer is `0` while it is idle.
+
 ## Media
 
 The read side of media-service (WP-S2 increment 1) answers from the seeded database; `make seed` puts alice's avatar, banner and wallpapers there (ids in `.template/seed/out/manifest.json`). Port 8102 on the host, 8080 in the container.

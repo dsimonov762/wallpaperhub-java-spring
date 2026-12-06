@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.account.audit.AuditWriter;
 import dev.wallpaperhub.account.cache.CacheStore;
+import dev.wallpaperhub.account.metrics.AccountMetrics;
 import dev.wallpaperhub.account.outbox.OutboxMessage;
 import dev.wallpaperhub.account.outbox.OutboxWriter;
 import dev.wallpaperhub.account.outbox.UserEvents;
@@ -68,7 +69,7 @@ class UserPersistenceTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import({UserService.class, UserCache.class, OutboxWriter.class, AuditWriter.class})
+    @Import({UserService.class, UserCache.class, AccountMetrics.class, OutboxWriter.class, AuditWriter.class})
     static class TestConfig {
 
         @Bean

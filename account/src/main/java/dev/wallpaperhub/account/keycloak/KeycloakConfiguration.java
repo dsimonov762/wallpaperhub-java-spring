@@ -1,5 +1,6 @@
 package dev.wallpaperhub.account.keycloak;
 
+import dev.wallpaperhub.account.metrics.AccountMetrics;
 import dev.wallpaperhub.account.resilience.CircuitBreaker;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -12,8 +13,11 @@ class KeycloakConfiguration {
 
     /** One breaker for the admin API and the token endpoints: it is one Keycloak. */
     @Bean
-    CircuitBreaker keycloakBreaker(KeycloakProperties properties) {
-        return new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime);
+    CircuitBreaker keycloakBreaker(KeycloakProperties properties, AccountMetrics metrics) {
+        CircuitBreaker breaker =
+                new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime);
+        metrics.watchBreaker("keycloak", breaker::state);
+        return breaker;
     }
 
     @Bean

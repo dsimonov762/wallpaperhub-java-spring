@@ -58,4 +58,33 @@ class CircuitBreakerTest {
         nanos.set(Duration.ofSeconds(20).toNanos());
         assertThat(breaker.allow()).isTrue();
     }
+
+    @Test
+    void theStateIsClosedThenOpenThenHalfOpenAndClosedAgainAfterASuccess() {
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.CLOSED);
+        fail(2);
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.CLOSED);
+
+        fail(1);
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.OPEN);
+        nanos.set(Duration.ofSeconds(9).toNanos());
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.OPEN);
+
+        nanos.set(Duration.ofSeconds(10).toNanos());
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.HALF_OPEN); // the time is up, no call has tried yet
+        assertThat(breaker.allow()).isTrue();
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.HALF_OPEN); // the trial is running
+        breaker.success();
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.CLOSED);
+    }
+
+    @Test
+    void aFailedTrialIsOpenAgain() {
+        fail(3);
+        nanos.set(Duration.ofSeconds(10).toNanos());
+        assertThat(breaker.allow()).isTrue();
+        breaker.failure();
+
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.OPEN);
+    }
 }
