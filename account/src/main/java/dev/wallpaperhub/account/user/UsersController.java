@@ -1,8 +1,11 @@
 package dev.wallpaperhub.account.user;
 
 import dev.wallpaperhub.platform.problem.AppException;
+import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.web.Pagination;
 import jakarta.validation.Valid;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -101,8 +104,18 @@ class UsersController {
         if (!isAdmin(authentication)) {
             throw AppException.forbidden(null);
         }
-        if (page < 0 || size < 1 || (q != null && q.length() > 100)) {
-            throw new AppException(400, "validation-failed", null, Map.of());
+        List<ValidationFailedException.Issue> issues = new ArrayList<>();
+        if (page < 0) {
+            issues.add(new ValidationFailedException.Issue("page", "Min", Map.of("min", 0)));
+        }
+        if (size < 1) {
+            issues.add(new ValidationFailedException.Issue("size", "Min", Map.of("min", 1)));
+        }
+        if (q != null && q.length() > 100) {
+            issues.add(new ValidationFailedException.Issue("q", "MaxLength", Map.of("max", 100)));
+        }
+        if (!issues.isEmpty()) {
+            throw new ValidationFailedException(issues);
         }
         return UserPageResponse.of(service.list(q, status, page, size, UserSort.parse(sort)));
     }

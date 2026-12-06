@@ -1,6 +1,9 @@
 package dev.wallpaperhub.platform.problem;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.platform.i18n.Messages;
 import java.util.List;
@@ -8,6 +11,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.databind.json.JsonMapper;
 
 class ProblemExceptionHandlerTest {
@@ -68,5 +73,47 @@ class ProblemExceptionHandlerTest {
         assertThat(body).containsEntry("type", "https://wallpaperhub.dev/problems/validation-failed");
         assertThat((List<?>) body.get("errors")).hasSize(2);
         assertThat(body.get("errors").toString()).contains("file", "purpose", "AVATAR, BANNER, WALLPAPER");
+    }
+
+    private enum Color {
+        RED,
+        GREEN
+    }
+
+    @Test
+    void aMissingParameterIsNamedInTheErrors() {
+        var response = new ProblemExceptionHandler(problems)
+                .missingParameter(new MissingServletRequestParameterException("q", "String"), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        Map<String, Object> body = response.getBody();
+        assertThat(body).containsEntry("type", "https://wallpaperhub.dev/problems/validation-failed");
+        assertThat((List<?>) body.get("errors")).hasSize(1);
+        assertThat(body.get("errors").toString()).contains("q", "NotNull");
+    }
+
+    @Test
+    void aParameterThatIsNotOfItsTypeIsNamedInTheErrorsWithTheFormatRule() {
+        var mismatch = mock(MethodArgumentTypeMismatchException.class);
+        when(mismatch.getName()).thenReturn("page");
+        doReturn(Integer.class).when(mismatch).getRequiredType();
+
+        var response = new ProblemExceptionHandler(problems).badParameter(mismatch, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat((List<?>) response.getBody().get("errors")).hasSize(1);
+        assertThat(response.getBody().get("errors").toString()).contains("page", "Pattern");
+    }
+
+    @Test
+    void anEnumParameterWithAnUnknownValueListsTheValues() {
+        var mismatch = mock(MethodArgumentTypeMismatchException.class);
+        when(mismatch.getName()).thenReturn("status");
+        doReturn(Color.class).when(mismatch).getRequiredType();
+
+        var response = new ProblemExceptionHandler(problems).badParameter(mismatch, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().get("errors").toString()).contains("status", "OneOf", "RED, GREEN");
     }
 }
