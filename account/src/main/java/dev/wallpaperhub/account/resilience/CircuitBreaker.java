@@ -16,6 +16,7 @@ public final class CircuitBreaker {
 
     /** What {@link #state()} returns, as the {@code circuit_breaker_state} gauge of docs/OBSERVABILITY.md has it. */
     public static final int CLOSED = 0;
+
     public static final int HALF_OPEN = 1;
     public static final int OPEN = 2;
 

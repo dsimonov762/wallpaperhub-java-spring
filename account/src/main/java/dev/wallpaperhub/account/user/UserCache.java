@@ -59,7 +59,12 @@ class UserCache {
 
     @Autowired
     UserCache(CacheStore store, JsonMapper mapper, AccountMetrics metrics) {
-        this(store, mapper, metrics, System::nanoTime, () -> ThreadLocalRandom.current().nextDouble());
+        this(
+                store,
+                mapper,
+                metrics,
+                System::nanoTime,
+                () -> ThreadLocalRandom.current().nextDouble());
     }
 
     /** For tests that fix the time and the jitter; the metrics go nowhere. */

@@ -249,9 +249,9 @@ Pull request #29 (branch `wp/s1-platform-consumer`). **Verification:** written i
 - **Media:** `UserDeletedHandler` throws the platform exceptions; `UsersConfiguration` builds the consumer from `ConsumerProperties` and `EventsProperties` (same property names, same defaults, same thread name and group). Deleted: media's `UserDeletedConsumer`, `ConsumedEvents`, and their copies of the test double.
 - **Tests:** `RetryingConsumerTest` (moved from media: handled, first and second retry with delays and headers, dead letter, permanent, hand-over fails, the original topic for a retry record, level and base of a topic), `ConsumedEventsTest` (key per service, NX, release); media's `UserDeletedConsumerKafkaTest` (real broker) now builds a `RetryingConsumer` with a mocked `EventHandler`.
 
-## WP-S1, increment 8 (account metrics): written, not run
+## WP-S1, increment 8 (account metrics): CI green after one formatting fix, not run by hand
 
-Branch `wp/s1-metrics`. **Verification:** written in the sandbox without compiling (no Maven); CI is the first build. **Not run by anyone:** the three metrics in Prometheus and Grafana (CHEATSHEET, "Account metrics").
+Branch `wp/s1-metrics`. **Verification:** written in the sandbox without compiling (no Maven). The first CI run compiled everything and passed every unit test (platform, media, account); only Spotless failed on two spots (a call with a lambda argument that no longer fits on one line goes one argument per line; a blank line stays after a javadoc'd constant), fixed from its diff. **Not run by anyone:** the three metrics in Prometheus and Grafana (CHEATSHEET, "Account metrics").
 
 - **`AccountMetrics`** (`account.metrics`, OpenTelemetry API like `OutboxMetrics`; the Java agent exports, without it they are no-ops), a bean built with `GlobalOpenTelemetry`:
   - `cache.hit.ratio{cache="user"}` is `cache_hit_ratio` (a gauge of doubles, unit `{ratio}`, 0 to 1): the share of reads of `UserCache` that found a usable entry. A read that could not ask Redis (it is down and left alone for 5 s) and an unreadable entry are misses, so the ratio is what the cache really saves. The counts are halved every 10 000 reads, so the ratio follows the recent reads and a long run of misses shows within a few thousand reads. Nothing is exported before the first read.
