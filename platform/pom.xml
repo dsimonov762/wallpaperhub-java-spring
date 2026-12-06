@@ -60,6 +60,18 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- the Redis client of the idempotency store tests; the services bring it with spring-boot-starter-data-redis (version managed by Spring Boot) -->
+    <dependency>
+      <groupId>io.lettuce</groupId>
+      <artifactId>lettuce-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- a real Redis for RedisIdempotencyStoreTest; the version is managed by Spring Boot (testcontainers.version) -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- a real SDK with an in-memory reader, to see what the metrics export; the version is managed by Spring Boot (opentelemetry-bom) -->
     <dependency>
       <groupId>io.opentelemetry</groupId>

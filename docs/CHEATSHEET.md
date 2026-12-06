@@ -79,7 +79,18 @@ curl -s -X POST localhost:8101/api/v1/registrations -H 'content-type: applicatio
 PASSWORD=Correct-horse-1 .template/scripts/token.sh --decode dora     # signs in with the new account
 ```
 
-The same request again is `409 user.username-taken`; the same address with another name is `409 user.email-taken`. The event: `account.user.registered.v1` in the Kafka UI. With Keycloak stopped (`docker compose stop keycloak`) the answer is `503` within 4 s, then at once while the breaker is open (10 s). `docker compose logs account` never shows the password or the secret.
+With an `Idempotency-Key` the second call is safe:
+
+```bash
+KEY=$(uuidgen)
+for i in 1 2; do curl -si -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' -H "Idempotency-Key: $KEY" \
+  -d '{"username":"fred","email":"fred@example.test","password":"Correct-horse-1","displayName":"Fred"}' | head -1; done   # 201 twice, one user (same id in both bodies)
+curl -si -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' -H "Idempotency-Key: $KEY" \
+  -d '{"username":"gina","email":"gina@example.test","password":"Correct-horse-1","displayName":"Gina"}' | head -1             # 409 idempotency.key-reused
+docker exec wallpaperhub-redis-1 redis-cli ttl "idem:account:anon:$KEY"   # about 86400
+```
+
+Without the header the same request again is `409 user.username-taken`; the same address with another name is `409 user.email-taken`. The event: `account.user.registered.v1` in the Kafka UI. With Keycloak stopped (`docker compose stop keycloak`) the answer is `503` within 4 s, then at once while the breaker is open (10 s). `docker compose logs account` never shows the password or the secret.
 
 ## Tokens
 

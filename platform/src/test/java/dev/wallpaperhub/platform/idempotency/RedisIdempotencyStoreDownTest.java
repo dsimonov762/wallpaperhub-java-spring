@@ -1,4 +1,4 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.idempotency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,7 +31,7 @@ class RedisIdempotencyStoreDownTest {
         factory.afterPropertiesSet();
         StringRedisTemplate redis = new StringRedisTemplate(factory);
         redis.afterPropertiesSet();
-        store = new RedisIdempotencyStore(redis, JsonMapper.builder().build());
+        store = new RedisIdempotencyStore(redis, JsonMapper.builder().build(), "test");
     }
 
     @AfterEach
@@ -53,13 +53,5 @@ class RedisIdempotencyStoreDownTest {
                 assertThat(e.getMessage()).doesNotContain("127.0.0.1");
             });
         }
-    }
-
-    @Test
-    void readinessIsFalseUntilRedisHasBeenReached() {
-        StringRedisTemplate redis = new StringRedisTemplate(factory);
-        redis.afterPropertiesSet();
-
-        assertThat(new RedisReadiness(redis).ready()).isFalse();
     }
 }

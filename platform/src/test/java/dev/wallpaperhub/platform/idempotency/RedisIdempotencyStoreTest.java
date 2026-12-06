@@ -1,8 +1,8 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.idempotency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.wallpaperhub.media.idempotency.Claim.Outcome;
+import dev.wallpaperhub.platform.idempotency.Claim.Outcome;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
@@ -22,7 +22,7 @@ import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The store on a real Redis: the layout of contracts/db-schema/redis/keys.yaml and the rules of the idempotency contract. */
-@EnabledIf("dev.wallpaperhub.media.idempotency.RedisIdempotencyStoreTest#dockerAvailable")
+@EnabledIf("dev.wallpaperhub.platform.idempotency.RedisIdempotencyStoreTest#dockerAvailable")
 class RedisIdempotencyStoreTest {
 
     // the version of the template's docker-compose.yml
@@ -70,11 +70,11 @@ class RedisIdempotencyStoreTest {
         if (keys != null && !keys.isEmpty()) {
             redis.delete(keys);
         }
-        store = new RedisIdempotencyStore(redis, JsonMapper.builder().build());
+        store = new RedisIdempotencyStore(redis, JsonMapper.builder().build(), "test");
     }
 
     private static StoredResponse accepted(String id) {
-        return new StoredResponse(202, Map.of("Location", "/api/v1/media/" + id), "{\"id\":\"" + id + "\"}");
+        return new StoredResponse(202, Map.of("Location", "/api/v1/things/" + id), "{\"id\":\"" + id + "\"}");
     }
 
     @Test
@@ -82,7 +82,7 @@ class RedisIdempotencyStoreTest {
         Claim claim = store.claim(ALICE, "key-1", "hash-a");
 
         assertThat(claim.outcome()).isEqualTo(Outcome.PROCEED);
-        String key = "idem:media:" + ALICE + ":key-1";
+        String key = "idem:test:" + ALICE + ":key-1";
         assertThat(redis.opsForHash().entries(key))
                 .containsEntry("status", "IN_PROGRESS")
                 .containsEntry("request_hash", "hash-a");
@@ -100,16 +100,16 @@ class RedisIdempotencyStoreTest {
     @Test
     void aCompletedRequestIsReplayedForADayAndAnotherBodyIsStillReused() {
         store.claim(ALICE, "key-1", "hash-a");
-        store.complete(ALICE, "key-1", accepted("ast_1"));
+        store.complete(ALICE, "key-1", accepted("thing_1"));
 
         Claim replay = store.claim(ALICE, "key-1", "hash-a");
 
         assertThat(replay.outcome()).isEqualTo(Outcome.REPLAY);
         assertThat(replay.response().status()).isEqualTo(202);
-        assertThat(replay.response().headers()).containsExactly(Map.entry("Location", "/api/v1/media/ast_1"));
-        assertThat(replay.response().body()).isEqualTo("{\"id\":\"ast_1\"}");
+        assertThat(replay.response().headers()).containsExactly(Map.entry("Location", "/api/v1/things/thing_1"));
+        assertThat(replay.response().body()).isEqualTo("{\"id\":\"thing_1\"}");
         assertThat(store.claim(ALICE, "key-1", "hash-b").outcome()).isEqualTo(Outcome.REUSED);
-        String key = "idem:media:" + ALICE + ":key-1";
+        String key = "idem:test:" + ALICE + ":key-1";
         assertThat(redis.opsForHash().get(key, "status")).isEqualTo("DONE");
         long day = Duration.ofHours(24).toSeconds();
         assertThat(redis.getExpire(key)).isBetween(day - 5, day);
@@ -129,7 +129,7 @@ class RedisIdempotencyStoreTest {
         store.claim(ALICE, "key-1", "hash-a");
 
         assertThat(store.claim(BOB, "key-1", "hash-a").outcome()).isEqualTo(Outcome.PROCEED);
-        assertThat(redis.keys("idem:media:*")).hasSize(2);
+        assertThat(redis.keys("idem:test:*")).hasSize(2);
     }
 
     @Test
