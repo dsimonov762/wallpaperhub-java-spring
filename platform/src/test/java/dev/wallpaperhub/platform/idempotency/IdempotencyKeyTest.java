@@ -8,7 +8,8 @@ class IdempotencyKeyTest {
 
     @Test
     void aKeyHasOneToSixtyFourLettersDigitsDashesAndUnderscores() {
-        assertThat(IdempotencyKey.isValid("6b0a3f6e-91c4-4f3a-8d2b-0c1f5e7a9d44")).isTrue();
+        String uuid = "6b0a3f6e-91c4-4f3a-8d2b-0c1f5e7a9d44";
+        assertThat(IdempotencyKey.isValid(uuid)).isTrue();
         assertThat(IdempotencyKey.isValid("a")).isTrue();
         assertThat(IdempotencyKey.isValid("a".repeat(64))).isTrue();
         assertThat(IdempotencyKey.isValid("snake_case-Key9")).isTrue();
