@@ -1,6 +1,8 @@
 package dev.wallpaperhub.account.user;
 
 import dev.wallpaperhub.account.cache.CacheStore;
+import dev.wallpaperhub.account.metrics.AccountMetrics;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -42,8 +44,12 @@ class UserCache {
 
     private static final Logger LOG = LoggerFactory.getLogger(UserCache.class);
 
+    /** The label of {@code cache_hit_ratio}. */
+    static final String CACHE_NAME = "user";
+
     private final CacheStore store;
     private final JsonMapper mapper;
+    private final AccountMetrics metrics;
     private final LongSupplier nanoTime;
     private final DoubleSupplier random;
     private final ConcurrentHashMap<UUID, CompletableFuture<UserView>> inFlight = new ConcurrentHashMap<>();
@@ -52,13 +58,20 @@ class UserCache {
     private volatile boolean skipping;
 
     @Autowired
-    UserCache(CacheStore store, JsonMapper mapper) {
-        this(store, mapper, System::nanoTime, () -> ThreadLocalRandom.current().nextDouble());
+    UserCache(CacheStore store, JsonMapper mapper, AccountMetrics metrics) {
+        this(store, mapper, metrics, System::nanoTime, () -> ThreadLocalRandom.current().nextDouble());
     }
 
+    /** For tests that fix the time and the jitter; the metrics go nowhere. */
     UserCache(CacheStore store, JsonMapper mapper, LongSupplier nanoTime, DoubleSupplier random) {
+        this(store, mapper, new AccountMetrics(OpenTelemetry.noop()), nanoTime, random);
+    }
+
+    UserCache(
+            CacheStore store, JsonMapper mapper, AccountMetrics metrics, LongSupplier nanoTime, DoubleSupplier random) {
         this.store = store;
         this.mapper = mapper;
+        this.metrics = metrics;
         this.nanoTime = nanoTime;
         this.random = random;
     }
@@ -78,6 +91,7 @@ class UserCache {
                 if (json.isPresent()) {
                     UserView cached = parse(id, json.get());
                     if (cached != null) {
+                        metrics.cacheRead(CACHE_NAME, true);
                         return cached;
                     }
                 }
@@ -85,6 +99,8 @@ class UserCache {
                 failed("read", e);
             }
         }
+        // also when Redis could not be asked: the ratio is what the cache really saves
+        metrics.cacheRead(CACHE_NAME, false);
         return singleFlight(id, loader);
     }
 

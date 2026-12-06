@@ -7,8 +7,10 @@ import dev.wallpaperhub.account.audit.AuditWriter;
 import dev.wallpaperhub.account.cache.CacheStore;
 import dev.wallpaperhub.account.media.MediaAsset;
 import dev.wallpaperhub.account.media.MediaClient;
+import dev.wallpaperhub.account.metrics.AccountMetrics;
 import dev.wallpaperhub.account.outbox.OutboxWriter;
 import dev.wallpaperhub.platform.problem.AppException;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -82,6 +84,11 @@ class ProfileImagesTest {
         @Bean
         Clock clock() {
             return Clock.systemUTC();
+        }
+
+        @Bean
+        AccountMetrics metrics() {
+            return new AccountMetrics(OpenTelemetry.noop());
         }
 
         @Bean

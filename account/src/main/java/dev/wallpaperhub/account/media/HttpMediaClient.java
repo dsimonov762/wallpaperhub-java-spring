@@ -32,13 +32,6 @@ public class HttpMediaClient implements MediaClient {
     private final CircuitBreaker breaker;
     private final JsonMapper mapper;
 
-    public HttpMediaClient(MediaProperties properties, JsonMapper mapper) {
-        this(
-                properties,
-                mapper,
-                new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime));
-    }
-
     HttpMediaClient(MediaProperties properties, JsonMapper mapper, CircuitBreaker breaker) {
         this.properties = properties;
         this.mapper = mapper;

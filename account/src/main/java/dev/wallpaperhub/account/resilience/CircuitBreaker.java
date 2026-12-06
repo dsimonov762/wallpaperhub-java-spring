@@ -14,6 +14,11 @@ import java.util.function.LongSupplier;
  */
 public final class CircuitBreaker {
 
+    /** What {@link #state()} returns, as the {@code circuit_breaker_state} gauge of docs/OBSERVABILITY.md has it. */
+    public static final int CLOSED = 0;
+    public static final int HALF_OPEN = 1;
+    public static final int OPEN = 2;
+
     private final int threshold;
     private final long openForNanos;
     private final LongSupplier nanoTime;
@@ -57,5 +62,19 @@ public final class CircuitBreaker {
 
     public synchronized boolean isOpen() {
         return open;
+    }
+
+    /**
+     * {@link #CLOSED} while calls pass, {@link #OPEN} while they are refused, {@link #HALF_OPEN} from the moment {@code openFor} is over (or a
+     * trial call is running) until a result closes or reopens the breaker.
+     */
+    public synchronized int state() {
+        if (!open) {
+            return CLOSED;
+        }
+        if (trialRunning || nanoTime.getAsLong() - openedAt >= openForNanos) {
+            return HALF_OPEN;
+        }
+        return OPEN;
     }
 }

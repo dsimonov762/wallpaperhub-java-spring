@@ -58,6 +58,12 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- a real SDK with an in-memory reader, to see what the metrics export; the version is managed by Spring Boot (opentelemetry-bom) -->
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- an in-process gRPC server and client for the tests: no network port -->
     <dependency>
       <groupId>io.grpc</groupId>

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.wallpaperhub.account.audit.AuditWriter;
+import dev.wallpaperhub.account.metrics.AccountMetrics;
 import dev.wallpaperhub.account.outbox.OutboxWriter;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
@@ -49,7 +50,7 @@ class UserCacheRedisTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @ComponentScan(basePackages = "dev.wallpaperhub.account.cache") // RedisCacheStore, RedisReadiness
-    @Import({UserService.class, UserCache.class, OutboxWriter.class, AuditWriter.class})
+    @Import({UserService.class, UserCache.class, AccountMetrics.class, OutboxWriter.class, AuditWriter.class})
     static class TestConfig {
 
         @Bean
