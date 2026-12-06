@@ -33,7 +33,8 @@ class IdempotentRegistrationsTest {
     void setUp() {
         service = mock(RegistrationService.class);
         store = new FakeIdempotency();
-        registrations = new IdempotentRegistrations(service, store, JsonMapper.builder().build());
+        registrations =
+                new IdempotentRegistrations(service, store, JsonMapper.builder().build());
         UserEntity carol = UserEntity.create(ID, "carol", "carol@example.test", "Carol C.", "en", Instant.EPOCH);
         when(service.register(any())).thenReturn(carol);
     }
@@ -83,11 +84,10 @@ class IdempotentRegistrationsTest {
         registrations.register(request("correct-horse"), KEY);
         var other = new RegistrationRequest("dave", "dave@example.test", "correct-horse", "Dave", "de");
 
-        assertThatThrownBy(() -> registrations.register(other, KEY))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(409);
-                    assertThat(e.getMessage()).contains("idempotency.key-reused");
-                });
+        assertThatThrownBy(() -> registrations.register(other, KEY)).isInstanceOfSatisfying(AppException.class, e -> {
+            assertThat(e.status()).isEqualTo(409);
+            assertThat(e.getMessage()).contains("idempotency.key-reused");
+        });
         verify(service, times(1)).register(any());
     }
 
@@ -125,10 +125,12 @@ class IdempotentRegistrationsTest {
     void aStoreThatCannotBeReachedIsA503AndNobodyIsRegistered() {
         IdempotencyStore down = mock(IdempotencyStore.class);
         when(down.claim(any(), any(), any())).thenThrow(AppException.dependencyDown("redis"));
-        var unavailable = new IdempotentRegistrations(service, down, JsonMapper.builder().build());
+        var unavailable =
+                new IdempotentRegistrations(service, down, JsonMapper.builder().build());
 
         assertThatThrownBy(() -> unavailable.register(request("correct-horse"), KEY))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+                .isInstanceOfSatisfying(
+                        AppException.class, e -> assertThat(e.status()).isEqualTo(503));
         verify(service, never()).register(any());
     }
 
@@ -140,7 +142,8 @@ class IdempotentRegistrationsTest {
                 throw AppException.dependencyDown("redis");
             }
         };
-        var registrationsOnBrokenStore = new IdempotentRegistrations(service, broken, JsonMapper.builder().build());
+        var registrationsOnBrokenStore = new IdempotentRegistrations(
+                service, broken, JsonMapper.builder().build());
 
         ResponseEntity<UserResponse> answer = registrationsOnBrokenStore.register(request("correct-horse"), KEY);
 

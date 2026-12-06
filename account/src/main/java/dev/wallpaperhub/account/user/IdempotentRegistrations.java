@@ -72,7 +72,8 @@ class IdempotentRegistrations {
             String body = mapper.writeValueAsString(answer.getBody());
             store.complete(IdempotencyKey.ANONYMOUS, key, new StoredResponse(201, headers, body));
         } catch (RuntimeException e) {
-            // the account exists and the client must get its 201. A retry within the 60 s that the key still has is answered
+            // the account exists and the client must get its 201. A retry within the 60 s that the key still has is
+            // answered
             // 409 in-progress; a later one is answered 409 user.username-taken.
             LOG.warn("the response of a registration could not be stored for its Idempotency-Key", e);
         }
