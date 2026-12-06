@@ -101,13 +101,37 @@ public class ProblemExceptionHandler {
         return respond(request, 400, "validation-failed", null, Map.of(), issues);
     }
 
-    @ExceptionHandler({
-        HttpMessageNotReadableException.class,
-        MissingServletRequestParameterException.class,
-        MethodArgumentTypeMismatchException.class
-    })
+    /** A body that is not JSON, has a value of the wrong type or (where a service asks for it) an unknown property. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<Map<String, Object>> malformed(Exception e, HttpServletRequest request) {
         return respond(request, 400, "validation-failed", null, Map.of(), List.of());
+    }
+
+    /** A query parameter that is missing: named in {@code errors}, so that a client can show it next to the field. */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ResponseEntity<Map<String, Object>> missingParameter(
+            MissingServletRequestParameterException e, HttpServletRequest request) {
+        var issue = new ValidationFailedException.Issue(e.getParameterName(), "NotNull");
+        return invalidByHand(new ValidationFailedException(List.of(issue)), request);
+    }
+
+    /** A parameter of the wrong type ({@code page=abc}): an enum lists its values ({@code OneOf}), else {@code Pattern}. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Map<String, Object>> badParameter(
+            MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        Class<?> type = e.getRequiredType();
+        ValidationFailedException.Issue issue = type != null && type.isEnum()
+                ? new ValidationFailedException.Issue(e.getName(), "OneOf", Map.of("allowed", allowedValues(type)))
+                : new ValidationFailedException.Issue(e.getName(), "Pattern");
+        return invalidByHand(new ValidationFailedException(List.of(issue)), request);
+    }
+
+    private static String allowedValues(Class<?> enumType) {
+        List<String> names = new ArrayList<>();
+        for (Object constant : enumType.getEnumConstants()) {
+            names.add(((Enum<?>) constant).name());
+        }
+        return String.join(", ", names);
     }
 
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
