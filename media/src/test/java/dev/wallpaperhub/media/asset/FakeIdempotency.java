@@ -1,12 +1,12 @@
 package dev.wallpaperhub.media.asset;
 
-import dev.wallpaperhub.media.idempotency.Claim;
-import dev.wallpaperhub.media.idempotency.IdempotencyStore;
-import dev.wallpaperhub.media.idempotency.StoredResponse;
+import dev.wallpaperhub.platform.idempotency.Claim;
+import dev.wallpaperhub.platform.idempotency.IdempotencyStore;
+import dev.wallpaperhub.platform.idempotency.StoredResponse;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** An {@link IdempotencyStore} in memory, with the semantics of the Redis one (RedisIdempotencyStoreTest holds that one to them). */
+/** An {@link IdempotencyStore} in memory, with the semantics of the Redis one (the RedisIdempotencyStoreTest of platform holds that one to them). */
 final class FakeIdempotency implements IdempotencyStore {
 
     private record Entry(String requestHash, StoredResponse response) {}

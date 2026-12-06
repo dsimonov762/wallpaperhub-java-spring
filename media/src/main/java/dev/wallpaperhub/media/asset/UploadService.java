@@ -1,12 +1,12 @@
 package dev.wallpaperhub.media.asset;
 
-import dev.wallpaperhub.media.idempotency.Claim;
-import dev.wallpaperhub.media.idempotency.IdempotencyStore;
-import dev.wallpaperhub.media.idempotency.StoredResponse;
 import dev.wallpaperhub.media.metrics.MediaMetrics;
 import dev.wallpaperhub.media.pipeline.JobQueue;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectStorage;
+import dev.wallpaperhub.platform.idempotency.Claim;
+import dev.wallpaperhub.platform.idempotency.IdempotencyStore;
+import dev.wallpaperhub.platform.idempotency.StoredResponse;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.io.IOException;
 import java.io.UncheckedIOException;

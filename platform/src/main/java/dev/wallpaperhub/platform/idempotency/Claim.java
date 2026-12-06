@@ -1,4 +1,4 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.idempotency;
 
 /**
  * What {@link IdempotencyStore#claim} found under a key.

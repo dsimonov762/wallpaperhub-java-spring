@@ -1,6 +1,7 @@
 package dev.wallpaperhub.media.asset;
 
 import dev.wallpaperhub.media.storage.PresignedUrl;
+import dev.wallpaperhub.platform.idempotency.IdempotencyKey;
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
@@ -11,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -33,9 +33,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/v1/media")
 class MediaController {
-
-    /** {@code IdempotencyKey} of common.yaml. */
-    private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
     private static final String ROLE_INTERNAL = "ROLE_internal";
     private static final List<String> PURPOSES = List.of("AVATAR", "BANNER", "WALLPAPER");
@@ -116,7 +113,7 @@ class MediaController {
             @RequestParam(name = "purpose", required = false) String purpose,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         List<Issue> issues = new ArrayList<>();
-        if (idempotencyKey != null && !IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
+        if (idempotencyKey != null && !IdempotencyKey.isValid(idempotencyKey)) {
             issues.add(new Issue("Idempotency-Key", "Pattern"));
         }
         if (file == null || file.isEmpty()) {

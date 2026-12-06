@@ -1,4 +1,4 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.idempotency;
 
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Duration;
@@ -10,12 +10,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@link IdempotencyStore} on the shared Redis: one hash per key; 60 s while the request runs, 24 h once it is done. */
-@Component
-class RedisIdempotencyStore implements IdempotencyStore {
+/**
+ * {@link IdempotencyStore} on the shared Redis: one hash per key {@code idem:{service}:{principal}:{key}}; 60 s while the request runs,
+ * 24 h once it is done. Every service that has an operation with an {@code Idempotency-Key} creates one under its own name.
+ */
+public class RedisIdempotencyStore implements IdempotencyStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(RedisIdempotencyStore.class);
 
@@ -40,14 +41,16 @@ class RedisIdempotencyStore implements IdempotencyStore {
 
     private final StringRedisTemplate redis;
     private final JsonMapper mapper;
+    private final String service;
 
-    RedisIdempotencyStore(StringRedisTemplate redis, JsonMapper mapper) {
+    public RedisIdempotencyStore(StringRedisTemplate redis, JsonMapper mapper, String service) {
         this.redis = redis;
         this.mapper = mapper;
+        this.service = service;
     }
 
-    static String redisKey(String principal, String key) {
-        return "idem:media:" + principal + ":" + key;
+    String redisKey(String principal, String key) {
+        return "idem:" + service + ":" + principal + ":" + key;
     }
 
     @Override
