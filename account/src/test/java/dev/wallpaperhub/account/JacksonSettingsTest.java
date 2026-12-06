@@ -37,7 +37,8 @@ class JacksonSettingsTest {
             JsonMapper mapper = context.getBean(JsonMapper.class);
 
             // Keycloak and media answer with more fields than the service uses: those are read as maps
-            assertThat(mapper.readValue("{\"a\":1,\"unexpected\":2}", Map.class)).containsKey("unexpected");
+            assertThat(mapper.readValue("{\"a\":1,\"unexpected\":2}", Map.class))
+                    .containsKey("unexpected");
         });
     }
 }
