@@ -305,7 +305,7 @@ ID=$(curl -s 'localhost:8103/api/v1/wallpapers?size=1' -H "authorization: Bearer
 curl -si localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | head -12      # ETag is the version
 ```
 
-Only `PUBLISHED` wallpapers are listed. `size=101` is `400 pagination.size-too-large`, `sort=title,asc` is `400 pagination.sort-not-allowed`, `category=PLANTS` and `minWidth=0` are named in `errors`. A wallpaper that is not published is a `404` for everybody except its author and a moderator (`.template/scripts/token.sh mod`). `POST /wallpapers` with a valid body is `501` until increment C2. Stop MongoDB (`docker stop wallpaperhub-mongo-1`) and the list is `503 upstream.unavailable` and `/health/ready` on 8193 is `DOWN`; start it again and both recover. The container names are the template's; `docker ps` shows the real ones.
+Only `PUBLISHED` wallpapers are listed. `size=101` is `400 pagination.size-too-large`, `sort=title,asc` is `400 pagination.sort-not-allowed`, `category=PLANTS` and `minWidth=0` are named in `errors`. A wallpaper that is not published is a `404` for everybody except its author and a moderator (`.template/scripts/token.sh mod`). `POST /wallpapers` with a valid body is `501` until increment C2. With a property that the body does not have (`"foo":1`) it is `400` and `errors[0]` is `{"field":"foo","code":"UnknownProperty",...}`; the same holds for every JSON body of account (`PATCH /users/me` with `"admin":true`). Stop MongoDB (`docker stop wallpaperhub-mongo-1`) and the list is `503 upstream.unavailable` and `/health/ready` on 8193 is `DOWN`; start it again and both recover. The container names are the template's; `docker ps` shows the real ones.
 
 ## The template
 

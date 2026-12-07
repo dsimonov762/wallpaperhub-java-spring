@@ -2,6 +2,9 @@
 spring:
   config:
     import: classpath:wallpaperhub-platform.yml
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true   # the request schemas say additionalProperties: false: a misspelt field is a 400, not a silent no-op (answers of other services are read as maps)
 
 catalog:
   mongo:
