@@ -291,6 +291,22 @@ docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstr
 
 `published_at` is set within a second. `last_error` explains a row that stays (a broker that is down, a payload that does not fit the schema). The three metrics: `outbox_pending`, `outbox_oldest_age_seconds`, `outbox_publish_failures_total` (Grafana, Explore, Prometheus). `OUTBOX_RELAY_ENABLED=false` stops publishing and the service no longer waits for Kafka. The container names above are the template's; `docker ps` shows the real ones. Kafka UI (`make up-tools T=kafka-ui`) shows the topics too.
 
+## Catalog
+
+The read side of catalog-service (WP-S3 increment C1) answers from MongoDB; `make seed` loads the development wallpapers (`.template/seed/CATALOG.md`). Port 8103 on the host, 8080 in the container.
+
+```
+make run SVC=catalog
+TOKEN=$(.template/scripts/token.sh alice)
+curl -s 'localhost:8103/api/v1/wallpapers?size=3' -H "authorization: Bearer $TOKEN" | jq '{totalItems, totalPages, titles: [.items[].title]}'
+curl -s 'localhost:8103/api/v1/wallpapers?category=NATURE&sort=favoriteCount,desc' -H "authorization: Bearer $TOKEN" | jq '.items[] | {id, favoriteCount, favoritedByMe}'
+curl -s 'localhost:8103/api/v1/wallpapers?tag=forest&tag=fog&minWidth=3000' -H "authorization: Bearer $TOKEN" | jq '.items | length'
+ID=$(curl -s 'localhost:8103/api/v1/wallpapers?size=1' -H "authorization: Bearer $TOKEN" | jq -r '.items[0].id')
+curl -si localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | head -12      # ETag is the version
+```
+
+Only `PUBLISHED` wallpapers are listed. `size=101` is `400 pagination.size-too-large`, `sort=title,asc` is `400 pagination.sort-not-allowed`, `category=PLANTS` and `minWidth=0` are named in `errors`. A wallpaper that is not published is a `404` for everybody except its author and a moderator (`.template/scripts/token.sh mod`). `POST /wallpapers` with a valid body is `501` until increment C2. Stop MongoDB (`docker stop wallpaperhub-mongo-1`) and the list is `503 upstream.unavailable` and `/health/ready` on 8193 is `DOWN`; start it again and both recover. The container names are the template's; `docker ps` shows the real ones.
+
 ## The template
 
 | What | Command |

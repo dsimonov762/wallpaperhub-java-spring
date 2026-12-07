@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.wallpaperhub</groupId>
+    <artifactId>wallpaperhub-java-spring</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>catalog</artifactId>
+  <name>catalog-service</name>
+  <description>catalog-service (WP-S3): wallpapers, search, favorites, moderation.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.wallpaperhub</groupId>
+      <artifactId>platform</artifactId>
+    </dependency>
+
+    <!-- The plain synchronous driver, not Spring Data MongoDB: the collection has a strict $jsonSchema with additionalProperties false, and Spring Data's
+         mapping writes a "_class" field and decides the field types itself. The documents are mapped by hand (WallpaperMapper), the way the service wants
+         them to be stored. The schema is the contract's (contracts/db-schema/mongo, applied by `make schemas`): nothing here creates collections.
+         The version is managed by Spring Boot (mongodb.version). -->
+    <dependency>
+      <groupId>org.mongodb</groupId>
+      <artifactId>mongodb-driver-sync</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- a real MongoDB for WallpaperStoreTest; the version is managed by Spring Boot (testcontainers.version) -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-mongodb</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>catalog</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!-- same as account: Mockito as an agent, and native access for Netty-based libraries -->
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Mockito as an agent from the start (runtime self-attach will be forbidden by newer JDKs), native access for Netty (JDK 24+ warns without it),
+           and Xshare:off because the Mockito agent appends to the bootstrap class path, which makes the JVM print a class data sharing warning
+           (as in docker/entrypoint.sh). OTEL_SERVICE_NAME for the tests comes from the root pom. -->
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

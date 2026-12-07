@@ -43,7 +43,8 @@
     <module>platform</module>
     <module>account</module>
     <module>media</module>
-    <!-- catalog and notification are added by WP-S3 and WP-S4 -->
+    <module>catalog</module>
+    <!-- notification is added by WP-S4 -->
   </modules>
 
   <build>

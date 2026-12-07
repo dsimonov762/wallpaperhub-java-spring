@@ -1,0 +1,99 @@
+package dev.wallpaperhub.catalog.wallpaper;
+
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Projections;
+import com.mongodb.client.model.Sorts;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.springframework.stereotype.Component;
+
+/**
+ * The {@code wallpapers} and {@code favorites} collections. Documents are read as plain {@link Document}s and mapped by hand: with
+ * the collection's strict {@code $jsonSchema} (no additional properties) a mapper that adds a {@code _class} field would make every
+ * write fail.
+ */
+@Component
+class MongoWallpaperStore implements WallpaperStore {
+
+    private static final String PUBLISHED = "PUBLISHED";
+
+    private final MongoCollection<Document> wallpapers;
+    private final MongoCollection<Document> favorites;
+
+    MongoWallpaperStore(MongoDatabase database) {
+        this.wallpapers = database.getCollection("wallpapers");
+        this.favorites = database.getCollection("favorites");
+    }
+
+    @Override
+    public Optional<Document> find(String id) {
+        return Optional.ofNullable(wallpapers.find(Filters.eq("_id", id)).first());
+    }
+
+    @Override
+    public Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size) {
+        Bson query = query(filter);
+        long total = wallpapers.countDocuments(query);
+        long offset = (long) page * size;
+        if (offset >= total) {
+            return new Slice(List.of(), total);
+        }
+        List<Document> items = new ArrayList<>();
+        wallpapers.find(query).sort(order(sort)).skip((int) offset).limit(size).into(items);
+        return new Slice(items, total);
+    }
+
+    @Override
+    public Set<String> favoritedBy(String userId, Collection<String> wallpaperIds) {
+        Set<String> ids = new HashSet<>();
+        if (wallpaperIds.isEmpty()) {
+            return ids;
+        }
+        Bson query = Filters.and(Filters.eq("userId", userId), Filters.in("wallpaperId", wallpaperIds));
+        for (Document favorite : favorites.find(query).projection(Projections.include("wallpaperId"))) {
+            ids.add(favorite.getString("wallpaperId"));
+        }
+        return ids;
+    }
+
+    private static Bson query(WallpaperFilter filter) {
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("status", PUBLISHED));
+        if (filter.category() != null) {
+            conditions.add(Filters.eq("category", filter.category()));
+        }
+        if (filter.tags() != null && !filter.tags().isEmpty()) {
+            conditions.add(Filters.all("tags", filter.tags()));
+        }
+        if (filter.authorId() != null) {
+            conditions.add(Filters.eq("author.id", filter.authorId()));
+        }
+        if (filter.minWidth() != null) {
+            conditions.add(Filters.gte("dimensions.width", filter.minWidth()));
+        }
+        if (filter.minHeight() != null) {
+            conditions.add(Filters.gte("dimensions.height", filter.minHeight()));
+        }
+        return Filters.and(conditions);
+    }
+
+    /** The id is the last key of every order, so that pages never overlap when two wallpapers share the first key. */
+    private static Bson order(WallpaperSort sort) {
+        Bson newest = Sorts.orderBy(Sorts.descending("createdAt"), Sorts.descending("_id"));
+        Bson oldest = Sorts.orderBy(Sorts.ascending("createdAt"), Sorts.ascending("_id"));
+        Bson favorites = Sorts.orderBy(Sorts.descending("favoriteCount"), newest);
+        return switch (sort) {
+            case NEWEST -> newest;
+            case OLDEST -> oldest;
+            case MOST_FAVORITED -> favorites;
+        };
+    }
+}
