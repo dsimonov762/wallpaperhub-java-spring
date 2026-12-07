@@ -10,6 +10,7 @@ COPY platform/pom.xml platform/pom.xml
 COPY account/pom.xml account/pom.xml
 # every module's POM, or Maven refuses to load the reactor (-pl account builds only account and platform, but reads them all)
 COPY media/pom.xml media/pom.xml
+COPY catalog/pom.xml catalog/pom.xml
 # The OpenTelemetry Java agent (version: a property of the root POM) in its own layer: a code change does not download it again.
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -N dependency:copy
 COPY contracts/i18n contracts/i18n

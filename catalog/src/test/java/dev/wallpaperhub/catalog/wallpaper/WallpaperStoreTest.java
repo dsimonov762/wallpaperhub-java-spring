@@ -1,0 +1,105 @@
+package dev.wallpaperhub.catalog.wallpaper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.mongodb.client.MongoDatabase;
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+
+/** The read side on a real MongoDB with the collections of contracts/db-schema (the tests insert documents, they never define a schema). */
+@EnabledIf("dev.wallpaperhub.catalog.wallpaper.MongoSupport#dockerAvailable")
+class WallpaperStoreTest {
+
+    private static final WallpaperFilter ALL = new WallpaperFilter(null, null, null, null, null);
+
+    private MongoDatabase database;
+    private MongoWallpaperStore store;
+
+    @BeforeEach
+    void setUp() {
+        database = MongoSupport.freshDatabase();
+        store = new MongoWallpaperStore(database);
+        List<String> forestAndFog = List.of("forest", "fog");
+        Document first = Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", forestAndFog, Fixtures.ALICE, 3840);
+        Document second = Fixtures.published(2, "2026-11-02T10:00:00Z", "SPACE", List.of("stars"), Fixtures.BOB, 2560);
+        Document third = Fixtures.published(3, "2026-11-03T10:00:00Z", "NATURE", List.of("forest"), Fixtures.BOB, 1920);
+        Document pending = Fixtures.pending(4, Fixtures.ALICE);
+        database.getCollection("wallpapers").insertMany(List.of(first, second, third, pending));
+        database.getCollection("wallpapers")
+                .updateOne(new Document("_id", Fixtures.id(1)), new Document("$set", new Document("favoriteCount", 7)));
+    }
+
+    private static List<String> ids(WallpaperStore.Slice slice) {
+        return slice.items().stream().map(d -> d.getString("_id")).toList();
+    }
+
+    private List<String> newest(WallpaperFilter filter) {
+        return ids(store.list(filter, WallpaperSort.NEWEST, 0, 20));
+    }
+
+    @Test
+    void listsOnlyPublishedWallpapersNewestFirst() {
+        WallpaperStore.Slice slice = store.list(ALL, WallpaperSort.NEWEST, 0, 20);
+
+        assertThat(ids(slice)).containsExactly(Fixtures.id(3), Fixtures.id(2), Fixtures.id(1));
+        assertThat(slice.total()).isEqualTo(3);
+    }
+
+    @Test
+    void pagesAndKeepsTheTotal() {
+        WallpaperStore.Slice second = store.list(ALL, WallpaperSort.NEWEST, 1, 2);
+        WallpaperStore.Slice beyond = store.list(ALL, WallpaperSort.NEWEST, 5, 2);
+
+        assertThat(ids(second)).containsExactly(Fixtures.id(1));
+        assertThat(second.total()).isEqualTo(3);
+        assertThat(beyond.items()).isEmpty();
+        assertThat(beyond.total()).isEqualTo(3);
+    }
+
+    @Test
+    void sortsOldestFirstAndByFavorites() {
+        assertThat(ids(store.list(ALL, WallpaperSort.OLDEST, 0, 20)))
+                .containsExactly(Fixtures.id(1), Fixtures.id(2), Fixtures.id(3));
+        assertThat(ids(store.list(ALL, WallpaperSort.MOST_FAVORITED, 0, 20)))
+                .containsExactly(Fixtures.id(1), Fixtures.id(3), Fixtures.id(2));
+    }
+
+    @Test
+    void filtersByCategoryTagsAuthorAndSize() {
+        WallpaperFilter nature = new WallpaperFilter("NATURE", null, null, null, null);
+        WallpaperFilter forestAndFog = new WallpaperFilter(null, List.of("forest", "fog"), null, null, null);
+        WallpaperFilter bob = new WallpaperFilter(null, null, Fixtures.BOB, null, null);
+        WallpaperFilter wide = new WallpaperFilter(null, null, null, 2000, 1000);
+
+        assertThat(newest(nature)).containsExactly(Fixtures.id(3), Fixtures.id(1));
+        assertThat(newest(forestAndFog)).containsExactly(Fixtures.id(1));
+        assertThat(newest(bob)).containsExactly(Fixtures.id(3), Fixtures.id(2));
+        assertThat(newest(wide)).containsExactly(Fixtures.id(2), Fixtures.id(1));
+    }
+
+    @Test
+    void findsAWallpaperOfAnyStatusById() {
+        assertThat(store.find(Fixtures.id(4))).isPresent();
+        assertThat(store.find(Fixtures.id(99))).isEmpty();
+    }
+
+    @Test
+    void knowsWhichWallpapersAUserFavorited() {
+        database.getCollection("favorites")
+                .insertOne(new Document("userId", Fixtures.ALICE)
+                        .append("wallpaperId", Fixtures.id(2))
+                        .append("createdAt", new Date()));
+
+        Set<String> alice = store.favoritedBy(Fixtures.ALICE, List.of(Fixtures.id(1), Fixtures.id(2)));
+        Set<String> bob = store.favoritedBy(Fixtures.BOB, List.of(Fixtures.id(1), Fixtures.id(2)));
+
+        assertThat(alice).containsExactly(Fixtures.id(2));
+        assertThat(bob).isEmpty();
+        assertThat(store.favoritedBy(Fixtures.ALICE, List.of())).isEmpty();
+    }
+}

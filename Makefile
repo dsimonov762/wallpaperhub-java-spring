@@ -15,6 +15,8 @@ export ACCOUNT_DIR := $(CURDIR)
 export ACCOUNT_DOCKERFILE := account/Dockerfile
 export MEDIA_DIR := $(CURDIR)
 export MEDIA_DOCKERFILE := media/Dockerfile
+export CATALOG_DIR := $(CURDIR)
+export CATALOG_DOCKERFILE := catalog/Dockerfile
 
 .PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos up-load github-plan github-apply github-check
 
@@ -49,7 +51,7 @@ template-sync: ## fetch the pinned template and refresh contracts/
 template-check: ## contracts/ is identical to the pinned template
 	scripts/template.sh check
 
-run: ## build the image of SVC (account or media; default account), start it with the infrastructure running (make up first) and wait for /health/ready
+run: ## build the image of SVC (account, media or catalog; default account), start it with the infrastructure running (make up first) and wait for /health/ready
 	@scripts/template.sh ensure
 	$(COMPOSE) up -d --build --no-deps $(SVC)
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 300
