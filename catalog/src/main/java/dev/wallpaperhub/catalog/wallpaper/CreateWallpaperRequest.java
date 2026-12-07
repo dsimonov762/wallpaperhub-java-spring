@@ -10,7 +10,9 @@ import java.util.List;
  * but the domain error {@code wallpaper.too-many-tags}, which the service raises.
  */
 public record CreateWallpaperRequest(
-        @NotNull @Pattern(regexp = "ast_[0-9A-HJKMNP-TV-Z]{26}") String assetId,
+        @NotNull @Pattern(regexp = "ast_[0-9A-HJKMNP-TV-Z]{26}")
+        String assetId,
+
         @NotNull @Size(min = 1, max = 100) String title,
         @Size(max = 2000) String description,
         List<@Pattern(regexp = "[a-z0-9-]{1,30}") String> tags,

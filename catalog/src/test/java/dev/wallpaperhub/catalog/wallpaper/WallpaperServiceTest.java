@@ -42,15 +42,18 @@ class WallpaperServiceTest {
 
     @Test
     void favoritedByMeIsAboutTheCaller() {
-        WallpaperResponse bobs = service.get(Fixtures.id(1), Fixtures.BOB, false).wallpaper();
+        WallpaperResponse bobs =
+                service.get(Fixtures.id(1), Fixtures.BOB, false).wallpaper();
 
         assertThat(bobs.favoritedByMe()).isTrue();
     }
 
     @Test
     void aWallpaperThatIsNotPublishedIsVisibleToItsAuthorAndToModerators() {
-        WallpaperResponse own = service.get(Fixtures.id(3), Fixtures.ALICE, false).wallpaper();
-        WallpaperResponse moderated = service.get(Fixtures.id(3), STRANGER, true).wallpaper();
+        WallpaperResponse own =
+                service.get(Fixtures.id(3), Fixtures.ALICE, false).wallpaper();
+        WallpaperResponse moderated =
+                service.get(Fixtures.id(3), STRANGER, true).wallpaper();
 
         assertThat(own.status()).isEqualTo("PENDING_MEDIA");
         assertThat(moderated.id()).isEqualTo(Fixtures.id(3));
