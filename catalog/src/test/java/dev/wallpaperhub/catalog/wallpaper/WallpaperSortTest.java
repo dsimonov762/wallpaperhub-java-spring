@@ -1,7 +1,7 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import dev.wallpaperhub.platform.problem.AppException;
 import org.junit.jupiter.api.Test;
@@ -23,11 +23,10 @@ class WallpaperSortTest {
 
     @Test
     void refusesAnythingElseNamingTheField() {
-        assertThatThrownBy(() -> WallpaperSort.parse("title,asc"))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(400);
-                    assertThat(e.code()).isEqualTo("pagination.sort-not-allowed");
-                    assertThat(e.args()).containsEntry("field", "title");
-                });
+        Throwable failure = catchThrowable(() -> WallpaperSort.parse("title,asc"));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(400);
+        assertThat(Fixtures.code(failure)).isEqualTo("pagination.sort-not-allowed");
+        assertThat(((AppException) failure).args()).containsEntry("field", "title");
     }
 }

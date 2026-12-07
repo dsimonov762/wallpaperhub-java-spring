@@ -29,13 +29,12 @@ class CatalogConfiguration {
      */
     @Bean(destroyMethod = "close")
     MongoClient mongoClient(@Value("${catalog.mongo.uri}") String uri) {
-        MongoClientSettings settings = MongoClientSettings.builder()
-                .applyConnectionString(new ConnectionString(uri))
-                .applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(2, TimeUnit.SECONDS))
-                .applyToSocketSettings(socket -> socket.connectTimeout(2, TimeUnit.SECONDS)
-                        .readTimeout(5, TimeUnit.SECONDS))
-                .build();
-        return MongoClients.create(settings);
+        ConnectionString connection = new ConnectionString(uri);
+        MongoClientSettings.Builder builder = MongoClientSettings.builder().applyConnectionString(connection);
+        builder.applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(2, TimeUnit.SECONDS));
+        builder.applyToSocketSettings(socket -> socket.connectTimeout(2, TimeUnit.SECONDS));
+        builder.applyToSocketSettings(socket -> socket.readTimeout(5, TimeUnit.SECONDS));
+        return MongoClients.create(builder.build());
     }
 
     @Bean

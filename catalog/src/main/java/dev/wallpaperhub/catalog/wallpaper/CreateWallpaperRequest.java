@@ -14,5 +14,6 @@ public record CreateWallpaperRequest(
         @NotNull @Size(min = 1, max = 100) String title,
         @Size(max = 2000) String description,
         List<@Pattern(regexp = "[a-z0-9-]{1,30}") String> tags,
+
         @NotNull @Pattern(regexp = "NATURE|ABSTRACT|ANIMALS|ARCHITECTURE|SPACE|TECHNOLOGY|MINIMAL|OTHER")
         String category) {}

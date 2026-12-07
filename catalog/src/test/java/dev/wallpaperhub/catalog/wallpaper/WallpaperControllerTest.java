@@ -1,10 +1,8 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
 import java.util.Collections;
@@ -51,16 +49,16 @@ class WallpaperControllerTest {
 
     @Test
     void aPageSizeAboveTheMaximumIsRefusedNotClamped() {
-        assertThatThrownBy(() -> list(0, 101, null, null, null)).isInstanceOfSatisfying(AppException.class, e -> {
-            assertThat(e.status()).isEqualTo(400);
-            assertThat(e.code()).isEqualTo("pagination.size-too-large");
-        });
+        Throwable failure = catchThrowable(() -> list(0, 101, null, null, null));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(400);
+        assertThat(Fixtures.code(failure)).isEqualTo("pagination.size-too-large");
     }
 
     @Test
     void namesEveryParameterThatIsWrong() {
-        Throwable failure = catchThrowable(() -> controller.list(
-                alice, -1, 0, null, "PLANTS", List.of("Not A Tag"), "not-a-uuid", 0, 0));
+        List<String> tags = List.of("Not A Tag");
+        Throwable failure = catchThrowable(() -> controller.list(alice, -1, 0, null, "PLANTS", tags, "no-uuid", 0, 0));
 
         assertThat(failure).isInstanceOf(ValidationFailedException.class);
         assertThat(fields(failure))
@@ -79,9 +77,9 @@ class WallpaperControllerTest {
 
     @Test
     void aSortThatIsNotAllowedIsRefused() {
-        assertThatThrownBy(() -> list(0, 20, "title,asc", null, null))
-                .isInstanceOfSatisfying(
-                        AppException.class, e -> assertThat(e.code()).isEqualTo("pagination.sort-not-allowed"));
+        Throwable failure = catchThrowable(() -> list(0, 20, "title,asc", null, null));
+
+        assertThat(Fixtures.code(failure)).isEqualTo("pagination.sort-not-allowed");
     }
 
     @Test
@@ -98,17 +96,20 @@ class WallpaperControllerTest {
         Authentication moderator = new UsernamePasswordAuthenticationToken(
                 "00000000-0000-4000-8000-000000000009", null, List.of(new SimpleGrantedAuthority("ROLE_MODERATOR")));
 
-        assertThat(controller.get(moderator, Fixtures.id(2)).getBody().status()).isEqualTo("PENDING_MEDIA");
-        assertThatThrownBy(() -> controller.get(alice, Fixtures.id(2)))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(404));
+        WallpaperResponse seen = controller.get(moderator, Fixtures.id(2)).getBody();
+        Throwable failure = catchThrowable(() -> controller.get(alice, Fixtures.id(2)));
+
+        assertThat(seen.status()).isEqualTo("PENDING_MEDIA");
+        assertThat(Fixtures.status(failure)).isEqualTo(404);
     }
 
     @Test
     void aSubjectThatIsNotAUuidIsForbidden() {
         Authentication odd = new UsernamePasswordAuthenticationToken("service-account", null, List.of());
 
-        assertThatThrownBy(() -> controller.get(odd, Fixtures.id(1)))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(403));
+        Throwable failure = catchThrowable(() -> controller.get(odd, Fixtures.id(1)));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(403);
     }
 
     @Test
@@ -116,7 +117,8 @@ class WallpaperControllerTest {
         CreateWallpaperRequest request =
                 new CreateWallpaperRequest("ast_" + "0".repeat(26), "Title", null, List.of(), "NATURE");
 
-        assertThatThrownBy(() -> controller.create(alice, request))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(501));
+        Throwable failure = catchThrowable(() -> controller.create(alice, request));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(501);
     }
 }

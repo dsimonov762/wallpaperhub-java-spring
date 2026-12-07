@@ -1,5 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -12,6 +13,16 @@ final class Fixtures {
     static final String BOB = "00000000-0000-4000-8000-000000000002";
 
     private Fixtures() {}
+
+    /** The status of the problem that a failure becomes. */
+    static int status(Throwable failure) {
+        return ((AppException) failure).status();
+    }
+
+    /** The message key of the problem that a failure becomes. */
+    static String code(Throwable failure) {
+        return ((AppException) failure).code();
+    }
 
     /** A valid wallpaper id: {@code wp_} and 26 characters of the ULID alphabet. */
     static String id(int n) {

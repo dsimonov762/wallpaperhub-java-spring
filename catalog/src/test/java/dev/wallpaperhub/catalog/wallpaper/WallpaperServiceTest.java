@@ -1,7 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import dev.wallpaperhub.platform.problem.AppException;
@@ -29,10 +28,8 @@ class WallpaperServiceTest {
     }
 
     private static void assertNotFound(Throwable failure) {
-        assertThat(failure).isInstanceOfSatisfying(AppException.class, e -> {
-            assertThat(e.status()).isEqualTo(404);
-            assertThat(e.code()).isEqualTo("wallpaper.not-found");
-        });
+        assertThat(Fixtures.status(failure)).isEqualTo(404);
+        assertThat(Fixtures.code(failure)).isEqualTo("wallpaper.not-found");
     }
 
     @Test
@@ -45,15 +42,18 @@ class WallpaperServiceTest {
 
     @Test
     void favoritedByMeIsAboutTheCaller() {
-        assertThat(service.get(Fixtures.id(1), Fixtures.BOB, false).wallpaper().favoritedByMe())
-                .isTrue();
+        WallpaperResponse bobs = service.get(Fixtures.id(1), Fixtures.BOB, false).wallpaper();
+
+        assertThat(bobs.favoritedByMe()).isTrue();
     }
 
     @Test
     void aWallpaperThatIsNotPublishedIsVisibleToItsAuthorAndToModerators() {
-        assertThat(service.get(Fixtures.id(3), Fixtures.ALICE, false).wallpaper().status())
-                .isEqualTo("PENDING_MEDIA");
-        assertThat(service.get(Fixtures.id(3), STRANGER, true).wallpaper().id()).isEqualTo(Fixtures.id(3));
+        WallpaperResponse own = service.get(Fixtures.id(3), Fixtures.ALICE, false).wallpaper();
+        WallpaperResponse moderated = service.get(Fixtures.id(3), STRANGER, true).wallpaper();
+
+        assertThat(own.status()).isEqualTo("PENDING_MEDIA");
+        assertThat(moderated.id()).isEqualTo(Fixtures.id(3));
     }
 
     @Test
@@ -93,11 +93,9 @@ class WallpaperServiceTest {
 
         Throwable failure = catchThrowable(() -> service.create(Fixtures.ALICE, request));
 
-        assertThat(failure).isInstanceOfSatisfying(AppException.class, e -> {
-            assertThat(e.status()).isEqualTo(400);
-            assertThat(e.code()).isEqualTo("wallpaper.too-many-tags");
-            assertThat(e.args()).containsEntry("max", 20);
-        });
+        assertThat(Fixtures.status(failure)).isEqualTo(400);
+        assertThat(Fixtures.code(failure)).isEqualTo("wallpaper.too-many-tags");
+        assertThat(((AppException) failure).args()).containsEntry("max", 20);
     }
 
     @Test
@@ -105,7 +103,8 @@ class WallpaperServiceTest {
         CreateWallpaperRequest request =
                 new CreateWallpaperRequest("ast_" + "0".repeat(26), "Title", null, List.of("forest"), "NATURE");
 
-        assertThatThrownBy(() -> service.create(Fixtures.ALICE, request))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(501));
+        Throwable failure = catchThrowable(() -> service.create(Fixtures.ALICE, request));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(501);
     }
 }
