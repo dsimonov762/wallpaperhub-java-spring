@@ -31,6 +31,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 /** Every error that leaves a controller becomes problem+json in the caller's language (E1 to E5). The mapping of exceptions to problem types is README 5.3. */
 @RestControllerAdvice
@@ -101,10 +103,51 @@ public class ProblemExceptionHandler {
         return respond(request, 400, "validation-failed", null, Map.of(), issues);
     }
 
-    /** A body that is not JSON, has a value of the wrong type or (where a service asks for it) an unknown property. */
+    /**
+     * A body that is not JSON, has a value of the wrong type or (where a service asks for it) an unknown property.
+     * The unknown property is named in {@code errors} (code {@code UnknownProperty}, SERVICE-SPEC E7); the other cases
+     * stay a plain {@code validation-failed}, because the mapper does not say which field it was.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<Map<String, Object>> malformed(Exception e, HttpServletRequest request) {
-        return respond(request, 400, "validation-failed", null, Map.of(), List.of());
+        String property = unknownProperty(e);
+        if (property == null) {
+            return respond(request, 400, "validation-failed", null, Map.of(), List.of());
+        }
+        var issue = new ValidationFailedException.Issue(property, "UnknownProperty");
+        return invalidByHand(new ValidationFailedException(List.of(issue)), request);
+    }
+
+    /** The longest name of an unknown property that an answer carries (the name is the client's, not ours). */
+    private static final int MAX_PROPERTY_NAME = 100;
+
+    /**
+     * The path of the property that a strict mapper refused, as in {@code errors[].field} ({@code a.b},
+     * {@code items[0].c}), or null for any other unreadable body. Only the name is read, never the value.
+     */
+    static String unknownProperty(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
+            if (cause instanceof UnrecognizedPropertyException unknown) {
+                var path = new StringBuilder();
+                for (JacksonException.Reference step : unknown.getPath()) {
+                    if (step.getPropertyName() != null) {
+                        if (!path.isEmpty()) {
+                            path.append('.');
+                        }
+                        path.append(step.getPropertyName());
+                    } else if (step.getIndex() >= 0) {
+                        path.append('[').append(step.getIndex()).append(']');
+                    }
+                }
+                String name = path.isEmpty() ? unknown.getPropertyName() : path.toString();
+                if (name == null || name.isEmpty()) {
+                    return null;
+                }
+                return name.length() > MAX_PROPERTY_NAME ? name.substring(0, MAX_PROPERTY_NAME) : name;
+            }
+        }
+        return null;
     }
 
     /** A query parameter that is missing: named in {@code errors}, so that a client can show it next to the field. */
