@@ -13,10 +13,11 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(AccountProperties.class)
 class AccountConfiguration {
 
-    /** The connection is made at the first call, not at start: catalog starts, and answers reads, while account is down. */
+    /** The connection is made at the first call, not at start: catalog starts while account is down. */
     @Bean(destroyMethod = "shutdown")
     ManagedChannel accountChannel(AccountProperties properties) {
-        return ManagedChannelBuilder.forTarget(properties.grpcAddr()).usePlaintext().build();
+        ManagedChannelBuilder<?> builder = ManagedChannelBuilder.forTarget(properties.grpcAddr());
+        return builder.usePlaintext().build();
     }
 
     @Bean
