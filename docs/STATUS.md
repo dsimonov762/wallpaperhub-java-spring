@@ -343,7 +343,9 @@ The owner chose catalog as the next package. The contract is `contracts/openapi/
 | C6 | GraphQL (`contracts/graphql`), with a DataLoader for `Wallpaper.author` | |
 | C7 | collections (optional), the trending job, the flush of the counters, metrics, chaos `account-down` and `elasticsearch-down`, load journeys, e2e `20-wallpaper-lifecycle` and `30-media-rejection` | |
 
-**C1 (this pull request):**
+**Prepared for C2 (a pull request of its own, a pure move):** `CircuitBreaker` (from `account.resilience`) and `Ulid` (from `media.asset`) are now `platform.resilience.CircuitBreaker` and `platform.id.Ulid`, because catalog is the second service that needs them (AGENTS.md rule 3). Nothing else changed: same code, same tests (moved with the classes), only the package. Plan change found while reading the contract: the author snapshot is filled when a wallpaper is created, and the token carries neither the display name nor the avatar, so the **account gRPC client comes with create (C2)**; C3 shrinks to the two consumers (`account.user.profile-updated`, `account.user.deleted`). A READY asset is already processed when the wallpaper is created (the e2e flow uploads first), so create copies variants, size, palette and blurhash from media and saves it as `PUBLISHED`; only a `PROCESSING` asset gives `PENDING_MEDIA`, which the consumers finish.
+
+**C1 (merged, pull request 35):**
 
 - **No Spring Data MongoDB.** The service uses the plain `mongodb-driver-sync` and maps the documents by hand (`WallpaperMapper`). The collection's validator has `additionalProperties: false`; Spring Data writes a `_class` field and decides the field types itself, so the first insert would fail. The version is managed by Spring Boot.
 - **No schema of its own** (AGENTS.md rule 5): the collections, validators and indexes are the contract's, applied by `make schemas` (the template's `catalog-db-init`). The test `WallpaperStoreTest` creates them from `contracts/db-schema/mongo/catalog.json` in a real MongoDB (`mongo:9.0.8`, the image of the Compose file), so a document that the real collection would refuse fails there too.

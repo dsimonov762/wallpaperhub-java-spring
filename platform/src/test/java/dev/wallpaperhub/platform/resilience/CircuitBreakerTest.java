@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.resilience;
+package dev.wallpaperhub.platform.resilience;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

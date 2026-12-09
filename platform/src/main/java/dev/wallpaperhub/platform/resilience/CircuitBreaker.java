@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.resilience;
+package dev.wallpaperhub.platform.resilience;
 
 import java.time.Duration;
 import java.util.function.LongSupplier;
@@ -6,8 +6,8 @@ import java.util.function.LongSupplier;
 /**
  * Stops asking a dependency that keeps failing: after {@code threshold} failures in a row the breaker is open and every call is
  * refused at once for {@code openFor}; then one call is let through (half open), and its result closes the breaker or opens it
- * again. Chaos scenario media-down: a clean, fast 503 instead of a wait for the timeout of every request. Used for media-service
- * and for Keycloak.
+ * again. Chaos scenario media-down: a clean, fast 503 instead of a wait for the timeout of every request. Used for the
+ * dependencies of the services (media, Keycloak, account).
  *
  * <p>Only failures of the dependency count (it does not answer, or answers with a server error); an answer such as
  * {@code 404} is a working dependency.
