@@ -108,7 +108,7 @@ class WallpaperStoreTest {
     }
 
     private static Document created(int n, MediaAsset asset) {
-        String assetId = Fixtures.asset(n);
+        String assetId = asset.id();
         List<String> tags = List.of("fog");
         CreateWallpaperRequest request = new CreateWallpaperRequest(assetId, "New " + n, null, tags, "NATURE");
         Author author = new Author(Fixtures.ALICE, "alice", "Alice A.", null);
