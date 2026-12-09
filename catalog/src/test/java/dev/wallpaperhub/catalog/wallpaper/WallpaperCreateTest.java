@@ -156,8 +156,7 @@ class WallpaperCreateTest {
 
     @Test
     void anAssetThatIsReadyButHasNoSizeIsABrokenMedia() {
-        media.add(new MediaAsset(
-                ASSET, Fixtures.ALICE, "WALLPAPER", "READY", null, null, null, List.of(), List.of()));
+        media.add(new MediaAsset(ASSET, Fixtures.ALICE, "WALLPAPER", "READY", null, null, null, List.of(), List.of()));
 
         Throwable failure = createFails(request(List.of()));
 

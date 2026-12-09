@@ -123,8 +123,10 @@ class WallpaperStoreTest {
         store.insert(created(10, ready));
         store.insert(created(11, processing));
 
-        assertThat(store.find(Fixtures.id(10)).orElseThrow().getString("status")).isEqualTo("PUBLISHED");
-        assertThat(store.find(Fixtures.id(11)).orElseThrow().getString("status")).isEqualTo("PENDING_MEDIA");
+        assertThat(store.find(Fixtures.id(10)).orElseThrow().getString("status"))
+                .isEqualTo("PUBLISHED");
+        assertThat(store.find(Fixtures.id(11)).orElseThrow().getString("status"))
+                .isEqualTo("PENDING_MEDIA");
     }
 
     @Test

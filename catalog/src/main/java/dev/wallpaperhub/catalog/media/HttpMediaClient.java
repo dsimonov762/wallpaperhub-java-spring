@@ -110,8 +110,10 @@ public class HttpMediaClient implements MediaClient {
             if (json.get("variants") instanceof List<?> list) {
                 for (Object item : list) {
                     if (item instanceof Map<?, ?> v && v.get("url") instanceof String url) {
-                        variants.add(new MediaAsset.Variant(
-                                String.valueOf(v.get("kind")), url, intOf(v.get("width")), intOf(v.get("height"))));
+                        String kind = String.valueOf(v.get("kind"));
+                        int width = intOf(v.get("width"));
+                        int height = intOf(v.get("height"));
+                        variants.add(new MediaAsset.Variant(kind, url, width, height));
                     }
                 }
             }
@@ -134,7 +136,8 @@ public class HttpMediaClient implements MediaClient {
         } catch (RuntimeException e) {
             // 200 with a body that is not a MediaAsset: media is broken, not the caller
             breaker.failure();
-            LOG.warn("media-service answered with an asset that cannot be read: {}", e.getClass().getSimpleName());
+            String type = e.getClass().getSimpleName();
+            LOG.warn("media-service answered with an asset that cannot be read: {}", type);
             throw AppException.dependencyDown("media");
         }
     }

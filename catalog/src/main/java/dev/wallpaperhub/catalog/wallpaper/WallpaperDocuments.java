@@ -45,9 +45,7 @@ final class WallpaperDocuments {
                     .append("palette", asset.palette())
                     .append("blurhash", asset.blurhash());
         } else {
-            document.append("variants", List.of())
-                    .append("dimensions", null)
-                    .append("palette", List.of());
+            document.append("variants", List.of()).append("dimensions", null).append("palette", List.of());
         }
         Document who = new Document("id", author.id())
                 .append("username", author.username())

@@ -78,7 +78,8 @@ class HttpMediaClientTest {
         Duration open = Duration.ofSeconds(10);
         MediaProperties properties = new MediaProperties(base, connect, request, bulkhead, 3, open);
         CircuitBreaker breaker = new CircuitBreaker(3, open, System::nanoTime);
-        return new HttpMediaClient(properties, tokens.credentials(), JsonMapper.builder().build(), breaker);
+        return new HttpMediaClient(
+                properties, tokens.credentials(), JsonMapper.builder().build(), breaker);
     }
 
     @Test
