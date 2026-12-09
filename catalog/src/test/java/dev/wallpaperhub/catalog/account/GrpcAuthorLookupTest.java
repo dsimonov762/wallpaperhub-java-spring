@@ -164,7 +164,7 @@ class GrpcAuthorLookupTest {
         GrpcAuthorLookup lookup = lookup();
 
         Throwable failure = catchThrowable(() -> lookup.find(USER));
-        catchThrowable(() -> lookup.find(USER));
+        var _ = catchThrowable(() -> lookup.find(USER));
 
         assertThat(((AppException) failure).status()).isEqualTo(503);
         assertThat(calls.get()).isEqualTo(2);
@@ -176,7 +176,7 @@ class GrpcAuthorLookupTest {
         answers.add(Status.INTERNAL);
         GrpcAuthorLookup lookup = lookup();
         for (int i = 0; i < 3; i++) {
-            catchThrowable(() -> lookup.find(USER));
+            var _ = catchThrowable(() -> lookup.find(USER));
         }
 
         Throwable refused = catchThrowable(() -> lookup.find(USER));

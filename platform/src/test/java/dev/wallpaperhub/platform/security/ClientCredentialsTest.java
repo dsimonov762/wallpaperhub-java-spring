@@ -129,7 +129,7 @@ class ClientCredentialsTest {
     void theBreakerOpensAfterTheThresholdAndStopsTheCalls() {
         status = 500;
         for (int i = 0; i < 3; i++) {
-            catchThrowable(() -> credentials.token());
+            var _ = catchThrowable(() -> credentials.token());
         }
 
         Throwable refused = catchThrowable(() -> credentials.token());

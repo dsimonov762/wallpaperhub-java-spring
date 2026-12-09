@@ -144,8 +144,8 @@ class HttpMediaClientTest {
         body = "{}";
         HttpMediaClient client = client(20);
 
-        catchThrowable(() -> client.asset(ASSET));
-        catchThrowable(() -> client.asset(ASSET));
+        var _ = catchThrowable(() -> client.asset(ASSET));
+        var _ = catchThrowable(() -> client.asset(ASSET));
 
         assertThat(tokens.calls()).isEqualTo(2);
     }
