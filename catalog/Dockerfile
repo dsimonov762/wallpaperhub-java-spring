@@ -14,6 +14,7 @@ COPY media/pom.xml media/pom.xml
 # The OpenTelemetry Java agent (version: a property of the root POM) in its own layer: a code change does not download it again.
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -N dependency:copy
 COPY contracts/i18n contracts/i18n
+COPY contracts/proto contracts/proto
 COPY platform/src platform/src
 COPY catalog/src catalog/src
 # The cache mount keeps Maven's repository between builds; the wrapper downloads Maven itself (distributionUrl in .mvn/wrapper).
