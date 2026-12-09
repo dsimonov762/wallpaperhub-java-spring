@@ -1,7 +1,9 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
 import org.bson.Document;
@@ -12,7 +14,26 @@ final class Fixtures {
     static final String ALICE = "00000000-0000-4000-8000-000000000001";
     static final String BOB = "00000000-0000-4000-8000-000000000002";
 
+    /** The moment at which a wallpaper is created in the tests. */
+    static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+
     private Fixtures() {}
+
+    /** A valid asset id: {@code ast_} and 26 characters of the ULID alphabet. */
+    static String asset(int n) {
+        return "ast_" + String.format("%026d", n);
+    }
+
+    static Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
+
+    /** A service whose media knows one READY wallpaper asset of Alice, {@code asset(50)}. */
+    static WallpaperService service(WallpaperStore store) {
+        FakeMediaClient media = new FakeMediaClient();
+        media.add(FakeMediaClient.ready(asset(50), ALICE, "WALLPAPER"));
+        return new WallpaperService(store, media, new FakeAuthorLookup(), clock());
+    }
 
     /** The status of the problem that a failure becomes. */
     static int status(Throwable failure) {
@@ -65,7 +86,7 @@ final class Fixtures {
                 .append("tags", tags)
                 .append("category", category)
                 .append("status", status)
-                .append("assetId", "ast_" + String.format("%026d", n))
+                .append("assetId", asset(n))
                 .append(
                         "author",
                         new Document("id", authorId)

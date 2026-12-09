@@ -1,10 +1,13 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import com.mongodb.ErrorCategory;
+import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.Sorts;
+import dev.wallpaperhub.platform.problem.AppException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -36,6 +39,18 @@ class MongoWallpaperStore implements WallpaperStore {
     @Override
     public Optional<Document> find(String id) {
         return Optional.ofNullable(wallpapers.find(Filters.eq("_id", id)).first());
+    }
+
+    @Override
+    public void insert(Document wallpaper) {
+        try {
+            wallpapers.insertOne(wallpaper);
+        } catch (MongoWriteException e) {
+            if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) {
+                throw AppException.conflict("wallpaper.asset-already-used");
+            }
+            throw e;
+        }
     }
 
     @Override

@@ -24,7 +24,7 @@ class WallpaperControllerTest {
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
-        controller = new WallpaperController(new WallpaperService(store));
+        controller = new WallpaperController(Fixtures.service(store));
         alice = new UsernamePasswordAuthenticationToken(Fixtures.ALICE, null, List.of());
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 3840));
         store.add(Fixtures.pending(2, Fixtures.BOB));
@@ -113,12 +113,16 @@ class WallpaperControllerTest {
     }
 
     @Test
-    void aValidBodyIsNotImplementedYet() {
+    void createAnswers201WithTheLocationAndTheVersionAsETag() {
         CreateWallpaperRequest request =
-                new CreateWallpaperRequest("ast_" + "0".repeat(26), "Title", null, List.of(), "NATURE");
+                new CreateWallpaperRequest(Fixtures.asset(50), "Title", null, List.of("forest"), "NATURE");
 
-        Throwable failure = catchThrowable(() -> controller.create(alice, request));
+        ResponseEntity<WallpaperResponse> response = controller.create(alice, request);
 
-        assertThat(Fixtures.status(failure)).isEqualTo(501);
+        String id = response.getBody().id();
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getHeaders().getLocation()).hasToString("/api/v1/wallpapers/" + id);
+        assertThat(response.getHeaders().getETag()).isEqualTo("\"1\"");
+        assertThat(store.wallpapers).containsKey(id);
     }
 }

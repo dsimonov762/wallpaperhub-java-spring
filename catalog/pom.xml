@@ -29,9 +29,31 @@
       <artifactId>mongodb-driver-sync</artifactId>
     </dependency>
 
+    <!-- the gRPC client of contracts/proto/account (AccountService.GetUser): stubs, protobuf and the Netty transport; Spring Boot manages the versions
+         (grpc-java and protobuf-java). The channel is built by hand (AccountConfiguration): plain grpc-java is all the client needs. -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-protobuf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- an in-process gRPC server and client for the tests: no network port -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-inprocess</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- a real MongoDB for WallpaperStoreTest; the version is managed by Spring Boot (testcontainers.version) -->
@@ -45,6 +67,17 @@
   <build>
     <finalName>catalog</finalName>
     <plugins>
+      <plugin>
+        <!-- Generates the Java classes and the gRPC stubs of the contract, as in account: Spring Boot's parent configures the plugin, the only change is
+             the source, contracts/proto, the vendored contract (a copy under src/ would drift from it). -->
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <configuration>
+          <sourceDirectories combine.self="override">
+            <sourceDirectory>${project.basedir}/../contracts/proto</sourceDirectory>
+          </sourceDirectories>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
