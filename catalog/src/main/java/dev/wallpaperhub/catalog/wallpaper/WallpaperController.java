@@ -5,6 +5,7 @@ import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
 import dev.wallpaperhub.platform.web.Pagination;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The operations of contracts/openapi/catalog.yaml that exist so far: {@code GET /wallpapers}, {@code GET /wallpapers/{id}} and the
- * validation of {@code POST /wallpapers}.
+ * The operations of contracts/openapi/catalog.yaml that exist so far: {@code GET /wallpapers}, {@code GET /wallpapers/{id}} and
+ * {@code POST /wallpapers}.
  */
 @RestController
 @RequestMapping("/api/v1/wallpapers")
@@ -94,12 +95,14 @@ class WallpaperController {
         return ResponseEntity.ok().eTag(Long.toString(view.version())).body(view.wallpaper());
     }
 
-    /** Valid bodies get 501 until the next increment saves them. */
     @PostMapping
     ResponseEntity<WallpaperResponse> create(
             Authentication authentication, @Valid @RequestBody CreateWallpaperRequest request) {
         WallpaperView view = service.create(callerId(authentication), request);
-        return ResponseEntity.status(201).body(view.wallpaper());
+        URI location = URI.create("/api/v1/wallpapers/" + view.wallpaper().id());
+        return ResponseEntity.created(location)
+                .eTag(Long.toString(view.version()))
+                .body(view.wallpaper());
     }
 
     /** The {@code sub} of the token is the user id; a subject that is not a UUID owns and favorites nothing. */

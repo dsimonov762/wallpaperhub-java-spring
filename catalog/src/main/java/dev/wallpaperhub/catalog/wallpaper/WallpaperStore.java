@@ -14,6 +14,14 @@ interface WallpaperStore {
 
     Optional<Document> find(String id);
 
+    /**
+     * Saves a new wallpaper.
+     *
+     * @throws dev.wallpaperhub.platform.problem.AppException {@code 409 wallpaper.asset-already-used} when a wallpaper exists for
+     *     the asset: one asset, one wallpaper (the unique index {@code asset_uq} of the contract decides, not a check before)
+     */
+    void insert(Document wallpaper);
+
     Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size);
 
     /** Which of these wallpapers the user favorited. */
