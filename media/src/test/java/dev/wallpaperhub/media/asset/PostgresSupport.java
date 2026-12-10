@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
@@ -34,11 +35,24 @@ public final class PostgresSupport {
     private PostgresSupport() {}
 
     public static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // Docker Desktop sometimes answers late, and a test that finds no Docker skips itself without a word: ask again
+        // first
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     private static void start() {
@@ -49,6 +63,8 @@ public final class PostgresSupport {
                 postgres.withCopyFileToContainer(
                         MountableFile.forHostPath(file), "/docker-entrypoint-initdb.d/" + file.getFileName());
             }
+            // a container that starts but never answers is replaced: three attempts, two minutes each
+            postgres.withStartupAttempts(3).withStartupTimeout(Duration.ofMinutes(2));
             postgres.start();
         }
     }
