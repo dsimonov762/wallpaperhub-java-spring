@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import dev.wallpaperhub.account.resilience.CircuitBreaker;
 import dev.wallpaperhub.platform.problem.AppException;
+import dev.wallpaperhub.platform.resilience.CircuitBreaker;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;

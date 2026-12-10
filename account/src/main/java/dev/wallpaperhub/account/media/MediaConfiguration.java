@@ -1,7 +1,7 @@
 package dev.wallpaperhub.account.media;
 
 import dev.wallpaperhub.account.metrics.AccountMetrics;
-import dev.wallpaperhub.account.resilience.CircuitBreaker;
+import dev.wallpaperhub.platform.resilience.CircuitBreaker;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,18 +1,18 @@
-package dev.wallpaperhub.media.asset;
+package dev.wallpaperhub.platform.id;
 
 import java.math.BigInteger;
 import java.security.SecureRandom;
 import java.time.Instant;
 
 /** A ULID: 48 bits of time (milliseconds) and 80 random bits, as 26 characters of Crockford's base 32; ids sort by their creation time. */
-final class Ulid {
+public final class Ulid {
 
     private static final char[] ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toCharArray();
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private Ulid() {}
 
-    static String next(Instant now) {
+    public static String next(Instant now) {
         byte[] bytes = new byte[16];
         long millis = now.toEpochMilli();
         for (int i = 5; i >= 0; i--) {

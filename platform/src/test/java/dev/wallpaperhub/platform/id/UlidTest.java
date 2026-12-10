@@ -1,4 +1,4 @@
-package dev.wallpaperhub.media.asset;
+package dev.wallpaperhub.platform.id;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
