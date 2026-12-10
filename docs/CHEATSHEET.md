@@ -305,7 +305,20 @@ ID=$(curl -s 'localhost:8103/api/v1/wallpapers?size=1' -H "authorization: Bearer
 curl -si localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | head -12      # ETag is the version
 ```
 
-Only `PUBLISHED` wallpapers are listed. `size=101` is `400 pagination.size-too-large`, `sort=title,asc` is `400 pagination.sort-not-allowed`, `category=PLANTS` and `minWidth=0` are named in `errors`. A wallpaper that is not published is a `404` for everybody except its author and a moderator (`.template/scripts/token.sh mod`). `POST /wallpapers` with a valid body is `501` until increment C2. With a property that the body does not have (`"foo":1`) it is `400` and `errors[0]` is `{"field":"foo","code":"UnknownProperty",...}`; the same holds for every JSON body of account (`PATCH /users/me` with `"admin":true`). Stop MongoDB (`docker stop wallpaperhub-mongo-1`) and the list is `503 upstream.unavailable` and `/health/ready` on 8193 is `DOWN`; start it again and both recover. The container names are the template's; `docker ps` shows the real ones.
+Only `PUBLISHED` wallpapers are listed. `size=101` is `400 pagination.size-too-large`, `sort=title,asc` is `400 pagination.sort-not-allowed`, `category=PLANTS` and `minWidth=0` are named in `errors`. A wallpaper that is not published is a `404` for everybody except its author and a moderator (`.template/scripts/token.sh mod`). With a property that the body does not have (`"foo":1`) it is `400` and `errors[0]` is `{"field":"foo","code":"UnknownProperty",...}`; the same holds for every JSON body of account (`PATCH /users/me` with `"admin":true`). Stop MongoDB (`docker stop wallpaperhub-mongo-1`) and the list is `503 upstream.unavailable` and `/health/ready` on 8193 is `DOWN`; start it again and both recover. The container names are the template's; `docker ps` shows the real ones.
+
+Create a wallpaper (WP-S3 C2a; needs `make run SVC=media`, `make run SVC=account` and their dependencies, and a picture):
+
+```
+TOKEN=$(.template/scripts/token.sh alice)
+# upload a picture with media first (see "Media") and wait until it is READY; ASSET is its id
+curl -si -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d "{\"assetId\":\"$ASSET\",\"title\":\"My first\",\"category\":\"NATURE\",\"tags\":[\"forest\",\"fog\",\"forest\"]}" | head -20
+# 201, Location, ETag "1"; status PUBLISHED, tags forest and fog once. The same asset again: 409 wallpaper.asset-already-used
+# the asset of another user: 403 media.asset-not-owned; an unknown id: 404 media.asset-not-found; an avatar: 409 media.asset-purpose-mismatch
+```
+
+With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work.
 
 ## The template
 

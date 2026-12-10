@@ -1,8 +1,12 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.mongodb.client.MongoDatabase;
+import dev.wallpaperhub.catalog.account.Author;
+import dev.wallpaperhub.catalog.media.MediaAsset;
+import dev.wallpaperhub.platform.problem.AppException;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -101,5 +105,38 @@ class WallpaperStoreTest {
         assertThat(alice).containsExactly(Fixtures.id(2));
         assertThat(bob).isEmpty();
         assertThat(store.favoritedBy(Fixtures.ALICE, List.of())).isEmpty();
+    }
+
+    private static Document created(int n, MediaAsset asset) {
+        String assetId = asset.id();
+        List<String> tags = List.of("fog");
+        CreateWallpaperRequest request = new CreateWallpaperRequest(assetId, "New " + n, null, tags, "NATURE");
+        Author author = new Author(Fixtures.ALICE, "alice", "Alice A.", null);
+        return WallpaperDocuments.create(Fixtures.id(n), request, tags, asset, author, Fixtures.NOW);
+    }
+
+    @Test
+    void theCollectionAcceptsAPublishedAndAPendingWallpaperAsTheServiceCreatesThem() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(10), Fixtures.ALICE, "WALLPAPER");
+        MediaAsset processing = FakeMediaClient.unfinished(Fixtures.asset(11), Fixtures.ALICE, "PROCESSING");
+
+        store.insert(created(10, ready));
+        store.insert(created(11, processing));
+
+        assertThat(store.find(Fixtures.id(10)).orElseThrow().getString("status"))
+                .isEqualTo("PUBLISHED");
+        assertThat(store.find(Fixtures.id(11)).orElseThrow().getString("status"))
+                .isEqualTo("PENDING_MEDIA");
+    }
+
+    @Test
+    void aSecondWallpaperForTheSameAssetIsAConflict() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(1), Fixtures.ALICE, "WALLPAPER");
+
+        Throwable failure = catchThrowable(() -> store.insert(created(20, ready)));
+
+        assertThat(Fixtures.status(failure)).isEqualTo(409);
+        assertThat(((AppException) failure).code()).isEqualTo("wallpaper.asset-already-used");
+        assertThat(store.find(Fixtures.id(20))).isEmpty();
     }
 }

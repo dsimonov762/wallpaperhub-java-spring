@@ -1,5 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.platform.problem.AppException;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,6 +18,16 @@ final class FakeWallpaperStore implements WallpaperStore {
 
     void add(Document document) {
         wallpapers.put(document.getString("_id"), document);
+    }
+
+    @Override
+    public void insert(Document document) {
+        boolean used = wallpapers.values().stream()
+                .anyMatch(d -> d.getString("assetId").equals(document.getString("assetId")));
+        if (used) {
+            throw AppException.conflict("wallpaper.asset-already-used");
+        }
+        add(document);
     }
 
     @Override

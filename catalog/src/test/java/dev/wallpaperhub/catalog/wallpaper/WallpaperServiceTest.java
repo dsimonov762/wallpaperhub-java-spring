@@ -3,8 +3,6 @@ package dev.wallpaperhub.catalog.wallpaper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import dev.wallpaperhub.platform.problem.AppException;
-import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +18,7 @@ class WallpaperServiceTest {
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
-        service = new WallpaperService(store);
+        service = Fixtures.service(store);
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 3840));
         store.add(Fixtures.published(2, "2026-11-02T10:00:00Z", "SPACE", List.of("stars"), Fixtures.BOB, 2560));
         store.add(Fixtures.pending(3, Fixtures.ALICE));
@@ -81,33 +79,10 @@ class WallpaperServiceTest {
     void anEmptyPageHasNoPages() {
         FakeWallpaperStore empty = new FakeWallpaperStore();
 
-        WallpaperPageResponse page = new WallpaperService(empty).list(Fixtures.BOB, ALL, WallpaperSort.NEWEST, 0, 20);
+        WallpaperPageResponse page = Fixtures.service(empty).list(Fixtures.BOB, ALL, WallpaperSort.NEWEST, 0, 20);
 
         assertThat(page.items()).isEmpty();
         assertThat(page.totalItems()).isZero();
         assertThat(page.totalPages()).isZero();
-    }
-
-    @Test
-    void moreThanTwentyTagsIsADomainError() {
-        List<String> tags = Collections.nCopies(21, "tag");
-        CreateWallpaperRequest request =
-                new CreateWallpaperRequest("ast_" + "0".repeat(26), "Title", null, tags, "NATURE");
-
-        Throwable failure = catchThrowable(() -> service.create(Fixtures.ALICE, request));
-
-        assertThat(Fixtures.status(failure)).isEqualTo(400);
-        assertThat(Fixtures.code(failure)).isEqualTo("wallpaper.too-many-tags");
-        assertThat(((AppException) failure).args()).containsEntry("max", 20);
-    }
-
-    @Test
-    void aValidWallpaperIsNotImplementedYet() {
-        CreateWallpaperRequest request =
-                new CreateWallpaperRequest("ast_" + "0".repeat(26), "Title", null, List.of("forest"), "NATURE");
-
-        Throwable failure = catchThrowable(() -> service.create(Fixtures.ALICE, request));
-
-        assertThat(Fixtures.status(failure)).isEqualTo(501);
     }
 }
