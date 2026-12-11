@@ -12,7 +12,15 @@ COPY media/pom.xml media/pom.xml
 COPY account/pom.xml account/pom.xml
 COPY catalog/pom.xml catalog/pom.xml
 # The OpenTelemetry Java agent (version: a property of the root POM) in its own layer: a code change does not download it again.
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -N dependency:copy
+# Maven Central answers 429 (too many requests) to the shared addresses of CI runners from time to time, and the wrapper downloads Maven with a
+# plain Java download that never tries again: this first step is only downloads, so it is tried again with a longer pause each time.
+RUN --mount=type=cache,target=/root/.m2 \
+    for attempt in 1 2 3 4 5; do \
+        ./mvnw -B -ntp -q -N dependency:copy && exit 0; \
+        echo "mvnw failed (attempt $attempt of 5), trying again" >&2; \
+        sleep $((attempt * 20)); \
+    done; \
+    exit 1
 COPY contracts/i18n contracts/i18n
 COPY platform/src platform/src
 COPY media/src media/src
