@@ -60,8 +60,9 @@ public final class MongoSupport {
     public static synchronized MongoDatabase freshDatabase() {
         if (mongo == null) {
             mongo = new MongoDBContainer(IMAGE);
-            // a container that starts but never answers is replaced: three attempts, two minutes each
-            mongo.withStartupAttempts(3).withStartupTimeout(Duration.ofMinutes(2));
+            // a container that starts but never answers is replaced: three attempts of 30 s each (it answers within
+            // seconds or not at all)
+            mongo.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
             mongo.start();
             client = MongoClients.create(mongo.getConnectionString());
         }

@@ -42,6 +42,9 @@ class RedisJobQueueTest {
     @BeforeAll
     static void startRedis() {
         container = new GenericContainer<>(DockerImageName.parse(IMAGE)).withExposedPorts(6379);
+        // a container whose mapped port never answers is replaced: three attempts of 30 s each (it answers within
+        // seconds or not at all)
+        container.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
         container.start();
         factory = new LettuceConnectionFactory(container.getHost(), container.getMappedPort(6379));
         factory.afterPropertiesSet();

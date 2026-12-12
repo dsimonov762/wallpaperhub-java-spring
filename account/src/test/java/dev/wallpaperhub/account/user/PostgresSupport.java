@@ -77,8 +77,9 @@ public final class PostgresSupport {
                 container.withCopyFileToContainer(
                         MountableFile.forHostPath(migration), "/docker-entrypoint-initdb.d/" + migration.getFileName());
             }
-            // a container that starts but never answers is replaced: three attempts, two minutes each
-            container.withStartupAttempts(3).withStartupTimeout(Duration.ofMinutes(2));
+            // a container that starts but never answers is replaced: three attempts of 30 s each (it answers within
+            // seconds or not at all)
+            container.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
             container.start();
             postgres = container;
         }
