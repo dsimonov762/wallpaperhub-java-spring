@@ -32,7 +32,8 @@ class RedisJobQueueTest {
     private RedisLock lock;
 
     static boolean dockerAvailable() {
-        // the first container of a JVM (Ryuk) sometimes cannot be reached for a while, and Testcontainers then says "no Docker":
+        // the first container of a JVM (Ryuk) sometimes cannot be reached for a while, and Testcontainers then says "no
+        // Docker":
         // ask again before the tests skip themselves without a word
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
