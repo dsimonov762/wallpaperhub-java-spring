@@ -63,16 +63,31 @@ class UserDeletedConsumerKafkaTest {
         if (!PostgresSupport.dockerAvailable()) {
             return;
         }
-        kafka = new ConfluentKafkaContainer(IMAGE);
-        kafka.start();
         Properties props = new Properties();
-        props.put("bootstrap.servers", kafka.getBootstrapServers());
-        try (Admin admin = Admin.create(props)) {
-            admin.createTopics(TOPICS.stream()
-                            .map(name -> new NewTopic(name, 1, (short) 1))
-                            .toList())
-                    .all()
-                    .get();
+        for (int attempt = 1; ; attempt++) {
+            kafka = new ConfluentKafkaContainer(IMAGE);
+            kafka.start();
+            props.put("bootstrap.servers", kafka.getBootstrapServers());
+            // a host port that does not answer has to fail in seconds and not write 40 MB of reconnects in a minute
+            Properties adminProps = new Properties();
+            adminProps.putAll(props);
+            adminProps.put("default.api.timeout.ms", "20000");
+            adminProps.put("request.timeout.ms", "10000");
+            adminProps.put("reconnect.backoff.ms", "500");
+            adminProps.put("reconnect.backoff.max.ms", "2000");
+            try (Admin admin = Admin.create(adminProps)) {
+                admin.createTopics(TOPICS.stream()
+                                .map(name -> new NewTopic(name, 1, (short) 1))
+                                .toList())
+                        .all()
+                        .get();
+                break;
+            } catch (ExecutionException e) {
+                kafka.stop();
+                if (attempt == 3) {
+                    throw e;
+                }
+            }
         }
         awaitWritable(props);
     }

@@ -3,6 +3,7 @@ package dev.wallpaperhub.catalog.wallpaper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mongodb.client.MongoDatabase;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -93,7 +94,7 @@ class WallpaperStoreTest {
         database.getCollection("favorites")
                 .insertOne(new Document("userId", Fixtures.ALICE)
                         .append("wallpaperId", Fixtures.id(2))
-                        .append("createdAt", new Date()));
+                        .append("createdAt", Date.from(Instant.parse("2026-11-04T10:00:00Z"))));
 
         Set<String> alice = store.favoritedBy(Fixtures.ALICE, List.of(Fixtures.id(1), Fixtures.id(2)));
         Set<String> bob = store.favoritedBy(Fixtures.BOB, List.of(Fixtures.id(1), Fixtures.id(2)));
