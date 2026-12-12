@@ -37,11 +37,24 @@ class RedisIdempotencyStoreTest {
     private RedisIdempotencyStore store;
 
     static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // the first container of a JVM (Ryuk) sometimes cannot be reached for a while, and Testcontainers then says "no Docker":
+        // ask again before the tests skip themselves without a word
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     @BeforeAll
