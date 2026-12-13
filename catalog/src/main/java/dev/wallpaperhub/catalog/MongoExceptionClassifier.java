@@ -10,7 +10,9 @@ class MongoExceptionClassifier implements ExceptionClassifier {
 
     @Override
     public AppException classify(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+        // a bounded walk: an exception that is its own cause (or a long loop of causes) must not hang a request
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
             if (cause instanceof MongoTimeoutException || cause instanceof MongoSocketException) {
                 return AppException.dependencyDown("mongodb");
             }

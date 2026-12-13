@@ -11,13 +11,16 @@ COPY media/pom.xml media/pom.xml
 # every module's POM, or Maven refuses to load the reactor (-pl media builds only media and platform, but reads them all)
 COPY account/pom.xml account/pom.xml
 COPY catalog/pom.xml catalog/pom.xml
+# Maven Central answers 429 (too many requests) to the shared addresses of CI runners for minutes at a time, and the wrapper
+# downloads Maven with a plain Java download: docker/mvnw-retry.sh tries a download problem again, through a mirror of Central.
+COPY --chmod=755 docker/mvnw-retry.sh /usr/local/bin/mvnw-retry
 # The OpenTelemetry Java agent (version: a property of the root POM) in its own layer: a code change does not download it again.
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -N dependency:copy
+RUN --mount=type=cache,target=/root/.m2 mvnw-retry -B -ntp -q -N dependency:copy
 COPY contracts/i18n contracts/i18n
 COPY platform/src platform/src
 COPY media/src media/src
 # The cache mount keeps Maven's repository between builds; the wrapper downloads Maven itself (distributionUrl in .mvn/wrapper).
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -q -pl media -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 mvnw-retry -B -ntp -q -pl media -am -DskipTests package
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 # libvips decodes and encodes the pictures (JPEG, PNG, WebP, AVIF; WP-S2 increment 3, docs/STATUS.md): the pipeline runs the vips command line tools.

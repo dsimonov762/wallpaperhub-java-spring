@@ -23,8 +23,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -46,11 +48,25 @@ class S3ObjectStorageTest {
     private static S3ObjectStorage storage;
 
     static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // the first container of a JVM (Ryuk) sometimes cannot be reached for a while, and Testcontainers then says "no
+        // Docker":
+        // ask again before the tests skip themselves without a word
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     @BeforeAll
@@ -61,6 +77,8 @@ class S3ObjectStorageTest {
                 .withCommand("server", "/data")
                 .withExposedPorts(9000)
                 .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+        // a container whose mapped port never answers is replaced: three attempts of 30 s each
+        silo.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
         silo.start();
         S3Properties properties = new S3Properties(
                 "http://" + silo.getHost() + ":" + silo.getMappedPort(9000),
@@ -74,9 +92,25 @@ class S3ObjectStorageTest {
         client = configuration.s3Client(properties);
         // here the public address is the one of the container: the test fetches the URL itself
         presigner = configuration.s3Presigner(properties, new MediaProperties(properties.endpoint() + "/public"));
-        client.createBucket(CreateBucketRequest.builder().bucket("originals").build());
-        client.createBucket(CreateBucketRequest.builder().bucket("public").build());
+        createBucket("originals");
+        createBucket("public");
         storage = new S3ObjectStorage(client, presigner, properties);
+    }
+
+    /** The first request to a server that has just started can be slower than the 6 s of the client: ask again before failing. */
+    private static void createBucket(String name) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                client.createBucket(CreateBucketRequest.builder().bucket(name).build());
+                return;
+            } catch (BucketAlreadyOwnedByYouException e) {
+                return; // an earlier attempt reached the server after all
+            } catch (SdkClientException e) {
+                if (attempt == 5) {
+                    throw e;
+                }
+            }
+        }
     }
 
     @AfterAll

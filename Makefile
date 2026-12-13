@@ -26,11 +26,15 @@ help: ## this list, then the template's
 	@echo; echo "Everything else is forwarded to the template; its targets:"
 	@scripts/template.sh ensure && $(MAKE) --no-print-directory -C $(TEMPLATE) help
 
-build: ## compile and run every test (./mvnw verify)
+build: ## compile and run every test (./mvnw verify); fails when a test was skipped (no Docker), see scripts/no-skipped.sh
+	@scripts/check-docker-ports.sh
 	$(MVNW) verify
+	@scripts/no-skipped.sh
 
-test: ## unit tests only
+test: ## unit tests only; fails when a test was skipped (no Docker), see scripts/no-skipped.sh
+	@scripts/check-docker-ports.sh
 	$(MVNW) test
+	@scripts/no-skipped.sh
 
 package: ## jars without tests
 	$(MVNW) -DskipTests package

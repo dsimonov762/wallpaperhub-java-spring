@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -11,6 +12,8 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
@@ -48,11 +51,24 @@ public final class PostgresSupport {
     }
 
     public static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // Docker Desktop sometimes answers late, and a test that finds no Docker skips itself without a word: ask again
+        // first
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     private static void start() {
@@ -63,6 +79,15 @@ public final class PostgresSupport {
                 container.withCopyFileToContainer(
                         MountableFile.forHostPath(migration), "/docker-entrypoint-initdb.d/" + migration.getFileName());
             }
+            // Testcontainers 2.0.5 calls a Postgres container started when its log says ready, without a single
+            // connection from the host: a mapped port that never listens would only show in the first test. The port is
+            // checked as well, and a container whose port does not answer is replaced by the next attempt.
+            container.waitingFor(new WaitAllStrategy()
+                    .withStrategy(Wait.forLogMessage(".*database system is ready to accept connections.*\\s", 2))
+                    .withStrategy(Wait.forListeningPort()));
+            // a container that starts but never answers is replaced: three attempts of 30 s each (it answers within
+            // seconds or not at all)
+            container.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
             container.start();
             postgres = container;
         }
