@@ -32,16 +32,33 @@ class RedisJobQueueTest {
     private RedisLock lock;
 
     static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // the first container of a JVM (Ryuk) sometimes cannot be reached for a while, and Testcontainers then says "no
+        // Docker":
+        // ask again before the tests skip themselves without a word
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     @BeforeAll
     static void startRedis() {
         container = new GenericContainer<>(DockerImageName.parse(IMAGE)).withExposedPorts(6379);
+        // a container whose mapped port never answers is replaced: three attempts of 30 s each (it answers within
+        // seconds or not at all)
+        container.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
         container.start();
         factory = new LettuceConnectionFactory(container.getHost(), container.getMappedPort(6379));
         factory.afterPropertiesSet();

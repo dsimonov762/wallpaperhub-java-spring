@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.bson.Document;
 import org.testcontainers.DockerClientFactory;
@@ -35,17 +36,33 @@ public final class MongoSupport {
     private MongoSupport() {}
 
     public static boolean dockerAvailable() {
-        try {
-            return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
-            return false;
+        // Docker Desktop sometimes answers late, and a test that finds no Docker skips itself without a word: ask again
+        // first
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // not available this time
+            }
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
+        return false;
     }
 
     /** A database with the collections of the contract, empty: it is made again for every call. */
     public static synchronized MongoDatabase freshDatabase() {
         if (mongo == null) {
             mongo = new MongoDBContainer(IMAGE);
+            // a container that starts but never answers is replaced: three attempts of 30 s each (it answers within
+            // seconds or not at all)
+            mongo.withStartupAttempts(3).withStartupTimeout(Duration.ofSeconds(30));
             mongo.start();
             client = MongoClients.create(mongo.getConnectionString());
         }
