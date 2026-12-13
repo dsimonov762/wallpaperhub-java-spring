@@ -60,7 +60,8 @@ class IdempotentWallpapersTest {
 
         assertThat(second.getStatusCode().value()).isEqualTo(201);
         assertThat(second.getBody()).isEqualTo(first.getBody());
-        assertThat(second.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(second.getHeaders().getLocation())
+                .isEqualTo(first.getHeaders().getLocation());
         assertThat(second.getHeaders().getFirst(HttpHeaders.ETAG)).isEqualTo("\"1\"");
         assertThat(store.wallpapers).hasSize(1);
         assertThat(media.lookups).isEqualTo(1);

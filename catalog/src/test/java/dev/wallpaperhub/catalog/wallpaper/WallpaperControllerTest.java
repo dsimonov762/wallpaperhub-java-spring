@@ -148,6 +148,7 @@ class WallpaperControllerTest {
         ResponseEntity<WallpaperResponse> second = controller.create(alice, request, "key-1");
 
         assertThat(second.getBody()).isEqualTo(first.getBody());
-        assertThat(second.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(second.getHeaders().getLocation())
+                .isEqualTo(first.getHeaders().getLocation());
     }
 }

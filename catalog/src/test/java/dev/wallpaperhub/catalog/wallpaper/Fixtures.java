@@ -27,7 +27,8 @@ final class Fixtures {
 
     /** The creation with the key of the caller, against an idempotency store in memory. */
     static IdempotentWallpapers idempotent(WallpaperService service) {
-        return new IdempotentWallpapers(service, new FakeIdempotency(), JsonMapper.builder().build());
+        return new IdempotentWallpapers(
+                service, new FakeIdempotency(), JsonMapper.builder().build());
     }
 
     static Clock clock() {
