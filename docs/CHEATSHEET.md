@@ -318,7 +318,7 @@ curl -si -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOK
 # the asset of another user: 403 media.asset-not-owned; an unknown id: 404 media.asset-not-found; an avatar: 409 media.asset-purpose-mismatch
 ```
 
-With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work.
+With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work. With media stopped the answer is the same `503`; on Docker Desktop the first one takes about 4 s (the name `media` is no longer resolved), the next ones are fast.
 
 ## The template
 
