@@ -7,6 +7,14 @@ spring:
       fail-on-unknown-properties: true   # the request schemas say additionalProperties: false: a misspelt field is a 400, not a silent no-op (answers of other services are read as maps)
 
 catalog:
+  oidc:                              # the identity of the service itself for calls to media and account (client credentials)
+    token-uri: ${OIDC_TOKEN_URI}
+    client-id: ${OIDC_CLIENT_ID}
+    client-secret: ${OIDC_CLIENT_SECRET}   # never logged
+  media:
+    base-url: ${MEDIA_BASE_URL}
+  account:
+    grpc-addr: ${ACCOUNT_GRPC_ADDR}  # host:port of the AccountService (container port 9090)
   mongo:
     uri: ${MONGO_URI}               # carries the password: never logged
     database: ${MONGO_DATABASE}

@@ -1,8 +1,15 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.account.Author;
+import dev.wallpaperhub.catalog.account.AuthorLookup;
+import dev.wallpaperhub.catalog.media.MediaAsset;
+import dev.wallpaperhub.catalog.media.MediaClient;
+import dev.wallpaperhub.platform.id.Ulid;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
 import org.springframework.stereotype.Service;
@@ -14,9 +21,15 @@ class WallpaperService {
     static final int MAX_TAGS = 20;
 
     private final WallpaperStore store;
+    private final MediaClient media;
+    private final AuthorLookup authors;
+    private final Clock clock;
 
-    WallpaperService(WallpaperStore store) {
+    WallpaperService(WallpaperStore store, MediaClient media, AuthorLookup authors, Clock clock) {
         this.store = store;
+        this.media = media;
+        this.authors = authors;
+        this.clock = clock;
     }
 
     /**
@@ -45,12 +58,34 @@ class WallpaperService {
         return new WallpaperPageResponse(items, page, size, slice.total(), totalPages);
     }
 
-    /** The body is valid here; saving it needs the media check of the next increment, so for now the answer is 501. */
+    /**
+     * Creates a wallpaper for an asset of the caller (README 4.1): more than 20 tags is refused; the asset must exist in media, be the
+     * caller's, have been uploaded for a wallpaper and not be rejected; the author snapshot comes from account. One asset gives one
+     * wallpaper: the unique index of the collection refuses a second one with {@code wallpaper.asset-already-used}.
+     */
     WallpaperView create(String callerId, CreateWallpaperRequest request) {
-        List<String> tags = Optional.ofNullable(request.tags()).orElse(List.of());
-        if (tags.size() > MAX_TAGS) {
+        if (request.tags() != null && request.tags().size() > MAX_TAGS) {
             throw AppException.validation("wallpaper.too-many-tags", "max", MAX_TAGS);
         }
-        throw AppException.notImplemented();
+        List<String> tags = request.tags() == null ? List.of() : List.copyOf(new LinkedHashSet<>(request.tags()));
+        MediaAsset asset = media.asset(request.assetId());
+        if (!callerId.equalsIgnoreCase(asset.ownerId())) {
+            throw AppException.forbidden("media.asset-not-owned");
+        }
+        if (!"WALLPAPER".equals(asset.purpose())) {
+            throw AppException.conflict("media.asset-purpose-mismatch");
+        }
+        if (asset.rejected()) {
+            throw AppException.conflict("media.asset-rejected");
+        }
+        if (asset.ready() && (asset.width() == null || asset.height() == null)) {
+            // media says READY and has no size: media is broken, not the caller
+            throw AppException.dependencyDown("media");
+        }
+        Author author = authors.find(callerId);
+        Instant now = clock.instant();
+        Document document = WallpaperDocuments.create("wp_" + Ulid.next(now), request, tags, asset, author, now);
+        store.insert(document);
+        return WallpaperMapper.view(document, false);
     }
 }
