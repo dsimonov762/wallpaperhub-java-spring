@@ -1,19 +1,12 @@
 package dev.wallpaperhub.account.user;
 
-import dev.wallpaperhub.platform.idempotency.Claim;
 import dev.wallpaperhub.platform.idempotency.IdempotencyKey;
 import dev.wallpaperhub.platform.idempotency.IdempotencyStore;
+import dev.wallpaperhub.platform.idempotency.IdempotentOperation;
 import dev.wallpaperhub.platform.idempotency.StoredResponse;
-import dev.wallpaperhub.platform.problem.AppException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -32,52 +25,31 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class IdempotentRegistrations {
 
-    private static final Logger LOG = LoggerFactory.getLogger(IdempotentRegistrations.class);
-
     private final RegistrationService registrations;
-    private final IdempotencyStore store;
+    private final IdempotentOperation idempotent;
     private final JsonMapper mapper;
 
     IdempotentRegistrations(RegistrationService registrations, IdempotencyStore store, JsonMapper mapper) {
         this.registrations = registrations;
-        this.store = store;
+        this.idempotent = new IdempotentOperation(store);
         this.mapper = mapper;
     }
 
     ResponseEntity<UserResponse> register(RegistrationRequest request, String key) {
-        if (key == null) {
-            return created(registrations.register(request));
-        }
-        Claim claim = store.claim(IdempotencyKey.ANONYMOUS, key, requestHash(request));
-        if (claim.outcome() == Claim.Outcome.REPLAY) {
-            return replay(claim.response());
-        }
-        if (claim.outcome() == Claim.Outcome.REUSED) {
-            throw AppException.conflict("idempotency.key-reused");
-        }
-        if (claim.outcome() == Claim.Outcome.IN_PROGRESS) {
-            throw AppException.conflict("idempotency.in-progress");
-        }
-        ResponseEntity<UserResponse> answer;
-        try {
-            answer = created(registrations.register(request));
-        } catch (RuntimeException e) {
-            release(key);
-            throw e;
-        }
-        try {
-            String location = answer.getHeaders().getFirst(HttpHeaders.LOCATION);
-            String etag = answer.getHeaders().getFirst(HttpHeaders.ETAG);
-            Map<String, String> headers = Map.of(HttpHeaders.LOCATION, location, HttpHeaders.ETAG, etag);
-            String body = mapper.writeValueAsString(answer.getBody());
-            store.complete(IdempotencyKey.ANONYMOUS, key, new StoredResponse(201, headers, body));
-        } catch (RuntimeException e) {
-            // the account exists and the client must get its 201. A retry within the 60 s that the key still has is
-            // answered
-            // 409 in-progress; a later one is answered 409 user.username-taken.
-            LOG.warn("the response of a registration could not be stored for its Idempotency-Key", e);
-        }
-        return answer;
+        return idempotent.run(
+                IdempotencyKey.ANONYMOUS,
+                key,
+                () -> requestHash(request),
+                () -> created(registrations.register(request)),
+                this::remember,
+                this::replay);
+    }
+
+    private StoredResponse remember(ResponseEntity<UserResponse> answer) {
+        String location = answer.getHeaders().getFirst(HttpHeaders.LOCATION);
+        String etag = answer.getHeaders().getFirst(HttpHeaders.ETAG);
+        Map<String, String> headers = Map.of(HttpHeaders.LOCATION, location, HttpHeaders.ETAG, etag);
+        return new StoredResponse(201, headers, mapper.writeValueAsString(answer.getBody()));
     }
 
     private static ResponseEntity<UserResponse> created(UserEntity user) {
@@ -92,14 +64,6 @@ class IdempotentRegistrations {
                 .body(mapper.readValue(response.body(), UserResponse.class));
     }
 
-    private void release(String key) {
-        try {
-            store.release(IdempotencyKey.ANONYMOUS, key);
-        } catch (RuntimeException e) {
-            LOG.warn("an Idempotency-Key could not be given back; it expires by itself in 60 s", e);
-        }
-    }
-
     /** The identity of the request: what it asks for, without the password. */
     static String requestHash(RegistrationRequest request) {
         String identity = String.join(
@@ -109,11 +73,6 @@ class IdempotentRegistrations {
                 request.email().toLowerCase(Locale.ROOT),
                 request.displayName(),
                 String.valueOf(request.locale()));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is part of every Java platform", e);
-        }
+        return IdempotencyKey.requestHash(identity);
     }
 }

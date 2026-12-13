@@ -5,13 +5,13 @@ import dev.wallpaperhub.media.pipeline.JobQueue;
 import dev.wallpaperhub.media.storage.Bucket;
 import dev.wallpaperhub.media.storage.ObjectStorage;
 import dev.wallpaperhub.platform.id.Ulid;
-import dev.wallpaperhub.platform.idempotency.Claim;
+import dev.wallpaperhub.platform.idempotency.IdempotencyKey;
 import dev.wallpaperhub.platform.idempotency.IdempotencyStore;
+import dev.wallpaperhub.platform.idempotency.IdempotentOperation;
 import dev.wallpaperhub.platform.idempotency.StoredResponse;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -20,6 +20,7 @@ import java.time.ZonedDateTime;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,7 @@ class UploadService {
     private final MediaRepository repository;
     private final ObjectStorage storage;
     private final Clock clock;
-    private final IdempotencyStore idempotency;
+    private final IdempotentOperation idempotent;
     private final JsonMapper mapper;
     private final JobQueue queue;
     private final MediaMetrics metrics;
@@ -57,7 +58,7 @@ class UploadService {
         this.repository = repository;
         this.storage = storage;
         this.clock = clock;
-        this.idempotency = idempotency;
+        this.idempotent = new IdempotentOperation(idempotency);
         this.mapper = mapper;
         this.queue = queue;
         this.metrics = metrics;
@@ -84,53 +85,21 @@ class UploadService {
             throw e;
         }
         String contentHash = sha256(content);
-        if (idempotencyKey == null) {
-            return store(owner, purpose, content, format, contentHash);
-        }
-
-        String principal = owner.toString();
         // the request is identified by what it asks for: the method and path, the purpose, and the content of the file
-        String requestHash =
-                sha256(("POST /api/v1/media " + purpose.name() + " " + contentHash).getBytes(StandardCharsets.UTF_8));
-        Claim claim = idempotency.claim(principal, idempotencyKey, requestHash);
-        if (claim.outcome() == Claim.Outcome.REPLAY) {
-            return mapper.readValue(claim.response().body(), UploadAccepted.class);
-        }
-        if (claim.outcome() == Claim.Outcome.REUSED) {
-            throw AppException.conflict("idempotency.key-reused");
-        }
-        if (claim.outcome() == Claim.Outcome.IN_PROGRESS) {
-            throw AppException.conflict("idempotency.in-progress");
-        }
-        UploadAccepted accepted;
-        try {
-            accepted = store(owner, purpose, content, format, contentHash);
-        } catch (RuntimeException e) {
-            release(principal, idempotencyKey);
-            throw e;
-        }
-        try {
-            idempotency.complete(
-                    principal,
-                    idempotencyKey,
-                    new StoredResponse(
-                            202,
-                            Map.of("Location", "/api/v1/media/" + accepted.assetId()),
-                            mapper.writeValueAsString(accepted)));
-        } catch (RuntimeException e) {
-            // the upload is done and the client must get its 202. A retry within the 60 s the key still has is answered
-            // 409 in-progress; a later one stores a second asset.
-            LOG.warn("the response of an accepted upload could not be stored for its Idempotency-Key", e);
-        }
-        return accepted;
+        Supplier<String> requestHash =
+                () -> IdempotencyKey.requestHash("POST /api/v1/media " + purpose.name() + " " + contentHash);
+        return idempotent.run(
+                owner.toString(),
+                idempotencyKey,
+                requestHash,
+                () -> store(owner, purpose, content, format, contentHash),
+                this::remember,
+                response -> mapper.readValue(response.body(), UploadAccepted.class));
     }
 
-    private void release(String principal, String key) {
-        try {
-            idempotency.release(principal, key);
-        } catch (RuntimeException e) {
-            LOG.warn("an Idempotency-Key could not be given back; it expires by itself in 60 s", e);
-        }
+    private StoredResponse remember(UploadAccepted accepted) {
+        Map<String, String> headers = Map.of("Location", "/api/v1/media/" + accepted.assetId());
+        return new StoredResponse(202, headers, mapper.writeValueAsString(accepted));
     }
 
     private UploadAccepted store(UUID owner, Purpose purpose, byte[] content, ImageFormat format, String contentHash) {

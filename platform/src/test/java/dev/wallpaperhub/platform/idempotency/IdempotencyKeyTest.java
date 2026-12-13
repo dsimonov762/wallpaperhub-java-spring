@@ -24,4 +24,10 @@ class IdempotencyKeyTest {
         assertThat(IdempotencyKey.isValid("line\nbreak")).isFalse();
         assertThat(IdempotencyKey.isValid("k:ey")).isFalse();
     }
+
+    @Test
+    void theHashOfARequestIsTheSha256InHex() {
+        assertThat(IdempotencyKey.requestHash("abc"))
+                .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
 }
