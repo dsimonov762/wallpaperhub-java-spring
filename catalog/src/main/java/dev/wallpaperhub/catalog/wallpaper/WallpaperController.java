@@ -1,11 +1,11 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.platform.idempotency.IdempotencyKey;
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
 import dev.wallpaperhub.platform.web.Pagination;
 import jakarta.validation.Valid;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,9 +36,11 @@ class WallpaperController {
     private static final List<String> MODERATOR_ROLES = List.of("ROLE_MODERATOR", "ROLE_ADMIN");
 
     private final WallpaperService service;
+    private final IdempotentWallpapers creations;
 
-    WallpaperController(WallpaperService service) {
+    WallpaperController(WallpaperService service, IdempotentWallpapers creations) {
         this.service = service;
+        this.creations = creations;
     }
 
     @GetMapping
@@ -97,12 +100,13 @@ class WallpaperController {
 
     @PostMapping
     ResponseEntity<WallpaperResponse> create(
-            Authentication authentication, @Valid @RequestBody CreateWallpaperRequest request) {
-        WallpaperView view = service.create(callerId(authentication), request);
-        URI location = URI.create("/api/v1/wallpapers/" + view.wallpaper().id());
-        return ResponseEntity.created(location)
-                .eTag(Long.toString(view.version()))
-                .body(view.wallpaper());
+            Authentication authentication,
+            @Valid @RequestBody CreateWallpaperRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        if (idempotencyKey != null && !IdempotencyKey.isValid(idempotencyKey)) {
+            throw new ValidationFailedException(List.of(new Issue("Idempotency-Key", "Pattern")));
+        }
+        return creations.create(callerId(authentication), request, idempotencyKey);
     }
 
     /** The {@code sub} of the token is the user id; a subject that is not a UUID owns and favorites nothing. */

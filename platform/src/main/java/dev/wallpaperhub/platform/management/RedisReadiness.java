@@ -1,20 +1,18 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.management;
 
-import dev.wallpaperhub.platform.management.ReadinessCheck;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * Redis has been reachable at least once (SERVICE-SPEC section 2), like the signing keys. After that a Redis that goes away does not
- * take the service out of rotation: reads and uploads without an {@code Idempotency-Key} do not need it.
+ * take the service out of rotation: what needs Redis says so by itself (a request with an {@code Idempotency-Key} is a 503), the rest
+ * keeps working. Each service declares the bean.
  */
-@Component
-class RedisReadiness implements ReadinessCheck {
+public final class RedisReadiness implements ReadinessCheck {
 
     private final StringRedisTemplate redis;
     private volatile boolean reached;
 
-    RedisReadiness(StringRedisTemplate redis) {
+    public RedisReadiness(StringRedisTemplate redis) {
         this.redis = redis;
     }
 

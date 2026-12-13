@@ -318,6 +318,16 @@ curl -si -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOK
 # the asset of another user: 403 media.asset-not-owned; an unknown id: 404 media.asset-not-found; an avatar: 409 media.asset-purpose-mismatch
 ```
 
+The same create with an `Idempotency-Key` (WP-S3 C2b; needs Redis, which `make up` starts):
+
+```
+K=$(uuidgen)
+for i in 1 2; do curl -si -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOKEN" -H "Idempotency-Key: $K" \
+  -H 'content-type: application/json' -d "{\"assetId\":\"$ASSET\",\"title\":\"My first\",\"category\":\"NATURE\"}" | grep -E "^HTTP|^location|\"id\""; done
+# both 201, the same Location and id; GET /wallpapers shows one wallpaper. The same K with another title: 409 idempotency.key-reused
+# a key with a space: 400; docker exec wallpaperhub-redis-1 redis-cli hgetall "idem:catalog:<your user id>:$K" shows the stored answer
+```
+
 With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work. With media stopped the answer is the same `503`; on Docker Desktop the first one takes about 4 s (the name `media` is no longer resolved), the next ones are fast.
 
 ## The template
