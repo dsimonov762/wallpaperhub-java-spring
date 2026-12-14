@@ -259,7 +259,7 @@ docker exec wallpaperhub-redis-1 redis-cli --scan --pattern "dedup:media:*"   # 
 # to see a retry: stop Silo (the storage), delete a user who has assets, start Silo again within a minute
 ```
 
-A record in `.dlq` carries the headers `source-topic` and `error`; an event that is not valid Avro of a registered schema goes there straight away.
+A record in `.dlq` carries the headers `source-topic`, `error` and `consumer-group` (the service that gave up; each service that reads the topic has its own record); an event that is not valid Avro of a registered schema goes there straight away.
 
 Orphan objects (WP-S2 increment 3b): an hourly job removes objects that no row points to. It only touches objects older than an hour whose key looks like `{avatar|banner|wallpaper}/{yyyy}/{mm}/ast_{26 characters}/{name}.{ext}`, so the quick check is the unit test `OrphanObjectsJobTest`. To see the job at work in the stack, upload a file the service did not write under `wallpaper/2026/12/ast_00000000000000000000000000/original.png` (Silo console, bucket `wallpaperhub-originals`), leave the service running, and after the first run that happens more than an hour later (runs are 10 minutes after the start and then hourly) the file is gone and the log says `orphan objects: 1 found, 1 removed`. Objects with another key layout are never removed.
 
@@ -326,6 +326,19 @@ for i in 1 2; do curl -si -X POST localhost:8103/api/v1/wallpapers -H "authoriza
   -H 'content-type: application/json' -d "{\"assetId\":\"$ASSET\",\"title\":\"My first\",\"category\":\"NATURE\"}" | grep -E "^HTTP|^location|\"id\""; done
 # both 201, the same Location and id; GET /wallpapers shows one wallpaper. The same K with another title: 409 idempotency.key-reused
 # a key with a space: 400; docker exec wallpaperhub-redis-1 redis-cli hgetall "idem:catalog:<your user id>:$K" shows the stored answer
+```
+
+A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
+
+```
+# upload a picture (see "Media") and create the wallpaper at once, before the pipeline is done (a second or two for a small picture)
+curl -s -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d "{\"assetId\":\"$ASSET\",\"title\":\"Waiting\",\"category\":\"NATURE\"}" | jq '{id, status, variants: (.variants|length)}'
+# PENDING_MEDIA with no variants (if it is PUBLISHED already the pipeline was faster: upload a new picture and be quicker)
+sleep 3; curl -s localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | jq '{status, variants: (.variants|length), dimensions}'
+# PUBLISHED with variants and dimensions; ETag is now "2"; the wallpaper is in GET /wallpapers
+# a picture that media refuses (see 30-media-rejection, for example a file that is too small): the wallpaper becomes REJECTED
+# the dead-letter topic of a bad event: media.asset.processed.v1.dlq (Kafka UI or kafka-console-consumer)
 ```
 
 With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work. With media stopped the answer is the same `503`; on Docker Desktop the first one takes about 4 s (the name `media` is no longer resolved), the next ones are fast.

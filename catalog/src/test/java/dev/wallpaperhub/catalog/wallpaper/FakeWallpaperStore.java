@@ -1,7 +1,9 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.util.Collection;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +30,35 @@ final class FakeWallpaperStore implements WallpaperStore {
             throw AppException.conflict("wallpaper.asset-already-used");
         }
         add(document);
+    }
+
+    @Override
+    public Optional<Document> publishPending(String assetId, MediaAsset asset, Date now) {
+        Document found = pending(assetId);
+        if (found == null) {
+            return Optional.empty();
+        }
+        found.putAll(WallpaperDocuments.mediaFields(asset));
+        return Optional.of(changed(found, "PUBLISHED", now));
+    }
+
+    @Override
+    public Optional<Document> rejectPending(String assetId, Date now) {
+        Document found = pending(assetId);
+        return found == null ? Optional.empty() : Optional.of(changed(found, "REJECTED", now));
+    }
+
+    private Document pending(String assetId) {
+        return wallpapers.values().stream()
+                .filter(d -> d.getString("assetId").equals(assetId) && "PENDING_MEDIA".equals(d.getString("status")))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Document changed(Document wallpaper, String status, Date now) {
+        wallpaper.append("status", status).append("updatedAt", now);
+        wallpaper.append("version", wallpaper.getInteger("version") + 1);
+        return wallpaper;
     }
 
     @Override

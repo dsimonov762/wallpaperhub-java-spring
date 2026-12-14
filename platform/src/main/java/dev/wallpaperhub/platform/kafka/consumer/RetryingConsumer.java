@@ -39,8 +39,16 @@ import org.springframework.context.SmartLifecycle;
  * </ul>
  * A retry record that is not due yet makes the thread wait (the delays are seconds, far below {@code max.poll.interval.ms}). If even the hand-over fails (Kafka is
  * away), nothing is committed, the consumer goes back to its last committed offsets and tries again a few seconds later.
+ *
+ * <p>The retry topics are shared: every service that reads a base topic (account and catalog both read {@code media.asset.processed.v1}) also reads its
+ * {@code .retry.1} and {@code .retry.2}, each in its own group. A record that is handed on therefore carries the group that failed in a
+ * {@value #GROUP_HEADER} header, and the other groups leave it alone: a failure of one service is retried by that service only. A retry record without the
+ * header (written before it existed) is still tried by every group.
  */
 public class RetryingConsumer implements SmartLifecycle {
+
+    /** The header of a retry or dead-letter record that names the consumer group that failed with it. */
+    static final String GROUP_HEADER = "consumer-group";
 
     private static final Logger LOG = LoggerFactory.getLogger(RetryingConsumer.class);
     private static final int LAST_RETRY = 2;
@@ -213,6 +221,14 @@ public class RetryingConsumer implements SmartLifecycle {
     /** One record: handled, or handed on to a retry or the dead-letter topic. Throws only when even that did not work. */
     void process(ConsumerRecord<byte[], byte[]> record) throws InterruptedException {
         Map<String, String> headers = headers(record);
+        if (isRetryOfAnotherGroup(record.topic(), headers)) {
+            LOG.debug(
+                    "a record of {} is a retry of the group {}, not of {}",
+                    record.topic(),
+                    headers.get(GROUP_HEADER),
+                    settings.groupId());
+            return;
+        }
         waitUntilDue(headers);
         try {
             handler.handle(baseOf(record.topic()), record.value(), headers.get("event-id"));
@@ -231,6 +247,15 @@ public class RetryingConsumer implements SmartLifecycle {
             }
         }
         return headers;
+    }
+
+    /** A retry belongs to the group that failed; the other groups that read the same topics skip it. A base topic record is always for everyone. */
+    private boolean isRetryOfAnotherGroup(String topic, Map<String, String> headers) {
+        if (levelOf(topic) == 0) {
+            return false;
+        }
+        String group = headers.get(GROUP_HEADER);
+        return group != null && !group.equals(settings.groupId());
     }
 
     private void waitUntilDue(Map<String, String> headers) throws InterruptedException {
@@ -269,6 +294,7 @@ public class RetryingConsumer implements SmartLifecycle {
         }
         headers.put("source-topic", record.topic());
         headers.put("error", describe(failure));
+        headers.put(GROUP_HEADER, settings.groupId());
         String key = record.key() == null ? null : new String(record.key(), StandardCharsets.UTF_8);
         try {
             publisher

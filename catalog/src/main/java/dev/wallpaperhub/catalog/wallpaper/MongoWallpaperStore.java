@@ -5,11 +5,16 @@ import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
 import com.mongodb.client.model.Projections;
+import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.Updates;
+import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +56,30 @@ class MongoWallpaperStore implements WallpaperStore {
             }
             throw e;
         }
+    }
+
+    @Override
+    public Optional<Document> publishPending(String assetId, MediaAsset asset, Date now) {
+        Document media = WallpaperDocuments.mediaFields(asset);
+        List<Bson> changes = new ArrayList<>();
+        changes.add(Updates.set("status", "PUBLISHED"));
+        media.forEach((field, value) -> changes.add(Updates.set(field, value)));
+        return pending(assetId, now, changes);
+    }
+
+    @Override
+    public Optional<Document> rejectPending(String assetId, Date now) {
+        return pending(assetId, now, List.of(Updates.set("status", "REJECTED")));
+    }
+
+    /** One atomic step: only a wallpaper that is still PENDING_MEDIA changes, however many events or requests meet here. */
+    private Optional<Document> pending(String assetId, Date now, List<Bson> changes) {
+        List<Bson> all = new ArrayList<>(changes);
+        all.add(Updates.set("updatedAt", now));
+        all.add(Updates.inc("version", 1));
+        Bson filter = Filters.and(Filters.eq("assetId", assetId), Filters.eq("status", "PENDING_MEDIA"));
+        FindOneAndUpdateOptions options = new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER);
+        return Optional.ofNullable(wallpapers.findOneAndUpdate(filter, Updates.combine(all), options));
     }
 
     @Override

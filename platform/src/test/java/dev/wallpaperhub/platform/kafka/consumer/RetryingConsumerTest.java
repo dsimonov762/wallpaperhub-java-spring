@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import java.nio.charset.StandardCharsets;
@@ -68,16 +69,21 @@ class RetryingConsumerTest {
     void setUp() {
         handler = mock(EventHandler.class);
         publisher = new RecordingPublisher();
+        consumer = consumerOf("media", handler);
+    }
+
+    /** A consumer of a group, handing on to the shared recording publisher. */
+    private RetryingConsumer consumerOf(String group, EventHandler groupHandler) {
         ConsumerSettings settings = new ConsumerSettings(
                 "kafka:29092",
-                "media",
-                "media-user-deleted",
+                group,
+                group + "-user-deleted",
                 List.of(TOPIC),
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(30),
                 Duration.ofSeconds(1));
-        LagListener ignored = (group, topic, messages) -> {};
-        consumer = new RetryingConsumer(settings, handler, publisher, Clock.fixed(NOW, ZoneOffset.UTC), ignored);
+        LagListener ignored = (consumerGroup, topic, messages) -> {};
+        return new RetryingConsumer(settings, groupHandler, publisher, Clock.fixed(NOW, ZoneOffset.UTC), ignored);
     }
 
     private static ConsumerRecord<byte[], byte[]> record(String topic, String retryAfter) {
@@ -87,6 +93,20 @@ class RetryingConsumerTest {
         if (retryAfter != null) {
             record.headers().add("retry-after", retryAfter.getBytes(StandardCharsets.UTF_8));
         }
+        return record;
+    }
+
+    private static ConsumerRecord<byte[], byte[]> recordOfGroup(String topic, String group) {
+        ConsumerRecord<byte[], byte[]> record = record(topic, null);
+        record.headers().add("consumer-group", group.getBytes(StandardCharsets.UTF_8));
+        return record;
+    }
+
+    /** What a consumer of the retry topic gets when the broker delivers a record that was handed on. */
+    private static ConsumerRecord<byte[], byte[]> delivered(Sent sent) {
+        ConsumerRecord<byte[], byte[]> record =
+                new ConsumerRecord<>(sent.topic(), 0, 0L, sent.key().getBytes(StandardCharsets.UTF_8), sent.value());
+        sent.headers().forEach((name, value) -> record.headers().add(name, value.getBytes(StandardCharsets.UTF_8)));
         return record;
     }
 
@@ -124,6 +144,7 @@ class RetryingConsumerTest {
                 .containsEntry("event-id", "evt-1")
                 .containsEntry("retry-after", Long.toString(NOW.plusSeconds(5).toEpochMilli()))
                 .containsEntry("source-topic", TOPIC)
+                .containsEntry("consumer-group", "media")
                 .containsKey("error");
     }
 
@@ -158,7 +179,69 @@ class RetryingConsumerTest {
 
         assertThat(publisher.sent).hasSize(1);
         assertThat(publisher.sent.get(0).topic()).isEqualTo(TOPIC + ".dlq");
-        assertThat(publisher.sent.get(0).headers()).containsEntry("source-topic", TOPIC);
+        assertThat(publisher.sent.get(0).headers())
+                .containsEntry("source-topic", TOPIC)
+                .containsEntry("consumer-group", "media");
+    }
+
+    @Test
+    void aRetryOfAnotherGroupIsLeftAlone() throws InterruptedException {
+        consumer.process(recordOfGroup(TOPIC + ".retry.1", "account"));
+
+        verifyNoInteractions(handler);
+        assertThat(publisher.sent).isEmpty();
+    }
+
+    @Test
+    void aRetryOfTheSameGroupIsHandled() throws InterruptedException {
+        consumer.process(recordOfGroup(TOPIC + ".retry.2", "media"));
+
+        verify(handler).handle(TOPIC, VALUE, "evt-1");
+    }
+
+    @Test
+    void aRetryWithoutAGroupIsHandledByEveryGroup() throws InterruptedException {
+        consumer.process(record(TOPIC + ".retry.1", null));
+
+        verify(handler).handle(TOPIC, VALUE, "evt-1");
+    }
+
+    @Test
+    void aRecordOfTheBaseTopicIsHandledWhateverItsHeaderSays() throws InterruptedException {
+        consumer.process(recordOfGroup(TOPIC, "account"));
+
+        verify(handler).handle(TOPIC, VALUE, "evt-1");
+    }
+
+    @Test
+    void theGroupThatFailedStaysTheSameFromOneRetryToTheNext() throws InterruptedException {
+        handlerFailsWith(new RetryableException("storage is down", new IllegalStateException("x")));
+
+        consumer.process(recordOfGroup(TOPIC + ".retry.1", "media"));
+
+        assertThat(publisher.sent).hasSize(1);
+        assertThat(publisher.sent.get(0).topic()).isEqualTo(TOPIC + ".retry.2");
+        assertThat(publisher.sent.get(0).headers()).containsEntry("consumer-group", "media");
+    }
+
+    @Test
+    void aFailureOfOneGroupIsRetriedByThatGroupOnlyAndEndsInOneDeadLetterRecord() throws InterruptedException {
+        EventHandler accountHandler = mock(EventHandler.class);
+        RetryingConsumer account = consumerOf("account", accountHandler);
+        handlerFailsWith(new RetryableException("storage is down", new IllegalStateException("x")));
+
+        consumer.process(record(TOPIC, null)); // media fails: retry.1
+        Sent firstRetry = publisher.sent.get(0);
+        account.process(delivered(firstRetry)); // account reads the same retry topic and leaves it alone
+        consumer.process(delivered(firstRetry)); // media fails again: retry.2
+        Sent secondRetry = publisher.sent.get(1);
+        account.process(delivered(secondRetry));
+        consumer.process(delivered(secondRetry)); // media fails for the last time: dead letter
+
+        verifyNoInteractions(accountHandler);
+        assertThat(publisher.sent)
+                .extracting(Sent::topic)
+                .containsExactly(TOPIC + ".retry.1", TOPIC + ".retry.2", TOPIC + ".dlq");
     }
 
     @Test

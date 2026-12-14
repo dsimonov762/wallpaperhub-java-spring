@@ -8,10 +8,13 @@ import dev.wallpaperhub.platform.id.Ulid;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** What the catalog does with its wallpapers. */
@@ -19,6 +22,8 @@ import org.springframework.stereotype.Service;
 class WallpaperService {
 
     static final int MAX_TAGS = 20;
+
+    private static final Logger LOG = LoggerFactory.getLogger(WallpaperService.class);
 
     private final WallpaperStore store;
     private final MediaClient media;
@@ -86,6 +91,46 @@ class WallpaperService {
         Instant now = clock.instant();
         Document document = WallpaperDocuments.create("wp_" + Ulid.next(now), request, tags, asset, author, now);
         store.insert(document);
+        if (!asset.ready() && !asset.rejected()) {
+            document = settled(document, request.assetId());
+        }
         return WallpaperMapper.view(document, false);
+    }
+
+    /**
+     * The event of media can overtake the wallpaper: the asset was still processing when it was read, and finished before the wallpaper
+     * was saved, so the consumer found nothing to change. One more look after the insert closes that gap (the step is conditional,
+     * so it cannot clash with the consumer). A media that does not answer now is not an error of the request: the wallpaper exists.
+     */
+    private Document settled(Document saved, String assetId) {
+        try {
+            MediaAsset now = media.asset(assetId);
+            Instant at = clock.instant();
+            if (now.ready() && now.width() != null && now.height() != null) {
+                return store.publishPending(assetId, now, Date.from(at)).orElse(saved);
+            }
+            if (now.rejected()) {
+                return store.rejectPending(assetId, Date.from(at)).orElse(saved);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("the asset {} could not be looked at again after the wallpaper was saved", assetId, e);
+        }
+        return saved;
+    }
+
+    /**
+     * media.asset.processed.v1 (README 4.1 step 7): the wallpaper of the asset, if it is waiting for media, becomes {@code PUBLISHED}.
+     *
+     * @return whether a wallpaper changed; false for an asset that has no wallpaper yet (the creation will see it READY) or whose
+     *     wallpaper was changed already
+     */
+    boolean mediaProcessed(MediaAsset asset) {
+        return store.publishPending(asset.id(), asset, Date.from(clock.instant()))
+                .isPresent();
+    }
+
+    /** media.asset.rejected.v1: the wallpaper of the asset, if it is waiting for media, becomes {@code REJECTED}. Same return value. */
+    boolean mediaRejected(String assetId) {
+        return store.rejectPending(assetId, Date.from(clock.instant())).isPresent();
     }
 }
