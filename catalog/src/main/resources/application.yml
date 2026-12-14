@@ -5,6 +5,14 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true   # the request schemas say additionalProperties: false: a misspelt field is a 400, not a silent no-op (answers of other services are read as maps)
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      timeout: 500ms                 # a command; a creation with an Idempotency-Key that cannot reach Redis is a 503, so not too patient
+      connect-timeout: 500ms
+      repositories:
+        enabled: false               # only StringRedisTemplate, no Spring Data repositories
 
 catalog:
   oidc:                              # the identity of the service itself for calls to media and account (client credentials)

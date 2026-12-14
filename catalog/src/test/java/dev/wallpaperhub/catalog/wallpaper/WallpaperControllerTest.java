@@ -24,7 +24,8 @@ class WallpaperControllerTest {
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
-        controller = new WallpaperController(Fixtures.service(store));
+        WallpaperService service = Fixtures.service(store);
+        controller = new WallpaperController(service, Fixtures.idempotent(service));
         alice = new UsernamePasswordAuthenticationToken(Fixtures.ALICE, null, List.of());
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 3840));
         store.add(Fixtures.pending(2, Fixtures.BOB));
@@ -117,12 +118,37 @@ class WallpaperControllerTest {
         CreateWallpaperRequest request =
                 new CreateWallpaperRequest(Fixtures.asset(50), "Title", null, List.of("forest"), "NATURE");
 
-        ResponseEntity<WallpaperResponse> response = controller.create(alice, request);
+        ResponseEntity<WallpaperResponse> response = controller.create(alice, request, null);
 
         String id = response.getBody().id();
         assertThat(response.getStatusCode().value()).isEqualTo(201);
         assertThat(response.getHeaders().getLocation()).hasToString("/api/v1/wallpapers/" + id);
         assertThat(response.getHeaders().getETag()).isEqualTo("\"1\"");
         assertThat(store.wallpapers).containsKey(id);
+    }
+
+    @Test
+    void aKeyThatIsNotAKeyIsAValidationError() {
+        CreateWallpaperRequest request =
+                new CreateWallpaperRequest(Fixtures.asset(50), "Title", null, List.of(), "NATURE");
+
+        Throwable failure = catchThrowable(() -> controller.create(alice, request, "not a key"));
+
+        assertThat(failure).isInstanceOf(ValidationFailedException.class);
+        assertThat(fields(failure)).containsExactly("Idempotency-Key");
+        assertThat(store.wallpapers).hasSize(2);
+    }
+
+    @Test
+    void theSameKeyTwiceThroughTheControllerCreatesOneWallpaper() {
+        CreateWallpaperRequest request =
+                new CreateWallpaperRequest(Fixtures.asset(50), "Title", null, List.of(), "NATURE");
+
+        ResponseEntity<WallpaperResponse> first = controller.create(alice, request, "key-1");
+        ResponseEntity<WallpaperResponse> second = controller.create(alice, request, "key-1");
+
+        assertThat(second.getBody()).isEqualTo(first.getBody());
+        assertThat(second.getHeaders().getLocation())
+                .isEqualTo(first.getHeaders().getLocation());
     }
 }

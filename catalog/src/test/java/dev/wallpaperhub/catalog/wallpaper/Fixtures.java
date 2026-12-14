@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
 import org.bson.Document;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Documents as the collection of the contract stores them (the tests that write them to a real MongoDB prove that it accepts them). */
 final class Fixtures {
@@ -22,6 +23,12 @@ final class Fixtures {
     /** A valid asset id: {@code ast_} and 26 characters of the ULID alphabet. */
     static String asset(int n) {
         return "ast_" + String.format("%026d", n);
+    }
+
+    /** The creation with the key of the caller, against an idempotency store in memory. */
+    static IdempotentWallpapers idempotent(WallpaperService service) {
+        return new IdempotentWallpapers(
+                service, new FakeIdempotency(), JsonMapper.builder().build());
     }
 
     static Clock clock() {

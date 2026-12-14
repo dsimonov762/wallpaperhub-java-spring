@@ -1,4 +1,4 @@
-package dev.wallpaperhub.media.idempotency;
+package dev.wallpaperhub.platform.management;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
