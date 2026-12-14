@@ -32,12 +32,15 @@ public final class IdempotentOperation {
     }
 
     /**
+     * Runs {@code work} at most once for the {@code key}; without a key it just runs.
+     *
      * @param principal the user id, or {@link IdempotencyKey#ANONYMOUS} for a public endpoint
      * @param key the {@code Idempotency-Key} of the request, or {@code null}
      * @param requestHash identifies the request (method, path and what it asks for); only evaluated for a request with a key
      * @param work does the work of the request
      * @param remember what is stored of the answer, as it is replayed
      * @param replay the answer again, from what was stored
+     * @return the answer of {@code work}, or the stored answer of the first request with this key
      */
     public <T> T run(
             String principal,
