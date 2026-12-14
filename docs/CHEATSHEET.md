@@ -347,6 +347,9 @@ The event of a published wallpaper (WP-S3 C2d; Kafka UI: `make up-tools T=kafka-
 # create a wallpaper from a READY asset (or wait for a PENDING_MEDIA one to become PUBLISHED): one record on catalog.wallpaper.published.v1
 # key = the wallpaper id, headers event-id (the same UUID on every build), correlation-id and traceparent; the value has wallpaperId, authorId, title,
 # category, tags, thumbnailUrl and occurredAt; a wallpaper that is PENDING_MEDIA or REJECTED gives no record
+# read it (the key is a string: without key.deserializer the Avro console consumer stops with "Unknown magic byte!"):
+# docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic catalog.wallpaper.published.v1 --from-beginning --property schema.registry.url=http://localhost:8081 --property print.key=true --property key.deserializer=org.apache.kafka.common.serialization.StringDeserializer 2>/dev/null
+# the headers: the same with docker exec wallpaperhub-kafka-1 kafka-console-consumer --bootstrap-server kafka:29092 --topic ... --from-beginning --timeout-ms 5000 --property print.key=true --property print.headers=true
 # with Kafka stopped (docker stop wallpaperhub-kafka-1) a create is still 201 and the log of catalog says "could not be published and is lost";
 # the event is not sent later, the wallpaper stays PUBLISHED
 ```
