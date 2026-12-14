@@ -259,7 +259,7 @@ docker exec wallpaperhub-redis-1 redis-cli --scan --pattern "dedup:media:*"   # 
 # to see a retry: stop Silo (the storage), delete a user who has assets, start Silo again within a minute
 ```
 
-A record in `.dlq` carries the headers `source-topic` and `error`; an event that is not valid Avro of a registered schema goes there straight away.
+A record in `.dlq` carries the headers `source-topic`, `error` and `consumer-group` (the service that gave up; each service that reads the topic has its own record); an event that is not valid Avro of a registered schema goes there straight away.
 
 Orphan objects (WP-S2 increment 3b): an hourly job removes objects that no row points to. It only touches objects older than an hour whose key looks like `{avatar|banner|wallpaper}/{yyyy}/{mm}/ast_{26 characters}/{name}.{ext}`, so the quick check is the unit test `OrphanObjectsJobTest`. To see the job at work in the stack, upload a file the service did not write under `wallpaper/2026/12/ast_00000000000000000000000000/original.png` (Silo console, bucket `wallpaperhub-originals`), leave the service running, and after the first run that happens more than an hour later (runs are 10 minutes after the start and then hourly) the file is gone and the log says `orphan objects: 1 found, 1 removed`. Objects with another key layout are never removed.
 
