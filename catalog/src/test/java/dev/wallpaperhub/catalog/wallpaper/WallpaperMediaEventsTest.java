@@ -74,7 +74,8 @@ class WallpaperMediaEventsTest {
 
     @Test
     void anEventForAnAssetWithoutAWallpaperChangesNothing() {
-        assertThat(service.mediaProcessed(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"))).isFalse();
+        assertThat(service.mediaProcessed(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER")))
+                .isFalse();
         assertThat(service.mediaRejected(ASSET)).isFalse();
     }
 

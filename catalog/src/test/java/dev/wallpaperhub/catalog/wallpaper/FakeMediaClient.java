@@ -13,6 +13,7 @@ final class FakeMediaClient implements MediaClient {
     final Map<String, MediaAsset> assets = new HashMap<>();
     /** What an asset looks like from the second look on: it went on while the wallpaper was being created. */
     final Map<String, MediaAsset> later = new HashMap<>();
+
     int lookups;
 
     void add(MediaAsset asset) {

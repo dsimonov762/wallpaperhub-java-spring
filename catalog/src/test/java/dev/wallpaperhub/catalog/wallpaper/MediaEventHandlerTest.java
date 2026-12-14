@@ -147,7 +147,9 @@ class MediaEventHandlerTest {
 
     @Test
     void aFailureOfTheServiceGivesTheClaimBackAndIsRetryable() {
-        doThrow(new IllegalStateException("the database is down")).when(wallpapers).mediaProcessed(any());
+        doThrow(new IllegalStateException("the database is down"))
+                .when(wallpapers)
+                .mediaProcessed(any());
 
         assertThatThrownBy(() -> handler.handle(MediaEventHandler.PROCESSED, threeVariants("WALLPAPER"), null))
                 .isInstanceOf(RetryableException.class);

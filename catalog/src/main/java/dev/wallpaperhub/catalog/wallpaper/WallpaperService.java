@@ -125,7 +125,8 @@ class WallpaperService {
      *     wallpaper was changed already
      */
     boolean mediaProcessed(MediaAsset asset) {
-        return store.publishPending(asset.id(), asset, Date.from(clock.instant())).isPresent();
+        return store.publishPending(asset.id(), asset, Date.from(clock.instant()))
+                .isPresent();
     }
 
     /** media.asset.rejected.v1: the wallpaper of the asset, if it is waiting for media, becomes {@code REJECTED}. Same return value. */

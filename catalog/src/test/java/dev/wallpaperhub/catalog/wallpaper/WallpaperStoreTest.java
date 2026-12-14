@@ -156,7 +156,8 @@ class WallpaperStoreTest {
         Document document = changed.orElseThrow();
         assertThat(document.getString("status")).isEqualTo("PUBLISHED");
         assertThat(document.getList("variants", Document.class)).hasSize(2);
-        assertThat(document.get("dimensions", Document.class).getInteger("width")).isEqualTo(3840);
+        assertThat(document.get("dimensions", Document.class).getInteger("width"))
+                .isEqualTo(3840);
         assertThat(document.getString("blurhash")).isEqualTo(ready.blurhash());
         assertThat(document.getInteger("version")).isEqualTo(2);
         assertThat(document.getDate("updatedAt")).isEqualTo(now);
@@ -191,8 +192,10 @@ class WallpaperStoreTest {
     void anAssetWithoutAWallpaperChangesNothing() {
         MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(99), Fixtures.ALICE, "WALLPAPER");
 
-        assertThat(store.publishPending(Fixtures.asset(99), ready, Date.from(Fixtures.NOW))).isEmpty();
-        assertThat(store.rejectPending(Fixtures.asset(99), Date.from(Fixtures.NOW))).isEmpty();
+        assertThat(store.publishPending(Fixtures.asset(99), ready, Date.from(Fixtures.NOW)))
+                .isEmpty();
+        assertThat(store.rejectPending(Fixtures.asset(99), Date.from(Fixtures.NOW)))
+                .isEmpty();
     }
 
     @Test

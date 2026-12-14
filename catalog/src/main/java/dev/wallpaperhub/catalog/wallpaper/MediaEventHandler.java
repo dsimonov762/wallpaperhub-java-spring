@@ -122,7 +122,8 @@ class MediaEventHandler implements EventHandler {
         } catch (InvalidEventException e) {
             throw new PermanentException("the event is not valid Avro of a registered schema", e);
         } catch (IOException | RuntimeException e) {
-            // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back in a moment
+            // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back
+            // in a moment
             throw new RetryableException("the schema of the event could not be read", e);
         }
     }
