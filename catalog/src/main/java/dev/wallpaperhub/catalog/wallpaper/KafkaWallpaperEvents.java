@@ -97,7 +97,9 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         payload.put("category", wallpaper.getString("category"));
         payload.put("tags", new ArrayList<>(wallpaper.getList("tags", String.class)));
         payload.put("thumbnailUrl", thumbnail(wallpaper));
-        payload.put("occurredAt", Long.valueOf(wallpaper.get("updatedAt", Date.class).getTime()));
+        payload.put(
+                "occurredAt",
+                Long.valueOf(wallpaper.get("updatedAt", Date.class).getTime()));
         return payload;
     }
 

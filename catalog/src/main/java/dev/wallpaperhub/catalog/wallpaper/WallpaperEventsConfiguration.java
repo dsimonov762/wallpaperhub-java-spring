@@ -15,7 +15,8 @@ class WallpaperEventsConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "catalog.events", name = "enabled", havingValue = "true", matchIfMissing = true)
     WallpaperEvents wallpaperEvents(SchemaLookup schemas, EventPublisher publisher, EventsProperties properties) {
-        Executor executor = task -> Thread.ofVirtual().name("catalog-published-event").start(task);
+        Executor executor =
+                task -> Thread.ofVirtual().name("catalog-published-event").start(task);
         return new KafkaWallpaperEvents(schemas, publisher, properties.sendTimeout(), executor);
     }
 

@@ -64,9 +64,12 @@ class KafkaWallpaperEventsTest {
         assertThat(event.get("category").toString()).isEqualTo("NATURE");
         assertThat(((List<?>) event.get("tags")).stream().map(Object::toString)).containsExactly("forest", "fog");
         assertThat(event.get("thumbnailUrl").toString()).isEqualTo("http://localhost:9000/m/1/thumbnail.webp");
-        assertThat(event.get("occurredAt")).isEqualTo(Instant.parse("2026-12-09T10:00:00Z").toEpochMilli());
-        assertThat(sent.headers()).containsEntry("event-id", event.get("eventId").toString());
-        assertThat(sent.headers()).containsEntry("correlation-id", event.get("eventId").toString());
+        assertThat(event.get("occurredAt"))
+                .isEqualTo(Instant.parse("2026-12-09T10:00:00Z").toEpochMilli());
+        assertThat(sent.headers())
+                .containsEntry("event-id", event.get("eventId").toString());
+        assertThat(sent.headers())
+                .containsEntry("correlation-id", event.get("eventId").toString());
     }
 
     @Test
