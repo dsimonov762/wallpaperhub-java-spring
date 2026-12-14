@@ -21,6 +21,7 @@ class WallpaperCreateTest {
     private FakeWallpaperStore store;
     private FakeMediaClient media;
     private FakeAuthorLookup authors;
+    private FakeWallpaperEvents events;
     private WallpaperService service;
 
     @BeforeEach
@@ -28,7 +29,8 @@ class WallpaperCreateTest {
         store = new FakeWallpaperStore();
         media = new FakeMediaClient();
         authors = new FakeAuthorLookup();
-        service = new WallpaperService(store, media, authors, Fixtures.clock());
+        events = new FakeWallpaperEvents();
+        service = new WallpaperService(store, media, authors, events, Fixtures.clock());
     }
 
     private static CreateWallpaperRequest request(List<String> tags) {
@@ -184,5 +186,23 @@ class WallpaperCreateTest {
 
         assertThat(Fixtures.status(failure)).isEqualTo(503);
         assertThat(store.wallpapers).isEmpty();
+    }
+
+    @Test
+    void aWallpaperThatIsPublishedAtOnceIsAnnounced() {
+        media.add(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+
+        WallpaperView view = service.create(Fixtures.ALICE, request(List.of()));
+
+        assertThat(events.published).containsExactly(view.wallpaper().id());
+    }
+
+    @Test
+    void aWallpaperThatWaitsForMediaIsNotAnnouncedYet() {
+        media.add(FakeMediaClient.unfinished(ASSET, Fixtures.ALICE, "PROCESSING"));
+
+        service.create(Fixtures.ALICE, request(List.of()));
+
+        assertThat(events.published).isEmpty();
     }
 }

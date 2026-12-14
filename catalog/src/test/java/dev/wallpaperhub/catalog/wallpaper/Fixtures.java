@@ -39,7 +39,7 @@ final class Fixtures {
     static WallpaperService service(WallpaperStore store) {
         FakeMediaClient media = new FakeMediaClient();
         media.add(FakeMediaClient.ready(asset(50), ALICE, "WALLPAPER"));
-        return new WallpaperService(store, media, new FakeAuthorLookup(), clock());
+        return new WallpaperService(store, media, new FakeAuthorLookup(), new FakeWallpaperEvents(), clock());
     }
 
     /** The status of the problem that a failure becomes. */

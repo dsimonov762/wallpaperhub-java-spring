@@ -30,7 +30,8 @@ class IdempotentWallpapersTest {
         media = new FakeMediaClient();
         authors = new FakeAuthorLookup();
         keys = new FakeIdempotency();
-        WallpaperService service = new WallpaperService(store, media, authors, Fixtures.clock());
+        WallpaperEvents events = new FakeWallpaperEvents();
+        WallpaperService service = new WallpaperService(store, media, authors, events, Fixtures.clock());
         creations = new IdempotentWallpapers(service, keys, JsonMapper.builder().build());
         media.add(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
         media.add(FakeMediaClient.ready(BOB_ASSET, Fixtures.BOB, "WALLPAPER"));
