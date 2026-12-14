@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
 import org.slf4j.Logger;
@@ -28,12 +29,15 @@ class WallpaperService {
     private final WallpaperStore store;
     private final MediaClient media;
     private final AuthorLookup authors;
+    private final WallpaperEvents events;
     private final Clock clock;
 
-    WallpaperService(WallpaperStore store, MediaClient media, AuthorLookup authors, Clock clock) {
+    WallpaperService(
+            WallpaperStore store, MediaClient media, AuthorLookup authors, WallpaperEvents events, Clock clock) {
         this.store = store;
         this.media = media;
         this.authors = authors;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -94,6 +98,9 @@ class WallpaperService {
         if (!asset.ready() && !asset.rejected()) {
             document = settled(document, request.assetId());
         }
+        if ("PUBLISHED".equals(document.getString("status"))) {
+            events.published(document);
+        }
         return WallpaperMapper.view(document, false);
     }
 
@@ -125,8 +132,9 @@ class WallpaperService {
      *     wallpaper was changed already
      */
     boolean mediaProcessed(MediaAsset asset) {
-        return store.publishPending(asset.id(), asset, Date.from(clock.instant()))
-                .isPresent();
+        Optional<Document> published = store.publishPending(asset.id(), asset, Date.from(clock.instant()));
+        published.ifPresent(events::published);
+        return published.isPresent();
     }
 
     /** media.asset.rejected.v1: the wallpaper of the asset, if it is waiting for media, becomes {@code REJECTED}. Same return value. */

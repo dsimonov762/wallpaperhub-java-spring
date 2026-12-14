@@ -15,13 +15,15 @@ class WallpaperMediaEventsTest {
 
     private FakeWallpaperStore store;
     private FakeMediaClient media;
+    private FakeWallpaperEvents events;
     private WallpaperService service;
 
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
         media = new FakeMediaClient();
-        service = new WallpaperService(store, media, new FakeAuthorLookup(), Fixtures.clock());
+        events = new FakeWallpaperEvents();
+        service = new WallpaperService(store, media, new FakeAuthorLookup(), events, Fixtures.clock());
     }
 
     private WallpaperResponse createWhileProcessing() {
@@ -118,5 +120,44 @@ class WallpaperMediaEventsTest {
 
         assertThat(wallpaper.status()).isEqualTo("PUBLISHED");
         assertThat(media.lookups).isEqualTo(1);
+    }
+
+    @Test
+    void theProcessedEventAnnouncesTheWallpaperOnceAndARepeatDoesNot() {
+        WallpaperResponse waiting = createWhileProcessing();
+        MediaAsset ready = FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER");
+
+        service.mediaProcessed(ready);
+        service.mediaProcessed(ready);
+
+        assertThat(events.published).containsExactly(waiting.id());
+    }
+
+    @Test
+    void aRejectedWallpaperIsNotAnnounced() {
+        createWhileProcessing();
+
+        service.mediaRejected(ASSET);
+        service.mediaProcessed(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+
+        assertThat(events.published).isEmpty();
+    }
+
+    @Test
+    void aWallpaperPublishedByTheSecondLookIsAnnounced() {
+        media.later.put(ASSET, FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+
+        WallpaperResponse wallpaper = createWhileProcessing();
+
+        assertThat(events.published).containsExactly(wallpaper.id());
+    }
+
+    @Test
+    void aWallpaperRejectedByTheSecondLookIsNotAnnounced() {
+        media.later.put(ASSET, FakeMediaClient.unfinished(ASSET, Fixtures.ALICE, "REJECTED"));
+
+        createWhileProcessing();
+
+        assertThat(events.published).isEmpty();
     }
 }
