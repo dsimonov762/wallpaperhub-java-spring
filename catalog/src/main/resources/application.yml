@@ -23,6 +23,18 @@ catalog:
     base-url: ${MEDIA_BASE_URL}
   account:
     grpc-addr: ${ACCOUNT_GRPC_ADDR}  # host:port of the AccountService (container port 9090)
+  events:                            # the broker and Schema Registry (README 5.6)
+    enabled: true                    # false: catalog neither reads nor writes events and does not need Kafka
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    schema-registry-url: ${SCHEMA_REGISTRY_URL}
+    send-timeout: 5s                 # how long the hand-over of an event to a retry or dead-letter topic may take
+    schema-cache-ttl: 60s
+  consumer:                          # media.asset.processed.v1 and media.asset.rejected.v1 with retry topics and a DLQ; catalog.events.enabled=false switches it off too
+    enabled: true
+    group-id: catalog
+    first-retry-delay: 5s            # .retry.1
+    second-retry-delay: 30s          # .retry.2, then .dlq
+    dedup-ttl: 7d                    # dedup:catalog:{eventId}
   mongo:
     uri: ${MONGO_URI}               # carries the password: never logged
     database: ${MONGO_DATABASE}

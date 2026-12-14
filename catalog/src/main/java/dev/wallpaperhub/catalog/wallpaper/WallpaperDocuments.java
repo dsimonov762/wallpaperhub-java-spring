@@ -12,6 +12,20 @@ final class WallpaperDocuments {
 
     private WallpaperDocuments() {}
 
+    /** What a READY asset gives a wallpaper: variants, size, palette and blurhash, as the collection stores them. */
+    static Document mediaFields(MediaAsset asset) {
+        List<Document> variants = asset.variants().stream()
+                .map(v -> new Document("kind", v.kind())
+                        .append("url", v.url())
+                        .append("width", v.width())
+                        .append("height", v.height()))
+                .toList();
+        return new Document("variants", variants)
+                .append("dimensions", new Document("width", asset.width()).append("height", asset.height()))
+                .append("palette", asset.palette())
+                .append("blurhash", asset.blurhash());
+    }
+
     /**
      * An asset that media has finished (READY) is already processed, and no event will tell catalog so again: the wallpaper takes
      * its variants, size, palette and blurhash at once and is {@code PUBLISHED}. One that is still processing is
@@ -34,16 +48,7 @@ final class WallpaperDocuments {
                 .append("status", asset.ready() ? "PUBLISHED" : "PENDING_MEDIA")
                 .append("assetId", request.assetId());
         if (asset.ready()) {
-            List<Document> variants = asset.variants().stream()
-                    .map(v -> new Document("kind", v.kind())
-                            .append("url", v.url())
-                            .append("width", v.width())
-                            .append("height", v.height()))
-                    .toList();
-            document.append("variants", variants)
-                    .append("dimensions", new Document("width", asset.width()).append("height", asset.height()))
-                    .append("palette", asset.palette())
-                    .append("blurhash", asset.blurhash());
+            document.putAll(mediaFields(asset));
         } else {
             document.append("variants", List.of()).append("dimensions", null).append("palette", List.of());
         }

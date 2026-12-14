@@ -11,6 +11,8 @@ import java.util.Map;
 final class FakeMediaClient implements MediaClient {
 
     final Map<String, MediaAsset> assets = new HashMap<>();
+    /** What an asset looks like from the second look on: it went on while the wallpaper was being created. */
+    final Map<String, MediaAsset> later = new HashMap<>();
     int lookups;
 
     void add(MediaAsset asset) {
@@ -20,7 +22,7 @@ final class FakeMediaClient implements MediaClient {
     @Override
     public MediaAsset asset(String assetId) {
         lookups++;
-        MediaAsset asset = assets.get(assetId);
+        MediaAsset asset = lookups > 1 && later.containsKey(assetId) ? later.get(assetId) : assets.get(assetId);
         if (asset == null) {
             throw AppException.notFound("media.asset-not-found");
         }

@@ -10,6 +10,7 @@ import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
@@ -139,5 +140,67 @@ class WallpaperStoreTest {
         assertThat(Fixtures.status(failure)).isEqualTo(409);
         assertThat(((AppException) failure).code()).isEqualTo("wallpaper.asset-already-used");
         assertThat(store.find(Fixtures.id(20))).isEmpty();
+    }
+
+    private Document stored(int n) {
+        return store.find(Fixtures.id(n)).orElseThrow();
+    }
+
+    @Test
+    void aPendingWallpaperBecomesPublishedWithTheFieldsOfTheAsset() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(4), Fixtures.ALICE, "WALLPAPER");
+        Date now = Date.from(Fixtures.NOW);
+
+        Optional<Document> changed = store.publishPending(Fixtures.asset(4), ready, now);
+
+        Document document = changed.orElseThrow();
+        assertThat(document.getString("status")).isEqualTo("PUBLISHED");
+        assertThat(document.getList("variants", Document.class)).hasSize(2);
+        assertThat(document.get("dimensions", Document.class).getInteger("width")).isEqualTo(3840);
+        assertThat(document.getString("blurhash")).isEqualTo(ready.blurhash());
+        assertThat(document.getInteger("version")).isEqualTo(2);
+        assertThat(document.getDate("updatedAt")).isEqualTo(now);
+        assertThat(stored(4).getString("status")).isEqualTo("PUBLISHED");
+        assertThat(newest(ALL)).contains(Fixtures.id(4));
+    }
+
+    @Test
+    void aSecondEventForTheSameAssetChangesNothing() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(4), Fixtures.ALICE, "WALLPAPER");
+        store.publishPending(Fixtures.asset(4), ready, Date.from(Fixtures.NOW));
+
+        Optional<Document> again = store.publishPending(Fixtures.asset(4), ready, Date.from(Fixtures.NOW));
+
+        assertThat(again).isEmpty();
+        assertThat(stored(4).getInteger("version")).isEqualTo(2);
+    }
+
+    @Test
+    void aWallpaperThatIsNotPendingIsLeftAsItIs() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(1), Fixtures.ALICE, "WALLPAPER");
+
+        Optional<Document> published = store.publishPending(Fixtures.asset(1), ready, Date.from(Fixtures.NOW));
+        Optional<Document> rejected = store.rejectPending(Fixtures.asset(1), Date.from(Fixtures.NOW));
+
+        assertThat(published).isEmpty();
+        assertThat(rejected).isEmpty();
+        assertThat(stored(1).getInteger("version")).isEqualTo(1);
+    }
+
+    @Test
+    void anAssetWithoutAWallpaperChangesNothing() {
+        MediaAsset ready = FakeMediaClient.ready(Fixtures.asset(99), Fixtures.ALICE, "WALLPAPER");
+
+        assertThat(store.publishPending(Fixtures.asset(99), ready, Date.from(Fixtures.NOW))).isEmpty();
+        assertThat(store.rejectPending(Fixtures.asset(99), Date.from(Fixtures.NOW))).isEmpty();
+    }
+
+    @Test
+    void aPendingWallpaperWhoseAssetWasRejectedIsRejectedAndNotListed() {
+        Optional<Document> changed = store.rejectPending(Fixtures.asset(4), Date.from(Fixtures.NOW));
+
+        assertThat(changed.orElseThrow().getString("status")).isEqualTo("REJECTED");
+        assertThat(stored(4).getInteger("version")).isEqualTo(2);
+        assertThat(newest(ALL)).doesNotContain(Fixtures.id(4));
     }
 }

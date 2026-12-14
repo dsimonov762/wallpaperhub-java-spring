@@ -1,6 +1,8 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.media.MediaAsset;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +23,18 @@ interface WallpaperStore {
      *     the asset: one asset, one wallpaper (the unique index {@code asset_uq} of the contract decides, not a check before)
      */
     void insert(Document wallpaper);
+
+    /**
+     * media.asset.processed: the wallpaper of the asset, if it is still {@code PENDING_MEDIA}, becomes {@code PUBLISHED} and takes the
+     * variants, size, palette and blurhash of the asset; its version goes up by one. A wallpaper in any other status, or none, is left
+     * as it is, so a second delivery of the event changes nothing.
+     *
+     * @return the wallpaper as it is now, or empty when nothing changed
+     */
+    Optional<Document> publishPending(String assetId, MediaAsset asset, Date now);
+
+    /** media.asset.rejected: the wallpaper of the asset, if it is still {@code PENDING_MEDIA}, becomes {@code REJECTED}. Same rules as above. */
+    Optional<Document> rejectPending(String assetId, Date now);
 
     Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size);
 

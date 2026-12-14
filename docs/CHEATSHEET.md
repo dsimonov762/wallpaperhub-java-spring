@@ -328,6 +328,19 @@ for i in 1 2; do curl -si -X POST localhost:8103/api/v1/wallpapers -H "authoriza
 # a key with a space: 400; docker exec wallpaperhub-redis-1 redis-cli hgetall "idem:catalog:<your user id>:$K" shows the stored answer
 ```
 
+A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
+
+```
+# upload a picture (see "Media") and create the wallpaper at once, before the pipeline is done (a second or two for a small picture)
+curl -s -X POST localhost:8103/api/v1/wallpapers -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d "{\"assetId\":\"$ASSET\",\"title\":\"Waiting\",\"category\":\"NATURE\"}" | jq '{id, status, variants: (.variants|length)}'
+# PENDING_MEDIA with no variants (if it is PUBLISHED already the pipeline was faster: upload a new picture and be quicker)
+sleep 3; curl -s localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | jq '{status, variants: (.variants|length), dimensions}'
+# PUBLISHED with variants and dimensions; ETag is now "2"; the wallpaper is in GET /wallpapers
+# a picture that media refuses (see 30-media-rejection, for example a file that is too small): the wallpaper becomes REJECTED
+# the dead-letter topic of a bad event: media.asset.processed.v1.dlq (Kafka UI or kafka-console-consumer)
+```
+
 With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work. With media stopped the answer is the same `503`; on Docker Desktop the first one takes about 4 s (the name `media` is no longer resolved), the next ones are fast.
 
 ## The template
