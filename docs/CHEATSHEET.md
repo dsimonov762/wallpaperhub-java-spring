@@ -348,7 +348,10 @@ The author of a wallpaper follows account (WP-S3 C3; needs Kafka, Schema Registr
 # a moment later every wallpaper of that user shows it: GET /wallpapers?... -> items[].author.displayName (the ETag of the wallpapers is the same as before)
 # the same for a new avatar: PUT /users/me/avatar, and once media has processed it the wallpapers show the new avatarUrl
 # delete the user: DELETE /users/<id> on account (204); the wallpapers of that user are gone from GET /wallpapers and GET /wallpapers/<id> is 404
-# (in MongoDB: db.wallpapers.find({"author.id": "<id>"}, {status: 1}) shows REMOVED); a bad event ends in account.user.profile-updated.v1.dlq or account.user.deleted.v1.dlq
+# in MongoDB: docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval "db.wallpapers.find({'author.id':'<id>'},{status:1,version:1}).toArray()" shows REMOVED and version + 1
+# the token of a deleted user no longer works: read the wallpapers with another user's token (404, and gone from the list)
+# a bad event ends in account.user.profile-updated.v1.dlq or account.user.deleted.v1.dlq at once; an event that fails at every hop (MongoDB away for more than about 35 s) ends there too, and the old author stays until the next change of the profile
+# a replay: stop catalog, delete the dedupe keys (docker exec wallpaperhub-redis-1 sh -c "redis-cli --scan --pattern 'dedup:catalog:*' | xargs -r redis-cli del"), reset the offsets of the group `catalog` on the topic (kafka-consumer-groups --reset-offsets --to-earliest --execute), start catalog: the log says `0 wallpapers changed`
 ```
 
 The event of a published wallpaper (WP-S3 C2d; Kafka UI: `make up-tools T=kafka-ui`):
