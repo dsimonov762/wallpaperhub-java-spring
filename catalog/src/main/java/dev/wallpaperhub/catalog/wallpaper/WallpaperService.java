@@ -6,8 +6,10 @@ import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.catalog.media.MediaClient;
 import dev.wallpaperhub.platform.id.Ulid;
 import dev.wallpaperhub.platform.problem.AppException;
+import dev.wallpaperhub.platform.web.ETags;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,14 +48,110 @@ class WallpaperService {
      * everybody else it does not exist, which is why the answer is the same 404 as for an id that was never used.
      */
     WallpaperView get(String id, String callerId, boolean moderator) {
-        Document document = store.find(id).orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
-        boolean published = "PUBLISHED".equals(document.getString("status"));
-        boolean own = callerId.equals(document.get("author", Document.class).getString("id"));
-        if (!published && !own && !moderator) {
-            throw AppException.notFound("wallpaper.not-found");
-        }
+        Document document = visible(id, callerId, moderator);
         boolean favorited = !store.favoritedBy(callerId, List.of(id)).isEmpty();
         return WallpaperMapper.view(document, favorited);
+    }
+
+    private Document visible(String id, String callerId, boolean moderator) {
+        Document document = store.find(id).orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
+        boolean published = "PUBLISHED".equals(document.getString("status"));
+        if (!published && !isAuthor(document, callerId) && !moderator) {
+            throw AppException.notFound("wallpaper.not-found");
+        }
+        return document;
+    }
+
+    private static boolean isAuthor(Document document, String callerId) {
+        return callerId.equals(document.get("author", Document.class).getString("id"));
+    }
+
+    /** A wallpaper that the caller may change: visible to the caller (else 404), and his own or he is a moderator (else 403). */
+    private Document editable(String id, String callerId, boolean moderator) {
+        Document document = visible(id, callerId, moderator);
+        if (!isAuthor(document, callerId) && !moderator) {
+            throw AppException.forbidden("wallpaper.not-owner");
+        }
+        return document;
+    }
+
+    /**
+     * {@code PUT /wallpapers/{id}}: title, description, tags and category become what the request says (a description or tags that are
+     * left out are reset). Only the author or a moderator; with an {@code expectedVersion} only if the wallpaper still has it.
+     */
+    WallpaperView replace(
+            String id, String callerId, boolean moderator, ReplaceWallpaperRequest request, Long expectedVersion) {
+        editable(id, callerId, moderator);
+        List<String> tags = tags(request.tags());
+        Document set = new Document("title", request.title());
+        set.append("tags", tags);
+        set.append("category", request.category());
+        List<String> unset = request.description() == null ? List.of("description") : List.of();
+        if (request.description() != null) {
+            set.append("description", request.description());
+        }
+        return updated(id, callerId, expectedVersion, set, unset);
+    }
+
+    /** {@code PATCH /wallpapers/{id}}: only the given fields change; a {@code description} of null clears it. Same rules as {@link #replace}. */
+    WallpaperView patch(
+            String id, String callerId, boolean moderator, PatchWallpaperRequest request, Long expectedVersion) {
+        editable(id, callerId, moderator);
+        Document set = new Document();
+        List<String> unset = new ArrayList<>();
+        if (request.getTitle() != null) {
+            set.append("title", request.getTitle());
+        }
+        if (request.descriptionGiven()) {
+            if (request.getDescription() == null) {
+                unset.add("description");
+            } else {
+                set.append("description", request.getDescription());
+            }
+        }
+        if (request.getTags() != null) {
+            set.append("tags", tags(request.getTags()));
+        }
+        if (request.getCategory() != null) {
+            set.append("category", request.getCategory());
+        }
+        return updated(id, callerId, expectedVersion, set, unset);
+    }
+
+    private WallpaperView updated(String id, String callerId, Long expectedVersion, Document set, List<String> unset) {
+        Optional<Document> changed = store.update(id, expectedVersion, set, unset, Date.from(clock.instant()));
+        if (changed.isEmpty()) {
+            // deleted in the meantime, or another version: which one tells the 404 from the 409
+            if (store.find(id).isEmpty()) {
+                throw AppException.notFound("wallpaper.not-found");
+            }
+            throw ETags.versionConflict();
+        }
+        boolean favorited = !store.favoritedBy(callerId, List.of(id)).isEmpty();
+        return WallpaperMapper.view(changed.get(), favorited);
+    }
+
+    /**
+     * {@code DELETE /wallpapers/{id}}: the wallpaper is gone and its asset is free for a new wallpaper. Only the author or a moderator.
+     * A wallpaper that a moderator took down ({@code REMOVED}) cannot be deleted by its author, or he could post the same picture again
+     * ({@code wallpaper.removed-by-moderation}); a {@code REJECTED} one can be, so that the asset serves a corrected submission.
+     */
+    void delete(String id, String callerId, boolean moderator) {
+        Document document = editable(id, callerId, moderator);
+        if ("REMOVED".equals(document.getString("status")) && !moderator) {
+            throw AppException.conflict("wallpaper.removed-by-moderation");
+        }
+        if (!store.delete(id)) {
+            throw AppException.notFound("wallpaper.not-found");
+        }
+    }
+
+    /** More than 20 tags is refused ({@code wallpaper.too-many-tags}); a tag that is given twice counts once. */
+    private static List<String> tags(List<String> given) {
+        if (given != null && given.size() > MAX_TAGS) {
+            throw AppException.validation("wallpaper.too-many-tags", "max", MAX_TAGS);
+        }
+        return given == null ? List.of() : List.copyOf(new LinkedHashSet<>(given));
     }
 
     WallpaperPageResponse list(String callerId, WallpaperFilter filter, WallpaperSort sort, int page, int size) {
@@ -73,10 +171,7 @@ class WallpaperService {
      * wallpaper: the unique index of the collection refuses a second one with {@code wallpaper.asset-already-used}.
      */
     WallpaperView create(String callerId, CreateWallpaperRequest request) {
-        if (request.tags() != null && request.tags().size() > MAX_TAGS) {
-            throw AppException.validation("wallpaper.too-many-tags", "max", MAX_TAGS);
-        }
-        List<String> tags = request.tags() == null ? List.of() : List.copyOf(new LinkedHashSet<>(request.tags()));
+        List<String> tags = tags(request.tags());
         MediaAsset asset = media.asset(request.assetId());
         if (!callerId.equalsIgnoreCase(asset.ownerId())) {
             throw AppException.forbidden("media.asset-not-owned");

@@ -47,6 +47,18 @@ interface WallpaperStore {
     /** Takes all the wallpapers of a deleted author out of every read: status {@code REMOVED}, version + 1. Returns how many changed. */
     long removeAllOf(String authorId, Date now);
 
+    /**
+     * Changes the editable fields of a wallpaper in one step: {@code set} are written, {@code unset} are removed, {@code updatedAt}
+     * is {@code now} and the version goes up by one. With an {@code expectedVersion} the step only happens when the wallpaper still
+     * has that version (the check and the write cannot be separated by another writer).
+     *
+     * @return the wallpaper as it is now, or empty when there is none with that id and version
+     */
+    Optional<Document> update(String id, Long expectedVersion, Document set, Collection<String> unset, Date now);
+
+    /** Deletes the wallpaper and the favorites that point to it; the unique asset index no longer holds the asset. False when there was none. */
+    boolean delete(String id);
+
     Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size);
 
     /** Which of these wallpapers the user favorited. */

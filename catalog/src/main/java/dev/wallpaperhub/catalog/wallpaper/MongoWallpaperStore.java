@@ -75,6 +75,30 @@ class MongoWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Optional<Document> update(
+            String id, Long expectedVersion, Document set, Collection<String> unset, Date now) {
+        Bson filter = expectedVersion == null
+                ? Filters.eq("_id", id)
+                : Filters.and(Filters.eq("_id", id), Filters.eq("version", expectedVersion));
+        List<Bson> changes = new ArrayList<>();
+        set.forEach((field, value) -> changes.add(Updates.set(field, value)));
+        unset.forEach(field -> changes.add(Updates.unset(field)));
+        changes.add(Updates.set("updatedAt", now));
+        changes.add(Updates.inc("version", 1));
+        FindOneAndUpdateOptions after = new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER);
+        return Optional.ofNullable(wallpapers.findOneAndUpdate(filter, Updates.combine(changes), after));
+    }
+
+    @Override
+    public boolean delete(String id) {
+        boolean deleted = wallpapers.deleteOne(Filters.eq("_id", id)).getDeletedCount() > 0;
+        if (deleted) {
+            favorites.deleteMany(Filters.eq("wallpaperId", id));
+        }
+        return deleted;
+    }
+
+    @Override
     public long refreshAuthor(Author author) {
         Bson changes = Updates.combine(
                 Updates.set("author.username", author.username()),
