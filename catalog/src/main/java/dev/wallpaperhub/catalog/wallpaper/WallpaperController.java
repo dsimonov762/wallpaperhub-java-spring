@@ -4,6 +4,7 @@ import dev.wallpaperhub.platform.idempotency.IdempotencyKey;
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
+import dev.wallpaperhub.platform.web.ETags;
 import dev.wallpaperhub.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.ArrayList;
@@ -12,9 +13,12 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,8 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The operations of contracts/openapi/catalog.yaml that exist so far: {@code GET /wallpapers}, {@code GET /wallpapers/{id}} and
- * {@code POST /wallpapers}.
+ * The operations of contracts/openapi/catalog.yaml on a wallpaper that exist so far: {@code GET /wallpapers}, {@code GET
+ * /wallpapers/{id}}, {@code POST /wallpapers}, {@code PUT}, {@code PATCH} and {@code DELETE /wallpapers/{id}}.
  */
 @RestController
 @RequestMapping("/api/v1/wallpapers")
@@ -92,10 +96,46 @@ class WallpaperController {
 
     @GetMapping("/{id}")
     ResponseEntity<WallpaperResponse> get(Authentication authentication, @PathVariable String id) {
-        boolean moderator = authentication.getAuthorities().stream()
-                .anyMatch(authority -> MODERATOR_ROLES.contains(authority.getAuthority()));
-        WallpaperView view = service.get(id, callerId(authentication), moderator);
+        WallpaperView view = service.get(id, callerId(authentication), isModerator(authentication));
+        return ok(view);
+    }
+
+    @PutMapping("/{id}")
+    ResponseEntity<WallpaperResponse> replace(
+            Authentication authentication,
+            @PathVariable String id,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody ReplaceWallpaperRequest request) {
+        Long expected = ETags.expectedVersion(ifMatch);
+        return ok(service.replace(id, callerId(authentication), isModerator(authentication), request, expected));
+    }
+
+    @PatchMapping("/{id}")
+    ResponseEntity<WallpaperResponse> patch(
+            Authentication authentication,
+            @PathVariable String id,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody PatchWallpaperRequest request) {
+        if (request.isEmptyUpdate()) {
+            throw new AppException(400, "validation-failed", null, Map.of());
+        }
+        Long expected = ETags.expectedVersion(ifMatch);
+        return ok(service.patch(id, callerId(authentication), isModerator(authentication), request, expected));
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(Authentication authentication, @PathVariable String id) {
+        service.delete(id, callerId(authentication), isModerator(authentication));
+        return ResponseEntity.noContent().build();
+    }
+
+    private static ResponseEntity<WallpaperResponse> ok(WallpaperView view) {
         return ResponseEntity.ok().eTag(Long.toString(view.version())).body(view.wallpaper());
+    }
+
+    private static boolean isModerator(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> MODERATOR_ROLES.contains(authority.getAuthority()));
     }
 
     @PostMapping

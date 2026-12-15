@@ -265,4 +265,68 @@ class WallpaperStoreTest {
         assertThat(store.removeAllOf(Fixtures.ALICE, Date.from(Fixtures.NOW))).isZero();
         assertThat(stored(1).getInteger("version")).isEqualTo(2);
     }
+
+    @Test
+    void updateChangesAndRemovesFieldsAndRaisesTheVersion() {
+        Date now = Date.from(Fixtures.NOW);
+        Document set = new Document("title", "New");
+        set.append("tags", List.of("a"));
+
+        Document changed = store.update(Fixtures.id(1), null, set, List.of("description"), now)
+                .orElseThrow();
+
+        assertThat(changed.getString("title")).isEqualTo("New");
+        assertThat(changed.getList("tags", String.class)).containsExactly("a");
+        assertThat(changed.containsKey("description")).isFalse();
+        assertThat(changed.getInteger("version")).isEqualTo(2);
+        assertThat(changed.get("updatedAt")).isEqualTo(now);
+        assertThat(stored(1).getString("title")).isEqualTo("New");
+    }
+
+    @Test
+    void updateWithTheCurrentVersionWorksAndWithAnotherOneChangesNothing() {
+        Date now = Date.from(Fixtures.NOW);
+        Document set = new Document("title", "New");
+
+        Optional<Document> stale = store.update(Fixtures.id(1), 5L, set, List.of(), now);
+        Optional<Document> current = store.update(Fixtures.id(1), 1L, set, List.of(), now);
+        Optional<Document> again = store.update(Fixtures.id(1), 1L, set, List.of(), now);
+
+        assertThat(stale).isEmpty();
+        assertThat(current).isPresent();
+        assertThat(again).isEmpty();
+        assertThat(stored(1).getInteger("version")).isEqualTo(2);
+    }
+
+    @Test
+    void updateOfAnUnknownWallpaperChangesNothing() {
+        Document set = new Document("title", "New");
+
+        Optional<Document> changed = store.update(Fixtures.id(99), null, set, List.of(), Date.from(Fixtures.NOW));
+
+        assertThat(changed).isEmpty();
+    }
+
+    @Test
+    void deleteRemovesTheWallpaperAndItsFavoritesAndFreesTheAsset() {
+        database.getCollection("favorites")
+                .insertOne(new Document("userId", Fixtures.BOB)
+                        .append("wallpaperId", Fixtures.id(1))
+                        .append("createdAt", Date.from(Fixtures.NOW)));
+
+        boolean deleted = store.delete(Fixtures.id(1));
+
+        assertThat(deleted).isTrue();
+        assertThat(store.find(Fixtures.id(1))).isEmpty();
+        assertThat(store.favoritedBy(Fixtures.BOB, List.of(Fixtures.id(1)))).isEmpty();
+        Document again = Fixtures.published(1, "2026-12-01T10:00:00Z", "NATURE", List.of(), Fixtures.ALICE, 1920);
+        again.put("_id", Fixtures.id(9));
+        store.insert(again);
+        assertThat(store.find(Fixtures.id(9))).isPresent();
+    }
+
+    @Test
+    void deleteOfAWallpaperThatIsNotThereIsFalse() {
+        assertThat(store.delete(Fixtures.id(99))).isFalse();
+    }
 }

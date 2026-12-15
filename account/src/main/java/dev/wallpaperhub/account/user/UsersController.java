@@ -2,6 +2,7 @@ package dev.wallpaperhub.account.user;
 
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
+import dev.wallpaperhub.platform.web.ETags;
 import dev.wallpaperhub.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.ArrayList;

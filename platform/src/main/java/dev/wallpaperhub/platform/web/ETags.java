@@ -1,9 +1,9 @@
-package dev.wallpaperhub.account.user;
+package dev.wallpaperhub.platform.web;
 
 import dev.wallpaperhub.platform.problem.AppException;
 
 /** The ETag of a resource is its {@code version} as a quoted integer: {@code "3"} (common.yaml, header ETag). */
-final class ETags {
+public final class ETags {
 
     private ETags() {}
 
@@ -11,7 +11,7 @@ final class ETags {
      * The version in an {@code If-Match} header, or {@code null} when there is no header or it is {@code *} (any version).
      * A header that is not a quoted integer can never match: {@code request.version-conflict}.
      */
-    static Long expectedVersion(String ifMatch) {
+    public static Long expectedVersion(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank() || ifMatch.strip().equals("*")) {
             return null;
         }
@@ -29,7 +29,7 @@ final class ETags {
         }
     }
 
-    static AppException versionConflict() {
+    public static AppException versionConflict() {
         return AppException.conflict("request.version-conflict");
     }
 }

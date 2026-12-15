@@ -4,6 +4,7 @@ import dev.wallpaperhub.account.audit.AuditWriter;
 import dev.wallpaperhub.account.outbox.OutboxWriter;
 import dev.wallpaperhub.account.outbox.UserEvents;
 import dev.wallpaperhub.platform.problem.AppException;
+import dev.wallpaperhub.platform.web.ETags;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

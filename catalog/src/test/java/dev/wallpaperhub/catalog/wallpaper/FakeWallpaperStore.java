@@ -50,6 +50,24 @@ final class FakeWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Optional<Document> update(
+            String id, Long expectedVersion, Document set, Collection<String> unset, Date now) {
+        Document found = wallpapers.get(id);
+        if (found == null || (expectedVersion != null && found.getInteger("version") != expectedVersion.intValue())) {
+            return Optional.empty();
+        }
+        found.putAll(set);
+        unset.forEach(found::remove);
+        return Optional.of(changed(found, found.getString("status"), now));
+    }
+
+    @Override
+    public boolean delete(String id) {
+        favorites.removeIf(favorite -> favorite.endsWith("/" + id));
+        return wallpapers.remove(id) != null;
+    }
+
+    @Override
     public long refreshAuthor(Author author) {
         long changed = 0;
         for (Document wallpaper : wallpapers.values()) {

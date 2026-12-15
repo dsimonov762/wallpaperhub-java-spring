@@ -328,6 +328,23 @@ for i in 1 2; do curl -si -X POST localhost:8103/api/v1/wallpapers -H "authoriza
 # a key with a space: 400; docker exec wallpaperhub-redis-1 redis-cli hgetall "idem:catalog:<your user id>:$K" shows the stored answer
 ```
 
+Edit and delete a wallpaper (WP-S3 C4a; the id of one of your own wallpapers, `$TOKEN` of its author):
+
+```
+curl -si localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" | grep -i etag      # ETag: "1"
+curl -s -X PATCH localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -H 'If-Match: "1"' -d '{"title":"A new title"}' | jq '{title, description}'                      # 200, ETag "2"; description is as before
+curl -s -o /dev/null -w '%{http_code}\n' -X PATCH localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -H 'If-Match: "1"' -d '{"title":"x"}'                          # 409 request.version-conflict (the version is 2 now)
+curl -s -X PATCH localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"description":null}' | jq '.description'                                                       # null: the description is cleared
+curl -s -X PUT localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"title":"Whole","category":"SPACE"}' | jq '{title, category, tags, description}'               # tags [] and no description: PUT resets what is left out
+# another user: 403 wallpaper.not-owner (published wallpaper) or 404 (not published); a moderator may do both
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $TOKEN"   # 204; GET is 404 now
+# the same picture can be used for a new wallpaper (POST /wallpapers with the same assetId is 201, not 409 wallpaper.asset-already-used)
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```
