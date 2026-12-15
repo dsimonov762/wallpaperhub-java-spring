@@ -1,14 +1,15 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import static dev.wallpaperhub.catalog.wallpaper.EventReader.number;
+import static dev.wallpaperhub.catalog.wallpaper.EventReader.records;
+import static dev.wallpaperhub.catalog.wallpaper.EventReader.text;
+
 import dev.wallpaperhub.catalog.media.MediaAsset;
-import dev.wallpaperhub.platform.kafka.AvroDecoder;
-import dev.wallpaperhub.platform.kafka.InvalidEventException;
 import dev.wallpaperhub.platform.kafka.SchemaById;
 import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
 import dev.wallpaperhub.platform.kafka.consumer.EventHandler;
 import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
 import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.avro.generic.GenericRecord;
@@ -29,13 +30,11 @@ class MediaEventHandler implements EventHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(MediaEventHandler.class);
 
-    private final SchemaById schemas;
-    private final ConsumedEvents consumed;
+    private final EventReader reader;
     private final WallpaperService wallpapers;
 
     MediaEventHandler(SchemaById schemas, ConsumedEvents consumed, WallpaperService wallpapers) {
-        this.schemas = schemas;
-        this.consumed = consumed;
+        this.reader = new EventReader(schemas, consumed);
         this.wallpapers = wallpapers;
     }
 
@@ -46,14 +45,14 @@ class MediaEventHandler implements EventHandler {
             throw new PermanentException(
                     "an event of a topic that catalog does not consume: " + topic, new IllegalArgumentException(topic));
         }
-        GenericRecord event = decode(value);
+        GenericRecord event = reader.decode(value);
         if (!"WALLPAPER".equals(text(event, "purpose"))) {
             return; // an avatar or a banner: account's business
         }
         String eventId = eventIdHeader != null ? eventIdHeader : text(event, "eventId");
         String assetId = text(event, "assetId");
         MediaAsset asset = processed ? processedAsset(event, assetId) : null;
-        if (!claim(eventId)) {
+        if (!reader.claim(eventId)) {
             LOG.info("event {} was handled already", eventId);
             return;
         }
@@ -61,7 +60,7 @@ class MediaEventHandler implements EventHandler {
             boolean changed = processed ? wallpapers.mediaProcessed(asset) : wallpapers.mediaRejected(assetId);
             LOG.info("event {} ({}): the wallpaper was {}", eventId, topic, changed ? "changed" : "left as it was");
         } catch (RuntimeException e) {
-            release(eventId);
+            reader.release(eventId);
             throw new RetryableException("the wallpaper of an asset could not be changed", e);
         }
     }
@@ -91,67 +90,5 @@ class MediaEventHandler implements EventHandler {
                 text(event, "blurhash"),
                 palette,
                 variants);
-    }
-
-    private static List<GenericRecord> records(GenericRecord event, String field) {
-        Object items = event.hasField(field) ? event.get(field) : null;
-        if (!(items instanceof Iterable<?> list)) {
-            throw new PermanentException("the event has no " + field, new IllegalArgumentException(field));
-        }
-        List<GenericRecord> records = new ArrayList<>();
-        for (Object item : list) {
-            if (item instanceof GenericRecord record) {
-                records.add(record);
-            }
-        }
-        return records;
-    }
-
-    private boolean claim(String eventId) {
-        try {
-            return consumed.claim(eventId);
-        } catch (RuntimeException e) {
-            throw new RetryableException("Redis did not answer for the dedupe of an event", e);
-        }
-    }
-
-    private GenericRecord decode(byte[] value) {
-        try {
-            int schemaId = AvroDecoder.schemaId(value);
-            return AvroDecoder.decode(value, schemas.byId(schemaId));
-        } catch (InvalidEventException e) {
-            throw new PermanentException("the event is not valid Avro of a registered schema", e);
-        } catch (IOException | RuntimeException e) {
-            // Schema Registry did not answer (or did not know the id): the event may be fine, the registry may be back
-            // in a moment
-            throw new RetryableException("the schema of the event could not be read", e);
-        }
-    }
-
-    private static int number(GenericRecord record, String field) {
-        Object value = record.hasField(field) ? record.get(field) : null;
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        throw new PermanentException("the event has no number " + field, new IllegalArgumentException(field));
-    }
-
-    private static String text(GenericRecord record, String field) {
-        Object value = record.hasField(field) ? record.get(field) : null;
-        if (value == null) {
-            throw new PermanentException("the event has no " + field, new IllegalArgumentException(field));
-        }
-        return value.toString();
-    }
-
-    private void release(String eventId) {
-        try {
-            consumed.release(eventId);
-        } catch (RuntimeException e) {
-            LOG.warn(
-                    "the claim of event {} could not be given back, a retry will skip it until the claim expires",
-                    eventId,
-                    e);
-        }
     }
 }

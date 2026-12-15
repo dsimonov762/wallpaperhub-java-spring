@@ -10,6 +10,7 @@ import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
+import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.util.ArrayList;
@@ -70,6 +71,23 @@ class MongoWallpaperStore implements WallpaperStore {
     @Override
     public Optional<Document> rejectPending(String assetId, Date now) {
         return pending(assetId, now, List.of(Updates.set("status", "REJECTED")));
+    }
+
+    @Override
+    public long refreshAuthor(Author author) {
+        Bson changes = Updates.combine(
+                Updates.set("author.username", author.username()),
+                Updates.set("author.displayName", author.displayName()),
+                Updates.set("author.avatarUrl", author.avatarUrl()));
+        return wallpapers.updateMany(Filters.eq("author.id", author.id()), changes).getModifiedCount();
+    }
+
+    @Override
+    public long removeAllOf(String authorId, Date now) {
+        Bson filter = Filters.and(Filters.eq("author.id", authorId), Filters.ne("status", "REMOVED"));
+        Bson changes = Updates.combine(
+                Updates.set("status", "REMOVED"), Updates.set("updatedAt", now), Updates.inc("version", 1));
+        return wallpapers.updateMany(filter, changes).getModifiedCount();
     }
 
     /** One atomic step: only a wallpaper that is still PENDING_MEDIA changes, however many events or requests meet here. */

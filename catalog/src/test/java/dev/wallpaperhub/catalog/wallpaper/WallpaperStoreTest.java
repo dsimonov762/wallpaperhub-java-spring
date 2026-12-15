@@ -206,4 +206,61 @@ class WallpaperStoreTest {
         assertThat(stored(4).getInteger("version")).isEqualTo(2);
         assertThat(newest(ALL)).doesNotContain(Fixtures.id(4));
     }
+
+    @Test
+    void refreshAuthorChangesTheSnapshotOfAllTheWallpapersOfTheAuthorAndNothingElse() {
+        Document before = stored(1);
+
+        long changed = store.refreshAuthor(new Author(Fixtures.ALICE, "alice_w", "Alice W", null));
+
+        assertThat(changed).isEqualTo(2);
+        for (int n : new int[] {1, 4}) {
+            Document author = stored(n).get("author", Document.class);
+            assertThat(author.getString("username")).isEqualTo("alice_w");
+            assertThat(author.getString("displayName")).isEqualTo("Alice W");
+            assertThat(author.get("avatarUrl")).isNull();
+        }
+        Document after = stored(1);
+        assertThat(after.get("version")).isEqualTo(before.get("version"));
+        assertThat(after.get("updatedAt")).isEqualTo(before.get("updatedAt"));
+        assertThat(stored(2).get("author", Document.class).getString("username")).isEqualTo("bob");
+    }
+
+    @Test
+    void refreshAuthorTwiceChangesNothingTheSecondTime() {
+        Author author = new Author(Fixtures.ALICE, "alice_w", "Alice W", "http://localhost:9000/a.webp");
+        store.refreshAuthor(author);
+
+        assertThat(store.refreshAuthor(author)).isZero();
+        assertThat(stored(1).get("author", Document.class).getString("avatarUrl")).isEqualTo(author.avatarUrl());
+    }
+
+    @Test
+    void refreshAuthorOfAUserWithoutWallpapersChangesNothing() {
+        Author nobody = new Author("00000000-0000-4000-8000-0000000000ff", "nobody", "Nobody", null);
+
+        assertThat(store.refreshAuthor(nobody)).isZero();
+    }
+
+    @Test
+    void removeAllOfTakesTheWallpapersOfTheAuthorOutOfTheReads() {
+        Document before = stored(1);
+
+        long changed = store.removeAllOf(Fixtures.ALICE, Date.from(Fixtures.NOW));
+
+        assertThat(changed).isEqualTo(2);
+        assertThat(stored(1).getString("status")).isEqualTo("REMOVED");
+        assertThat(stored(4).getString("status")).isEqualTo("REMOVED");
+        assertThat(stored(1).getInteger("version")).isEqualTo(before.getInteger("version") + 1);
+        assertThat(stored(2).getString("status")).isEqualTo("PUBLISHED");
+        assertThat(newest(ALL)).containsExactly(Fixtures.id(3), Fixtures.id(2));
+    }
+
+    @Test
+    void removeAllOfTwiceChangesNothingTheSecondTime() {
+        store.removeAllOf(Fixtures.ALICE, Date.from(Fixtures.NOW));
+
+        assertThat(store.removeAllOf(Fixtures.ALICE, Date.from(Fixtures.NOW))).isZero();
+        assertThat(stored(1).getInteger("version")).isEqualTo(2);
+    }
 }

@@ -341,6 +341,16 @@ sleep 3; curl -s localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer 
 # the dead-letter topic of a bad event: media.asset.processed.v1.dlq (Kafka UI or kafka-console-consumer)
 ```
 
+The author of a wallpaper follows account (WP-S3 C3; needs Kafka, Schema Registry, account and catalog running):
+
+```
+# change the display name: PATCH /users/me {"displayName":"New Name"} on account (:8101)
+# a moment later every wallpaper of that user shows it: GET /wallpapers?... -> items[].author.displayName (the ETag of the wallpapers is the same as before)
+# the same for a new avatar: PUT /users/me/avatar, and once media has processed it the wallpapers show the new avatarUrl
+# delete the user: DELETE /users/<id> on account (204); the wallpapers of that user are gone from GET /wallpapers and GET /wallpapers/<id> is 404
+# (in MongoDB: db.wallpapers.find({"author.id": "<id>"}, {status: 1}) shows REMOVED); a bad event ends in account.user.profile-updated.v1.dlq or account.user.deleted.v1.dlq
+```
+
 The event of a published wallpaper (WP-S3 C2d; Kafka UI: `make up-tools T=kafka-ui`):
 
 ```

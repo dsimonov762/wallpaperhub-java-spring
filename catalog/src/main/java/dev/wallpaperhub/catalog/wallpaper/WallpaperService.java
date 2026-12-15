@@ -125,6 +125,16 @@ class WallpaperService {
         return saved;
     }
 
+    /** A new snapshot of an author (account.user.profile-updated): all the wallpapers of the author show it. Returns how many changed. */
+    long authorChanged(Author author) {
+        return store.refreshAuthor(author);
+    }
+
+    /** An author was deleted (account.user.deleted): his wallpapers are {@code REMOVED}. Returns how many changed. */
+    long authorDeleted(String authorId) {
+        return store.removeAllOf(authorId, Date.from(clock.instant()));
+    }
+
     /**
      * media.asset.processed.v1 (README 4.1 step 7): the wallpaper of the asset, if it is waiting for media, becomes {@code PUBLISHED}.
      *

@@ -1,5 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.util.Collection;
@@ -46,6 +47,36 @@ final class FakeWallpaperStore implements WallpaperStore {
     public Optional<Document> rejectPending(String assetId, Date now) {
         Document found = pending(assetId);
         return found == null ? Optional.empty() : Optional.of(changed(found, "REJECTED", now));
+    }
+
+    @Override
+    public long refreshAuthor(Author author) {
+        long changed = 0;
+        for (Document wallpaper : wallpapers.values()) {
+            Document stored = wallpaper.get("author", Document.class);
+            if (stored.getString("id").equals(author.id())) {
+                Document fresh = new Document("id", author.id())
+                        .append("username", author.username())
+                        .append("displayName", author.displayName())
+                        .append("avatarUrl", author.avatarUrl());
+                changed += fresh.equals(stored) ? 0 : 1;
+                wallpaper.put("author", fresh);
+            }
+        }
+        return changed;
+    }
+
+    @Override
+    public long removeAllOf(String authorId, Date now) {
+        long changed = 0;
+        for (Document wallpaper : wallpapers.values()) {
+            boolean theirs = wallpaper.get("author", Document.class).getString("id").equals(authorId);
+            if (theirs && !"REMOVED".equals(wallpaper.getString("status"))) {
+                changed(wallpaper, "REMOVED", now);
+                changed++;
+            }
+        }
+        return changed;
     }
 
     private Document pending(String assetId) {

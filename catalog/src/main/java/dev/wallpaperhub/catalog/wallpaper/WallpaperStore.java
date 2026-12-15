@@ -1,5 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import java.util.Collection;
 import java.util.Date;
@@ -35,6 +36,16 @@ interface WallpaperStore {
 
     /** media.asset.rejected: the wallpaper of the asset, if it is still {@code PENDING_MEDIA}, becomes {@code REJECTED}. Same rules as above. */
     Optional<Document> rejectPending(String assetId, Date now);
+
+    /**
+     * Copies a new snapshot of an author into all the wallpapers of that author (one update, whatever their number). Only the
+     * {@code author} object changes: it is not an edit of the wallpaper, so {@code updatedAt} and the version (the ETag) stay.
+     * Returns how many wallpapers were different.
+     */
+    long refreshAuthor(Author author);
+
+    /** Takes all the wallpapers of a deleted author out of every read: status {@code REMOVED}, version + 1. Returns how many changed. */
+    long removeAllOf(String authorId, Date now);
 
     Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size);
 
