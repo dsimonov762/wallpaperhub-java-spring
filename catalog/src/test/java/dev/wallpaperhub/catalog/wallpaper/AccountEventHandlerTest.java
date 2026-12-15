@@ -113,7 +113,9 @@ class AccountEventHandlerTest {
 
     @Test
     void aFailureOfTheServiceGivesTheClaimBackAndIsRetryable() {
-        doThrow(new IllegalStateException("the database is down")).when(wallpapers).authorDeleted(any());
+        doThrow(new IllegalStateException("the database is down"))
+                .when(wallpapers)
+                .authorDeleted(any());
 
         assertThatThrownBy(() -> handler.handle(AccountEventHandler.DELETED, deleted(), null))
                 .isInstanceOf(RetryableException.class);

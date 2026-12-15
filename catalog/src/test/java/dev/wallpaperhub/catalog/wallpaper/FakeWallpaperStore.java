@@ -70,7 +70,8 @@ final class FakeWallpaperStore implements WallpaperStore {
     public long removeAllOf(String authorId, Date now) {
         long changed = 0;
         for (Document wallpaper : wallpapers.values()) {
-            boolean theirs = wallpaper.get("author", Document.class).getString("id").equals(authorId);
+            boolean theirs =
+                    wallpaper.get("author", Document.class).getString("id").equals(authorId);
             if (theirs && !"REMOVED".equals(wallpaper.getString("status"))) {
                 changed(wallpaper, "REMOVED", now);
                 changed++;

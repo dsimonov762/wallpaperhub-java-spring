@@ -10,6 +10,7 @@ import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
+import com.mongodb.client.result.UpdateResult;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
@@ -79,7 +80,9 @@ class MongoWallpaperStore implements WallpaperStore {
                 Updates.set("author.username", author.username()),
                 Updates.set("author.displayName", author.displayName()),
                 Updates.set("author.avatarUrl", author.avatarUrl()));
-        return wallpapers.updateMany(Filters.eq("author.id", author.id()), changes).getModifiedCount();
+        Bson filter = Filters.eq("author.id", author.id());
+        UpdateResult result = wallpapers.updateMany(filter, changes);
+        return result.getModifiedCount();
     }
 
     @Override
@@ -87,7 +90,8 @@ class MongoWallpaperStore implements WallpaperStore {
         Bson filter = Filters.and(Filters.eq("author.id", authorId), Filters.ne("status", "REMOVED"));
         Bson changes = Updates.combine(
                 Updates.set("status", "REMOVED"), Updates.set("updatedAt", now), Updates.inc("version", 1));
-        return wallpapers.updateMany(filter, changes).getModifiedCount();
+        UpdateResult result = wallpapers.updateMany(filter, changes);
+        return result.getModifiedCount();
     }
 
     /** One atomic step: only a wallpaper that is still PENDING_MEDIA changes, however many events or requests meet here. */

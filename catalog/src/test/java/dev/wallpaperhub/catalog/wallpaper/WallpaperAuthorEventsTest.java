@@ -28,6 +28,10 @@ class WallpaperAuthorEventsTest {
         return store.wallpapers.get(Fixtures.id(n)).get("author", Document.class);
     }
 
+    private String status(int n) {
+        return store.wallpapers.get(Fixtures.id(n)).getString("status");
+    }
+
     @Test
     void aNewSnapshotIsCopiedToAllTheWallpapersOfTheAuthor() {
         long changed = service.authorChanged(new Author(Fixtures.ALICE, "alice_w", "Alice W", null));
@@ -43,9 +47,9 @@ class WallpaperAuthorEventsTest {
         long changed = service.authorDeleted(Fixtures.ALICE);
 
         assertThat(changed).isEqualTo(2);
-        assertThat(store.wallpapers.get(Fixtures.id(1)).getString("status")).isEqualTo("REMOVED");
-        assertThat(store.wallpapers.get(Fixtures.id(4)).getString("status")).isEqualTo("REMOVED");
-        assertThat(store.wallpapers.get(Fixtures.id(2)).getString("status")).isEqualTo("PUBLISHED");
+        assertThat(status(1)).isEqualTo("REMOVED");
+        assertThat(status(4)).isEqualTo("REMOVED");
+        assertThat(status(2)).isEqualTo("PUBLISHED");
         assertThat(service.authorDeleted(Fixtures.ALICE)).isZero();
     }
 }

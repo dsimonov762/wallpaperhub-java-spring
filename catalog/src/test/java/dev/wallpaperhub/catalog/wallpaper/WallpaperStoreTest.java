@@ -223,7 +223,8 @@ class WallpaperStoreTest {
         Document after = stored(1);
         assertThat(after.get("version")).isEqualTo(before.get("version"));
         assertThat(after.get("updatedAt")).isEqualTo(before.get("updatedAt"));
-        assertThat(stored(2).get("author", Document.class).getString("username")).isEqualTo("bob");
+        assertThat(stored(2).get("author", Document.class).getString("username"))
+                .isEqualTo("bob");
     }
 
     @Test
@@ -232,7 +233,8 @@ class WallpaperStoreTest {
         store.refreshAuthor(author);
 
         assertThat(store.refreshAuthor(author)).isZero();
-        assertThat(stored(1).get("author", Document.class).getString("avatarUrl")).isEqualTo(author.avatarUrl());
+        assertThat(stored(1).get("author", Document.class).getString("avatarUrl"))
+                .isEqualTo(author.avatarUrl());
     }
 
     @Test
