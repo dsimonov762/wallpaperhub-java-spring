@@ -302,7 +302,9 @@ class WallpaperStoreTest {
     void updateOfAnUnknownWallpaperChangesNothing() {
         Document set = new Document("title", "New");
 
-        assertThat(store.update(Fixtures.id(99), null, set, List.of(), Date.from(Fixtures.NOW))).isEmpty();
+        Optional<Document> changed = store.update(Fixtures.id(99), null, set, List.of(), Date.from(Fixtures.NOW));
+
+        assertThat(changed).isEmpty();
     }
 
     @Test
