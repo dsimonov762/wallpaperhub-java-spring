@@ -1,4 +1,4 @@
-package dev.wallpaperhub.account.user;
+package dev.wallpaperhub.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
