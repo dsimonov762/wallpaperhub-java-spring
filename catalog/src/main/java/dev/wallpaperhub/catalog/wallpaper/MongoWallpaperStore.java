@@ -17,12 +17,15 @@ import dev.wallpaperhub.platform.problem.AppException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,6 +49,18 @@ class MongoWallpaperStore implements WallpaperStore {
     @Override
     public Optional<Document> find(String id) {
         return Optional.ofNullable(wallpapers.find(Filters.eq("_id", id)).first());
+    }
+
+    @Override
+    public Map<String, Document> findAll(Collection<String> ids) {
+        Map<String, Document> found = new HashMap<>();
+        if (ids.isEmpty()) {
+            return found;
+        }
+        for (Document wallpaper : wallpapers.find(Filters.in("_id", ids))) {
+            found.put(wallpaper.getString("_id"), wallpaper);
+        }
+        return found;
     }
 
     @Override
@@ -152,6 +167,91 @@ class MongoWallpaperStore implements WallpaperStore {
             ids.add(favorite.getString("wallpaperId"));
         }
         return ids;
+    }
+
+    @Override
+    public boolean addFavorite(String userId, String wallpaperId, Date now) {
+        Document row = new Document("userId", userId)
+                .append("wallpaperId", wallpaperId)
+                .append("createdAt", now);
+        try {
+            favorites.insertOne(row);
+        } catch (MongoWriteException e) {
+            if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) {
+                return false;
+            }
+            throw e;
+        }
+        UpdateResult counted = wallpapers.updateOne(Filters.eq("_id", wallpaperId), Updates.inc("favoriteCount", 1));
+        if (counted.getMatchedCount() == 0) {
+            // the wallpaper was deleted after it was looked at: no row may stay behind for it
+            favorites.deleteOne(Filters.eq("_id", row.get("_id")));
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean removeFavorite(String userId, String wallpaperId) {
+        Bson mine = Filters.and(Filters.eq("userId", userId), Filters.eq("wallpaperId", wallpaperId));
+        boolean removed = favorites.deleteOne(mine).getDeletedCount() > 0;
+        if (removed) {
+            countDown(wallpaperId);
+        }
+        return removed;
+    }
+
+    /** The guard keeps a count that drifted (see the known gaps in docs/STATUS.md) from going below the 0 that the contract allows. */
+    private void countDown(String wallpaperId) {
+        Bson filter = Filters.and(Filters.eq("_id", wallpaperId), Filters.gt("favoriteCount", 0));
+        wallpapers.updateOne(filter, Updates.inc("favoriteCount", -1));
+    }
+
+    @Override
+    public long removeFavoritesOf(String userId) {
+        long removed = 0;
+        while (true) {
+            List<Document> rows = new ArrayList<>();
+            Bson mine = Filters.eq("userId", userId);
+            Bson onlyTheWallpaper = Projections.include("wallpaperId");
+            favorites.find(mine).projection(onlyTheWallpaper).limit(200).into(rows);
+            if (rows.isEmpty()) {
+                return removed;
+            }
+            for (Document row : rows) {
+                // one row at a time, and the count only for a row that this call deleted: a repeat of the event counts nothing twice
+                if (favorites.deleteOne(Filters.eq("_id", row.get("_id"))).getDeletedCount() > 0) {
+                    countDown(row.getString("wallpaperId"));
+                    removed++;
+                }
+            }
+        }
+    }
+
+    @Override
+    public List<Favorite> favoritesOf(String userId, FavoriteCursor after, int limit) {
+        Bson mine = Filters.eq("userId", userId);
+        Bson query = mine;
+        if (after != null) {
+            Date at = new Date(after.createdAt());
+            ObjectId row = new ObjectId(after.rowId());
+            Bson older = Filters.lt("createdAt", at);
+            Bson sameTimeEarlier = Filters.and(Filters.eq("createdAt", at), Filters.lt("_id", row));
+            query = Filters.and(mine, Filters.or(older, sameTimeEarlier));
+        }
+        Bson newestFirst = Sorts.orderBy(Sorts.descending("createdAt"), Sorts.descending("_id"));
+        List<Document> rows = new ArrayList<>();
+        favorites.find(query).sort(newestFirst).limit(limit).into(rows);
+        List<Favorite> page = new ArrayList<>();
+        for (Document row : rows) {
+            page.add(favorite(row));
+        }
+        return page;
+    }
+
+    private static Favorite favorite(Document row) {
+        String id = row.getObjectId("_id").toHexString();
+        return new Favorite(id, row.getString("wallpaperId"), row.getDate("createdAt"));
     }
 
     private static Bson query(WallpaperFilter filter) {

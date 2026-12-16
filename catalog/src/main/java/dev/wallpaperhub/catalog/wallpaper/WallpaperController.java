@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The operations of contracts/openapi/catalog.yaml on a wallpaper that exist so far: {@code GET /wallpapers}, {@code GET
- * /wallpapers/{id}}, {@code POST /wallpapers}, {@code PUT}, {@code PATCH} and {@code DELETE /wallpapers/{id}}.
+ * /wallpapers/{id}}, {@code POST /wallpapers}, {@code PUT}, {@code PATCH} and {@code DELETE /wallpapers/{id}}, and {@code POST} and
+ * {@code DELETE /wallpapers/{id}/favorite}.
  */
 @RestController
 @RequestMapping("/api/v1/wallpapers")
@@ -123,6 +124,16 @@ class WallpaperController {
         return ok(service.patch(id, callerId(authentication), isModerator(authentication), request, expected));
     }
 
+    @PostMapping("/{id}/favorite")
+    FavoriteState favorite(Authentication authentication, @PathVariable String id) {
+        return service.favorite(id, callerId(authentication), isModerator(authentication));
+    }
+
+    @DeleteMapping("/{id}/favorite")
+    FavoriteState unfavorite(Authentication authentication, @PathVariable String id) {
+        return service.unfavorite(id, callerId(authentication), isModerator(authentication));
+    }
+
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(Authentication authentication, @PathVariable String id) {
         service.delete(id, callerId(authentication), isModerator(authentication));
@@ -150,7 +161,7 @@ class WallpaperController {
     }
 
     /** The {@code sub} of the token is the user id; a subject that is not a UUID owns and favorites nothing. */
-    private static String callerId(Authentication authentication) {
+    static String callerId(Authentication authentication) {
         try {
             return UUID.fromString(authentication.getName()).toString();
         } catch (IllegalArgumentException e) {
