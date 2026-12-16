@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
@@ -225,9 +226,66 @@ class WallpaperService {
         return store.refreshAuthor(author);
     }
 
-    /** An author was deleted (account.user.deleted): his wallpapers are {@code REMOVED}. Returns how many changed. */
+    /**
+     * An author was deleted (account.user.deleted): his wallpapers are {@code REMOVED} and the favorites that he gave are taken back
+     * (the counts of the wallpapers go down). Returns how many wallpapers changed.
+     */
     long authorDeleted(String authorId) {
-        return store.removeAllOf(authorId, Date.from(clock.instant()));
+        long removed = store.removeAllOf(authorId, Date.from(clock.instant()));
+        long favorites = store.removeFavoritesOf(authorId);
+        LOG.info("the user {} is gone: {} wallpapers removed, {} favorites taken back", authorId, removed, favorites);
+        return removed;
+    }
+
+    /**
+     * {@code POST /wallpapers/{id}/favorite}: idempotent. The wallpaper must be visible to the caller (else 404, as everywhere); his
+     * own, not yet published ones can be favorited too.
+     */
+    FavoriteState favorite(String id, String callerId, boolean moderator) {
+        visible(id, callerId, moderator);
+        store.addFavorite(callerId, id, Date.from(clock.instant()));
+        return favoriteState(id, true);
+    }
+
+    /** {@code DELETE /wallpapers/{id}/favorite}: idempotent, same visibility rule as {@link #favorite}. */
+    FavoriteState unfavorite(String id, String callerId, boolean moderator) {
+        visible(id, callerId, moderator);
+        store.removeFavorite(callerId, id);
+        return favoriteState(id, false);
+    }
+
+    /** The count is read after the change, so it also shows what other users did in the meantime. */
+    private FavoriteState favoriteState(String id, boolean favorited) {
+        Document document = store.find(id).orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
+        int count = Math.max(0, ((Number) document.get("favoriteCount")).intValue());
+        return new FavoriteState(id, favorited, count);
+    }
+
+    /**
+     * {@code GET /users/me/favorites}: the caller's favorites, most recently favorited first, from the position of the cursor. Only
+     * {@code PUBLISHED} wallpapers are shown: one that is gone, or no longer published (moderated, or the author is deleted), is
+     * left out of its page, so a page can have fewer than {@code size} items and still have a {@code nextCursor}. A wallpaper that
+     * becomes {@code PUBLISHED} again is back in the list at its old place.
+     */
+    FavoritesPage myFavorites(String callerId, int size, String cursor) {
+        FavoriteCursor after = cursor == null ? null : FavoriteCursor.decode(cursor, callerId);
+        List<WallpaperStore.Favorite> rows = store.favoritesOf(callerId, after, size + 1);
+        boolean more = rows.size() > size;
+        List<WallpaperStore.Favorite> page = more ? rows.subList(0, size) : rows;
+        List<String> wanted = new ArrayList<>();
+        for (WallpaperStore.Favorite favorite : page) {
+            wanted.add(favorite.wallpaperId());
+        }
+        Map<String, Document> found = store.findAll(wanted);
+        List<WallpaperResponse> items = new ArrayList<>();
+        for (WallpaperStore.Favorite favorite : page) {
+            Document document = found.get(favorite.wallpaperId());
+            if (document != null && "PUBLISHED".equals(document.getString("status"))) {
+                items.add(WallpaperMapper.response(document, true));
+            }
+        }
+        String next = more ? FavoriteCursor.of(page.get(page.size() - 1)).encode(callerId) : null;
+        return new FavoritesPage(items, size, next);
     }
 
     /**

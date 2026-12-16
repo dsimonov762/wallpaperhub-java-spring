@@ -5,6 +5,7 @@ import dev.wallpaperhub.catalog.media.MediaAsset;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
@@ -15,7 +16,13 @@ interface WallpaperStore {
     /** One page of the matching {@code PUBLISHED} wallpapers and the number of all of them. */
     record Slice(List<Document> items, long total) {}
 
+    /** A favorite as the favorites page needs it: {@code id} is the id of the row (24 hex characters), the order is (createdAt, id). */
+    record Favorite(String id, String wallpaperId, Date createdAt) {}
+
     Optional<Document> find(String id);
+
+    /** The wallpapers with these ids, in any status, by id; an id that has none is missing from the map. */
+    Map<String, Document> findAll(Collection<String> ids);
 
     /**
      * Saves a new wallpaper.
@@ -63,4 +70,21 @@ interface WallpaperStore {
 
     /** Which of these wallpapers the user favorited. */
     Set<String> favoritedBy(String userId, Collection<String> wallpaperIds);
+
+    /**
+     * The user favorites the wallpaper: a row is added and the {@code favoriteCount} of the wallpaper goes up by one, but only if the
+     * user had not favorited it before (the unique index {@code user_wallpaper_uq} decides, so two requests at once count once).
+     *
+     * @return whether the favorite is new; false when it existed, and when the wallpaper is gone (then no row is left)
+     */
+    boolean addFavorite(String userId, String wallpaperId, Date now);
+
+    /** The user no longer favorites the wallpaper: the row goes, and the count goes down by one (never below 0) if there was one. */
+    boolean removeFavorite(String userId, String wallpaperId);
+
+    /** Takes all the favorites of a deleted user away and lowers the counts of their wallpapers. Returns how many there were. */
+    long removeFavoritesOf(String userId);
+
+    /** At most {@code limit} favorites of the user, the most recently favorited first, those after the cursor if there is one. */
+    List<Favorite> favoritesOf(String userId, FavoriteCursor after, int limit);
 }

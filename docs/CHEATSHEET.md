@@ -345,6 +345,25 @@ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8103/api/v1/wallpap
 # the same picture can be used for a new wallpaper (POST /wallpapers with the same assetId is 201, not 409 wallpaper.asset-already-used)
 ```
 
+Favorites (WP-S3 C4b; MongoDB only; `$ID` is a published wallpaper, `$TOKEN` any user):
+
+```
+curl -s -X POST localhost:8103/api/v1/wallpapers/$ID/favorite -H "authorization: Bearer $TOKEN" | jq   # {wallpaperId, favorited: true, favoriteCount: n+1}
+curl -s -X POST localhost:8103/api/v1/wallpapers/$ID/favorite -H "authorization: Bearer $TOKEN" | jq   # the same count: a second POST changes nothing
+curl -s 'localhost:8103/api/v1/users/me/favorites?size=2' -H "authorization: Bearer $TOKEN" | jq '{size, nextCursor, items: [.items[] | {id, favoritedByMe}]}'
+# most recently favorited first, no total; with more favorites than size, nextCursor is a string: pass it back
+CUR=$(curl -s 'localhost:8103/api/v1/users/me/favorites?size=2' -H "authorization: Bearer $TOKEN" | jq -r .nextCursor)
+curl -s "localhost:8103/api/v1/users/me/favorites?size=2&cursor=$CUR" -H "authorization: Bearer $TOKEN" | jq '[.items[].id], .nextCursor'   # null on the last page
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8103/api/v1/users/me/favorites?cursor=garbage' -H "authorization: Bearer $TOKEN"   # 400 pagination.invalid-cursor
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8103/api/v1/users/me/favorites?size=101' -H "authorization: Bearer $TOKEN"        # 400 pagination.size-too-large
+# the cursor of another user: 400 pagination.invalid-cursor (get it with the token of bob and use it with alice's)
+curl -s -X DELETE localhost:8103/api/v1/wallpapers/$ID/favorite -H "authorization: Bearer $TOKEN" | jq   # favorited false, the count is down by one; a second DELETE changes nothing
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/wp_01ARZ3NDEKTSV4RRFFQ69G5FAV/favorite -H "authorization: Bearer $TOKEN"   # 404
+# the count in MongoDB: docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval "db.wallpapers.find({_id:'$ID'},{favoriteCount:1}).toArray()"
+# favoriting twice at once gives one row: for i in 1 2 3 4 5; do curl -s -X POST .../favorite -H ... & done; wait  (then favoriteCount is +1, not +5)
+# delete the user on account (DELETE /users/<id>): his favorites are gone and the counts of those wallpapers are down by one each
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```

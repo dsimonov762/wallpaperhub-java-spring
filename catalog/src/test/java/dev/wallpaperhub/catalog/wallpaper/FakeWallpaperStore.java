@@ -3,8 +3,12 @@ package dev.wallpaperhub.catalog.wallpaper;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,10 +21,32 @@ import org.bson.Document;
 final class FakeWallpaperStore implements WallpaperStore {
 
     final Map<String, Document> wallpapers = new LinkedHashMap<>();
-    final Set<String> favorites = new HashSet<>();
+    /** The favorite rows, oldest first; {@link #favorite} gives each the next second and the next id, like a clock and ObjectIds do. */
+    final List<UserFavorite> favorites = new ArrayList<>();
+
+    private int rows;
+
+    record UserFavorite(String userId, Favorite row) {
+
+        boolean is(String user, String wallpaperId) {
+            return userId.equals(user) && row.wallpaperId().equals(wallpaperId);
+        }
+    }
 
     void add(Document document) {
         wallpapers.put(document.getString("_id"), document);
+    }
+
+    /** A favorite as it was in the database before the test (the counter of the wallpaper is not touched). */
+    void favorite(String userId, String wallpaperId) {
+        int n = ++rows;
+        String rowId = String.format("%024x", n);
+        Date at = Date.from(Instant.ofEpochMilli(1_000_000_000_000L + n * 1000L));
+        favorites.add(new UserFavorite(userId, new Favorite(rowId, wallpaperId, at)));
+    }
+
+    private boolean favorited(String userId, String wallpaperId) {
+        return favorites.stream().anyMatch(f -> f.is(userId, wallpaperId));
     }
 
     @Override
@@ -63,7 +89,7 @@ final class FakeWallpaperStore implements WallpaperStore {
 
     @Override
     public boolean delete(String id) {
-        favorites.removeIf(favorite -> favorite.endsWith("/" + id));
+        favorites.removeIf(favorite -> favorite.row().wallpaperId().equals(id));
         return wallpapers.remove(id) != null;
     }
 
@@ -130,10 +156,78 @@ final class FakeWallpaperStore implements WallpaperStore {
     public Set<String> favoritedBy(String userId, Collection<String> wallpaperIds) {
         Set<String> found = new HashSet<>();
         for (String id : wallpaperIds) {
-            if (favorites.contains(userId + "/" + id)) {
+            if (favorited(userId, id)) {
                 found.add(id);
             }
         }
         return found;
+    }
+
+    @Override
+    public Map<String, Document> findAll(Collection<String> ids) {
+        Map<String, Document> found = new HashMap<>();
+        for (String id : ids) {
+            if (wallpapers.containsKey(id)) {
+                found.put(id, wallpapers.get(id));
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public boolean addFavorite(String userId, String wallpaperId, Date now) {
+        if (favorited(userId, wallpaperId) || !wallpapers.containsKey(wallpaperId)) {
+            return false;
+        }
+        favorite(userId, wallpaperId);
+        countChange(wallpaperId, 1);
+        return true;
+    }
+
+    @Override
+    public boolean removeFavorite(String userId, String wallpaperId) {
+        boolean removed = favorites.removeIf(f -> f.is(userId, wallpaperId));
+        if (removed) {
+            countChange(wallpaperId, -1);
+        }
+        return removed;
+    }
+
+    @Override
+    public long removeFavoritesOf(String userId) {
+        List<UserFavorite> theirs = new ArrayList<>();
+        for (UserFavorite favorite : favorites) {
+            if (favorite.userId().equals(userId)) {
+                theirs.add(favorite);
+            }
+        }
+        for (UserFavorite favorite : theirs) {
+            removeFavorite(userId, favorite.row().wallpaperId());
+        }
+        return theirs.size();
+    }
+
+    @Override
+    public List<Favorite> favoritesOf(String userId, FavoriteCursor after, int limit) {
+        Comparator<Favorite> oldestFirst = Comparator.comparing(Favorite::createdAt);
+        Comparator<Favorite> newestFirst =
+                oldestFirst.thenComparing(Favorite::id).reversed();
+        Favorite position = after == null
+                ? null
+                : new Favorite(after.rowId(), null, Date.from(Instant.ofEpochMilli(after.createdAt())));
+        return favorites.stream()
+                .filter(f -> f.userId().equals(userId))
+                .map(UserFavorite::row)
+                .filter(row -> position == null || newestFirst.compare(row, position) > 0)
+                .sorted(newestFirst)
+                .limit(limit)
+                .toList();
+    }
+
+    private void countChange(String wallpaperId, int by) {
+        Document wallpaper = wallpapers.get(wallpaperId);
+        if (wallpaper != null) {
+            wallpaper.put("favoriteCount", Math.max(0, wallpaper.getInteger("favoriteCount") + by));
+        }
     }
 }

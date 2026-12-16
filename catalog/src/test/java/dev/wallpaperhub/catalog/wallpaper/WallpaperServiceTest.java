@@ -22,7 +22,7 @@ class WallpaperServiceTest {
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 3840));
         store.add(Fixtures.published(2, "2026-11-02T10:00:00Z", "SPACE", List.of("stars"), Fixtures.BOB, 2560));
         store.add(Fixtures.pending(3, Fixtures.ALICE));
-        store.favorites.add(Fixtures.BOB + "/" + Fixtures.id(1));
+        store.favorite(Fixtures.BOB, Fixtures.id(1));
     }
 
     private static void assertNotFound(Throwable failure) {

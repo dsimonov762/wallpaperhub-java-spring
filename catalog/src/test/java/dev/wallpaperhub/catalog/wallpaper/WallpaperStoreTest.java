@@ -3,6 +3,8 @@ package dev.wallpaperhub.catalog.wallpaper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.mongodb.MongoWriteException;
+import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
@@ -10,6 +12,7 @@ import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
@@ -328,5 +331,149 @@ class WallpaperStoreTest {
     @Test
     void deleteOfAWallpaperThatIsNotThereIsFalse() {
         assertThat(store.delete(Fixtures.id(99))).isFalse();
+    }
+
+    private int count(int n) {
+        Document found = store.find(Fixtures.id(n)).orElseThrow();
+        return found.getInteger("favoriteCount");
+    }
+
+    private static Date at(String iso) {
+        return Date.from(Instant.parse(iso));
+    }
+
+    private static List<String> wallpaperIds(List<WallpaperStore.Favorite> rows) {
+        return rows.stream().map(WallpaperStore.Favorite::wallpaperId).toList();
+    }
+
+    @Test
+    void findsSeveralWallpapersByIdInAnyStatus() {
+        List<String> wanted = List.of(Fixtures.id(1), Fixtures.id(4), Fixtures.id(99));
+
+        Map<String, Document> found = store.findAll(wanted);
+
+        assertThat(found).containsOnlyKeys(Fixtures.id(1), Fixtures.id(4));
+        assertThat(store.findAll(List.of())).isEmpty();
+    }
+
+    @Test
+    void aFavoriteIsCountedOnceHoweverOftenItIsAdded() {
+        boolean first = store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T10:00:00Z"));
+        boolean again = store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T11:00:00Z"));
+        boolean other = store.addFavorite(Fixtures.ALICE, Fixtures.id(2), at("2026-11-05T12:00:00Z"));
+
+        assertThat(first).isTrue();
+        assertThat(again).isFalse();
+        assertThat(other).isTrue();
+        assertThat(count(2)).isEqualTo(2);
+        assertThat(database.getCollection("favorites").countDocuments()).isEqualTo(2);
+    }
+
+    @Test
+    void favoritingDoesNotChangeTheVersionOfTheWallpaper() {
+        Document before = store.find(Fixtures.id(2)).orElseThrow();
+
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T10:00:00Z"));
+
+        Document after = store.find(Fixtures.id(2)).orElseThrow();
+        assertThat(after.getInteger("version")).isEqualTo(before.getInteger("version"));
+        assertThat(after.getDate("updatedAt")).isEqualTo(before.getDate("updatedAt"));
+    }
+
+    @Test
+    void aWallpaperThatIsGoneLeavesNoFavoriteBehind() {
+        boolean added = store.addFavorite(Fixtures.BOB, Fixtures.id(99), at("2026-11-05T10:00:00Z"));
+
+        assertThat(added).isFalse();
+        assertThat(database.getCollection("favorites").countDocuments()).isZero();
+    }
+
+    @Test
+    void aRemovedFavoriteLowersTheCountOnceAndNeverBelowZero() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T10:00:00Z"));
+
+        boolean first = store.removeFavorite(Fixtures.BOB, Fixtures.id(2));
+        boolean again = store.removeFavorite(Fixtures.BOB, Fixtures.id(2));
+
+        assertThat(first).isTrue();
+        assertThat(again).isFalse();
+        assertThat(count(2)).isZero();
+    }
+
+    @Test
+    void aCountThatDriftedToZeroStaysAtZero() {
+        database.getCollection("favorites")
+                .insertOne(new Document("userId", Fixtures.BOB)
+                        .append("wallpaperId", Fixtures.id(2))
+                        .append("createdAt", at("2026-11-05T10:00:00Z")));
+
+        boolean removed = store.removeFavorite(Fixtures.BOB, Fixtures.id(2));
+
+        assertThat(removed).isTrue();
+        assertThat(count(2)).isZero();
+    }
+
+    @Test
+    void favoritesComeMostRecentFirstAndPageByCursor() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(1), at("2026-11-05T10:00:00Z"));
+        store.addFavorite(Fixtures.BOB, Fixtures.id(3), at("2026-11-05T12:00:00Z"));
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T11:00:00Z"));
+        store.addFavorite(Fixtures.ALICE, Fixtures.id(2), at("2026-11-05T13:00:00Z"));
+
+        List<WallpaperStore.Favorite> first = store.favoritesOf(Fixtures.BOB, null, 2);
+        FavoriteCursor after = FavoriteCursor.of(first.get(1));
+        List<WallpaperStore.Favorite> rest = store.favoritesOf(Fixtures.BOB, after, 2);
+
+        assertThat(wallpaperIds(first)).containsExactly(Fixtures.id(3), Fixtures.id(2));
+        assertThat(wallpaperIds(rest)).containsExactly(Fixtures.id(1));
+    }
+
+    @Test
+    void favoritesWithTheSameTimeAreOrderedByRowAndNoneIsSkippedOrRepeated() {
+        Date same = at("2026-11-05T10:00:00Z");
+        for (int n = 1; n <= 3; n++) {
+            store.addFavorite(Fixtures.BOB, Fixtures.id(n), same);
+        }
+
+        List<WallpaperStore.Favorite> first = store.favoritesOf(Fixtures.BOB, null, 1);
+        List<WallpaperStore.Favorite> second = store.favoritesOf(Fixtures.BOB, FavoriteCursor.of(first.get(0)), 1);
+        List<WallpaperStore.Favorite> third = store.favoritesOf(Fixtures.BOB, FavoriteCursor.of(second.get(0)), 1);
+        List<WallpaperStore.Favorite> none = store.favoritesOf(Fixtures.BOB, FavoriteCursor.of(third.get(0)), 1);
+
+        assertThat(wallpaperIds(first)).containsExactly(Fixtures.id(3));
+        assertThat(wallpaperIds(second)).containsExactly(Fixtures.id(2));
+        assertThat(wallpaperIds(third)).containsExactly(Fixtures.id(1));
+        assertThat(none).isEmpty();
+    }
+
+    @Test
+    void removingTheFavoritesOfAUserLowersTheCountsAndLeavesTheOthersAlone() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(1), at("2026-11-05T10:00:00Z"));
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T11:00:00Z"));
+        store.addFavorite(Fixtures.ALICE, Fixtures.id(2), at("2026-11-05T12:00:00Z"));
+
+        long removed = store.removeFavoritesOf(Fixtures.BOB);
+        long again = store.removeFavoritesOf(Fixtures.BOB);
+
+        assertThat(removed).isEqualTo(2);
+        assertThat(again).isZero();
+        assertThat(count(1)).isEqualTo(7);
+        assertThat(count(2)).isEqualTo(1);
+        assertThat(store.favoritesOf(Fixtures.ALICE, null, 10)).hasSize(1);
+        assertThat(store.favoritesOf(Fixtures.BOB, null, 10)).isEmpty();
+    }
+
+    @Test
+    void theIndexesOfTheContractMakeTheDuplicateImpossible() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T10:00:00Z"));
+
+        MongoCollection<Document> rows = database.getCollection("favorites");
+        Document duplicate = new Document("userId", Fixtures.BOB)
+                .append("wallpaperId", Fixtures.id(2))
+                .append("createdAt", at("2026-11-05T11:00:00Z"));
+
+        Throwable failure = catchThrowable(() -> rows.insertOne(duplicate));
+
+        assertThat(failure).isInstanceOf(MongoWriteException.class);
     }
 }
