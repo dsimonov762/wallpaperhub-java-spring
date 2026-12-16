@@ -3,6 +3,7 @@ package dev.wallpaperhub.catalog.wallpaper;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -40,7 +41,7 @@ final class FakeWallpaperStore implements WallpaperStore {
     void favorite(String userId, String wallpaperId) {
         int n = ++rows;
         String rowId = String.format("%024x", n);
-        Date at = new Date(1_000_000_000_000L + n * 1000L);
+        Date at = Date.from(Instant.ofEpochMilli(1_000_000_000_000L + n * 1000L));
         favorites.add(new UserFavorite(userId, new Favorite(rowId, wallpaperId, at)));
     }
 
@@ -209,8 +210,11 @@ final class FakeWallpaperStore implements WallpaperStore {
     @Override
     public List<Favorite> favoritesOf(String userId, FavoriteCursor after, int limit) {
         Comparator<Favorite> oldestFirst = Comparator.comparing(Favorite::createdAt);
-        Comparator<Favorite> newestFirst = oldestFirst.thenComparing(Favorite::id).reversed();
-        Favorite position = after == null ? null : new Favorite(after.rowId(), null, new Date(after.createdAt()));
+        Comparator<Favorite> newestFirst =
+                oldestFirst.thenComparing(Favorite::id).reversed();
+        Favorite position = after == null
+                ? null
+                : new Favorite(after.rowId(), null, Date.from(Instant.ofEpochMilli(after.createdAt())));
         return favorites.stream()
                 .filter(f -> f.userId().equals(userId))
                 .map(UserFavorite::row)

@@ -18,7 +18,7 @@ record FavoriteCursor(long createdAt, String rowId) {
     private static final Pattern ROW_ID = Pattern.compile("[0-9a-f]{24}");
 
     static FavoriteCursor of(WallpaperStore.Favorite favorite) {
-        return new FavoriteCursor(favorite.createdAt().getTime(), favorite.id());
+        return new FavoriteCursor(favorite.createdAt().toInstant().toEpochMilli(), favorite.id());
     }
 
     String encode(String userId) {

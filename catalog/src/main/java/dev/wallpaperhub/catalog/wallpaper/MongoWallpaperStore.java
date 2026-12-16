@@ -14,6 +14,7 @@ import com.mongodb.client.result.UpdateResult;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
 import dev.wallpaperhub.platform.problem.AppException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -219,7 +220,8 @@ class MongoWallpaperStore implements WallpaperStore {
                 return removed;
             }
             for (Document row : rows) {
-                // one row at a time, and the count only for a row that this call deleted: a repeat of the event counts nothing twice
+                // one row at a time, and the count only for a row that this call deleted: a repeat of the event counts
+                // nothing twice
                 if (favorites.deleteOne(Filters.eq("_id", row.get("_id"))).getDeletedCount() > 0) {
                     countDown(row.getString("wallpaperId"));
                     removed++;
@@ -233,7 +235,7 @@ class MongoWallpaperStore implements WallpaperStore {
         Bson mine = Filters.eq("userId", userId);
         Bson query = mine;
         if (after != null) {
-            Date at = new Date(after.createdAt());
+            Date at = Date.from(Instant.ofEpochMilli(after.createdAt()));
             ObjectId row = new ObjectId(after.rowId());
             Bson older = Filters.lt("createdAt", at);
             Bson sameTimeEarlier = Filters.and(Filters.eq("createdAt", at), Filters.lt("_id", row));
