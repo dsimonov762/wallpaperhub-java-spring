@@ -129,7 +129,7 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         payload.put("reason", moderation.getString("reason"));
         payload.put("moderatorId", moderation.getString("moderatorId"));
         Date decided = moderation.get("decidedAt", Date.class);
-        payload.put("occurredAt", decided.getTime());
+        payload.put("occurredAt", decided.toInstant().toEpochMilli());
         return payload;
     }
 
