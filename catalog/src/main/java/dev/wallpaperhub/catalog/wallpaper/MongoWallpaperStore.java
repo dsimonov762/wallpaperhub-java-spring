@@ -2,6 +2,7 @@ package dev.wallpaperhub.catalog.wallpaper;
 
 import com.mongodb.ErrorCategory;
 import com.mongodb.MongoWriteException;
+import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -166,6 +168,40 @@ class MongoWallpaperStore implements WallpaperStore {
         }
         List<Document> items = new ArrayList<>();
         wallpapers.find(query).sort(order(sort)).skip((int) offset).limit(size).into(items);
+        return new Slice(items, total);
+    }
+
+    @Override
+    public Slice searchText(String text, WallpaperFilter filter, int page, int size) {
+        Bson query = Filters.and(query(filter), Filters.text(text));
+        Bson relevance =
+                Sorts.orderBy(Sorts.metaTextScore("score"), Sorts.descending("createdAt"), Sorts.descending("_id"));
+        return slice(query, relevance, Projections.metaTextScore("score"), page, size);
+    }
+
+    @Override
+    public Slice searchTitlePrefix(String text, WallpaperFilter filter, int page, int size) {
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(query(filter));
+        for (String word : text.strip().split("\\s+", -1)) {
+            conditions.add(Filters.regex("title", "(^|\\s)" + Pattern.quote(word), "i"));
+        }
+        Bson newest = Sorts.orderBy(Sorts.descending("createdAt"), Sorts.descending("_id"));
+        return slice(Filters.and(conditions), newest, null, page, size);
+    }
+
+    private Slice slice(Bson query, Bson order, Bson projection, int page, int size) {
+        long total = wallpapers.countDocuments(query);
+        long offset = (long) page * size;
+        if (offset >= total) {
+            return new Slice(List.of(), total);
+        }
+        List<Document> items = new ArrayList<>();
+        FindIterable<Document> found = wallpapers.find(query);
+        if (projection != null) {
+            found = found.projection(projection);
+        }
+        found.sort(order).skip((int) offset).limit(size).into(items);
         return new Slice(items, total);
     }
 

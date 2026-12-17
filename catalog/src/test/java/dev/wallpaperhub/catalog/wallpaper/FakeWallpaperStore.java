@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -157,6 +158,55 @@ final class FakeWallpaperStore implements WallpaperStore {
         List<Document> all = wallpapers.values().stream()
                 .filter(d -> "PUBLISHED".equals(d.getString("status")))
                 .toList();
+        int from = Math.min(page * size, all.size());
+        int to = Math.min(from + size, all.size());
+        return new Slice(all.subList(from, to), all.size());
+    }
+
+    /** Every word of the text is a word of the title, the description or a tag (no scores: the real order is WallpaperStoreTest's). */
+    @Override
+    public Slice searchText(String text, WallpaperFilter filter, int page, int size) {
+        List<String> words = List.of(text.toLowerCase(Locale.ROOT).split("\\s+"));
+        List<Document> all = wallpapers.values().stream()
+                .filter(d -> matches(d, filter))
+                .filter(d -> words.stream().anyMatch(word -> textOf(d).contains(word)))
+                .toList();
+        return slice(all, page, size);
+    }
+
+    @Override
+    public Slice searchTitlePrefix(String text, WallpaperFilter filter, int page, int size) {
+        List<String> words = List.of(text.toLowerCase(Locale.ROOT).split("\\s+"));
+        List<Document> all = wallpapers.values().stream()
+                .filter(d -> matches(d, filter))
+                .filter(d -> words.stream().allMatch(word -> startsAWord(d.getString("title"), word)))
+                .toList();
+        return slice(all, page, size);
+    }
+
+    private static boolean matches(Document wallpaper, WallpaperFilter filter) {
+        boolean category = filter.category() == null || filter.category().equals(wallpaper.getString("category"));
+        List<String> tags = wallpaper.getList("tags", String.class);
+        boolean tagged = filter.tags() == null || tags.containsAll(filter.tags());
+        return "PUBLISHED".equals(wallpaper.getString("status")) && category && tagged;
+    }
+
+    private static String textOf(Document wallpaper) {
+        String tags = String.join(" ", wallpaper.getList("tags", String.class));
+        String all = wallpaper.getString("title") + " " + wallpaper.getString("description") + " " + tags;
+        return all.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean startsAWord(String title, String prefix) {
+        for (String word : title.toLowerCase(Locale.ROOT).split("\\s+", -1)) {
+            if (word.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Slice slice(List<Document> all, int page, int size) {
         int from = Math.min(page * size, all.size());
         int to = Math.min(from + size, all.size());
         return new Slice(all.subList(from, to), all.size());

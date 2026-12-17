@@ -34,9 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/wallpapers")
 class WallpaperController {
 
-    private static final List<String> CATEGORIES =
+    static final List<String> CATEGORIES =
             List.of("NATURE", "ABSTRACT", "ANIMALS", "ARCHITECTURE", "SPACE", "TECHNOLOGY", "MINIMAL", "OTHER");
-    private static final String TAG_PATTERN = "[a-z0-9-]{1,30}";
+    static final String TAG_PATTERN = "[a-z0-9-]{1,30}";
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final List<String> MODERATOR_ROLES = List.of("ROLE_MODERATOR", "ROLE_ADMIN");
 
