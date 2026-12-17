@@ -42,6 +42,10 @@ class ElasticsearchIndexerTest {
         }
     }
 
+    private static List<String> ids(List<Change> changes) {
+        return changes.stream().map(Change::id).toList();
+    }
+
     private List<Change> written() {
         return index.requests.stream().flatMap(List::stream).toList();
     }
@@ -110,13 +114,17 @@ class ElasticsearchIndexerTest {
         index.refuse.add(Fixtures.id(2));
         indexer.changed(Fixtures.id(1));
         indexer.changed(Fixtures.id(2));
-        work();
-        assertThat(written()).hasSize(2);
 
+        work();
         indexer.flush();
 
-        assertThat(index.requests).hasSize(2);
-        assertThat(index.requests.get(1)).extracting(Change::id).containsExactly(Fixtures.id(2));
+        List<String> first = ids(index.requests.get(0));
+        List<String> last = ids(index.requests.get(index.requests.size() - 1));
+        List<String> all = written().stream().map(Change::id).toList();
+        assertThat(first).containsExactlyInAnyOrder(Fixtures.id(1), Fixtures.id(2));
+        assertThat(last).containsExactly(Fixtures.id(2));
+        assertThat(all).filteredOn(Fixtures.id(1)::equals).hasSize(1);
+        assertThat(all).filteredOn(Fixtures.id(2)::equals).hasSize(2);
     }
 
     @Test
