@@ -176,7 +176,8 @@ class WallpaperService {
         if (repeats(current, decision, reason, status)) {
             return view(current, moderatorId);
         }
-        if ("APPROVED".equals(decision) && current.getList("variants", Document.class).isEmpty()) {
+        if ("APPROVED".equals(decision)
+                && current.getList("variants", Document.class).isEmpty()) {
             throw new AppException(409, "conflict", null, Map.of());
         }
         Date now = Date.from(clock.instant());
@@ -199,7 +200,8 @@ class WallpaperService {
     }
 
     private WallpaperView view(Document document, String callerId) {
-        boolean favorited = !store.favoritedBy(callerId, List.of(document.getString("_id"))).isEmpty();
+        boolean favorited =
+                !store.favoritedBy(callerId, List.of(document.getString("_id"))).isEmpty();
         return WallpaperMapper.view(document, favorited);
     }
 

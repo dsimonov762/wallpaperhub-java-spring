@@ -120,7 +120,8 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         Document moderation = wallpaper.get("moderation", Document.class);
         Map<String, Object> payload = new LinkedHashMap<>();
         long version = ((Number) wallpaper.get("version")).longValue();
-        payload.put("eventId", moderationEventId(wallpaper.getString("_id"), version).toString());
+        UUID eventId = moderationEventId(wallpaper.getString("_id"), version);
+        payload.put("eventId", eventId.toString());
         payload.put("wallpaperId", wallpaper.getString("_id"));
         payload.put("authorId", wallpaper.get("author", Document.class).getString("id"));
         payload.put("title", wallpaper.getString("title"));
