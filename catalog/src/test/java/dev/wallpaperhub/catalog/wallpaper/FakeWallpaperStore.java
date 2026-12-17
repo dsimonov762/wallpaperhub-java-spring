@@ -198,7 +198,7 @@ final class FakeWallpaperStore implements WallpaperStore {
     }
 
     private static boolean startsAWord(String title, String prefix) {
-        for (String word : title.toLowerCase(Locale.ROOT).split("\\s+")) {
+        for (String word : title.toLowerCase(Locale.ROOT).split("\\s+", -1)) {
             if (word.startsWith(prefix)) {
                 return true;
             }

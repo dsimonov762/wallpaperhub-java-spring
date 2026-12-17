@@ -183,7 +183,7 @@ class MongoWallpaperStore implements WallpaperStore {
     public Slice searchTitlePrefix(String text, WallpaperFilter filter, int page, int size) {
         List<Bson> conditions = new ArrayList<>();
         conditions.add(query(filter));
-        for (String word : text.strip().split("\\s+")) {
+        for (String word : text.strip().split("\\s+", -1)) {
             conditions.add(Filters.regex("title", "(^|\\s)" + Pattern.quote(word), "i"));
         }
         Bson newest = Sorts.orderBy(Sorts.descending("createdAt"), Sorts.descending("_id"));
