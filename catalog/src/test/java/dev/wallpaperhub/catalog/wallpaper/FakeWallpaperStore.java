@@ -88,6 +88,16 @@ final class FakeWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Optional<Document> moderate(String id, String status, Document moderation, Date now) {
+        Document found = wallpapers.get(id);
+        if (found == null) {
+            return Optional.empty();
+        }
+        found.put("moderation", moderation);
+        return Optional.of(changed(found, status, now));
+    }
+
+    @Override
     public boolean delete(String id) {
         favorites.removeIf(favorite -> favorite.row().wallpaperId().equals(id));
         return wallpapers.remove(id) != null;

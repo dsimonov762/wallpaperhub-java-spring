@@ -20,13 +20,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import org.apache.kafka.common.KafkaException;
 import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@link WallpaperEvents} on Kafka, written the way README 5.6 says: Avro in the Confluent wire format with the schema of Schema
+ * {@link WallpaperEvents} on Kafka ({@code catalog.wallpaper.published.v1} and {@code catalog.wallpaper.moderated.v1}), written the way README 5.6 says: Avro in the Confluent wire format with the schema of Schema
  * Registry (checked against it before the bytes leave), the wallpaper id as the key, and the headers {@code event-id},
  * {@code correlation-id} and {@code traceparent}.
  *
@@ -38,6 +39,7 @@ import org.slf4j.LoggerFactory;
 class KafkaWallpaperEvents implements WallpaperEvents {
 
     static final String TOPIC = "catalog.wallpaper.published.v1";
+    static final String MODERATED_TOPIC = "catalog.wallpaper.moderated.v1";
 
     private static final Logger LOG = LoggerFactory.getLogger(KafkaWallpaperEvents.class);
 
@@ -54,27 +56,38 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         this.executor = executor;
     }
 
-    /** Hands the work to the executor with the trace context of the caller, so that a Kafka that is slow does not hold up the request. */
     @Override
     public void published(Document wallpaper) {
+        handOver("published", TOPIC, wallpaper, KafkaWallpaperEvents::payload);
+    }
+
+    @Override
+    public void moderated(Document wallpaper) {
+        handOver("moderation", MODERATED_TOPIC, wallpaper, KafkaWallpaperEvents::moderationPayload);
+    }
+
+    /** Hands the work to the executor with the trace context of the caller, so that a Kafka that is slow does not hold up the request. */
+    private void handOver(
+            String what, String topic, Document wallpaper, Function<Document, Map<String, Object>> payload) {
         try {
-            executor.execute(Context.current().wrap(() -> deliver(wallpaper)));
+            executor.execute(Context.current().wrap(() -> deliver(what, topic, wallpaper, payload)));
         } catch (RejectedExecutionException e) {
             String id = wallpaper.getString("_id");
-            LOG.error("the event of the published wallpaper {} was not started and is lost", id, e);
+            LOG.error("the {} event of the wallpaper {} was not started and is lost", what, id, e);
         }
     }
 
-    private void deliver(Document wallpaper) {
+    private void deliver(
+            String what, String topic, Document wallpaper, Function<Document, Map<String, Object>> payload) {
         String id = wallpaper.getString("_id");
         try {
-            send(id, payload(wallpaper));
-            LOG.info("the event of the published wallpaper {} was handed to Kafka", id);
+            send(topic, id, payload.apply(wallpaper));
+            LOG.info("the {} event of the wallpaper {} was handed to Kafka", what, id);
         } catch (DeliveryException e) {
             String reason = e.getMessage();
-            LOG.warn("the event of the published wallpaper {} could not be published and is lost: {}", id, reason, e);
+            LOG.warn("the {} event of the wallpaper {} could not be published and is lost: {}", what, id, reason, e);
         } catch (RuntimeException e) {
-            LOG.error("the event of the published wallpaper {} cannot be built and is lost", id, e);
+            LOG.error("the {} event of the wallpaper {} cannot be built and is lost", what, id, e);
         }
     }
 
@@ -102,6 +115,28 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         return payload;
     }
 
+    /** The decision of {@code catalog.wallpaper.moderated.v1}; the document is the one after the change. */
+    static Map<String, Object> moderationPayload(Document wallpaper) {
+        Document moderation = wallpaper.get("moderation", Document.class);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        long version = ((Number) wallpaper.get("version")).longValue();
+        payload.put("eventId", moderationEventId(wallpaper.getString("_id"), version).toString());
+        payload.put("wallpaperId", wallpaper.getString("_id"));
+        payload.put("authorId", wallpaper.get("author", Document.class).getString("id"));
+        payload.put("title", wallpaper.getString("title"));
+        payload.put("decision", moderation.getString("decision"));
+        payload.put("reason", moderation.getString("reason"));
+        payload.put("moderatorId", moderation.getString("moderatorId"));
+        Date decided = moderation.get("decidedAt", Date.class);
+        payload.put("occurredAt", decided.getTime());
+        return payload;
+    }
+
+    /** One id for one decision: every decision raises the {@code version}, so a decision has one id however often it is built. */
+    static UUID moderationEventId(String wallpaperId, long version) {
+        return UUID.nameUUIDFromBytes((wallpaperId + ":MODERATED:" + version).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** One id for the publication of one wallpaper, however often it is built. */
     static UUID eventId(String wallpaperId) {
         return UUID.nameUUIDFromBytes((wallpaperId + ":PUBLISHED").getBytes(StandardCharsets.UTF_8));
@@ -117,12 +152,12 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         return null;
     }
 
-    private void send(String wallpaperId, Map<String, Object> payload) {
+    private void send(String topic, String wallpaperId, Map<String, Object> payload) {
         SchemaLookup.Registered registered;
         try {
-            registered = schemas.latest(TOPIC);
+            registered = schemas.latest(topic);
         } catch (IOException e) {
-            throw new DeliveryException("Schema Registry has no schema for " + TOPIC, e);
+            throw new DeliveryException("Schema Registry has no schema for " + topic, e);
         }
         byte[] value = AvroEvents.encode(registered.id(), registered.schema(), payload);
         String eventId = (String) payload.get("eventId");
@@ -131,13 +166,13 @@ class KafkaWallpaperEvents implements WallpaperEvents {
         headers.put("correlation-id", eventId);
         W3CTraceContextPropagator.getInstance().inject(Context.current(), headers, Map<String, String>::put);
         try {
-            Future<?> sent = publisher.send(TOPIC, wallpaperId, value, headers);
+            Future<?> sent = publisher.send(topic, wallpaperId, value, headers);
             sent.get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new DeliveryException("interrupted while publishing to " + TOPIC, e);
+            throw new DeliveryException("interrupted while publishing to " + topic, e);
         } catch (ExecutionException | TimeoutException | KafkaException e) {
-            throw new DeliveryException("Kafka did not take the event for " + TOPIC, e);
+            throw new DeliveryException("Kafka did not take the event for " + topic, e);
         }
     }
 }

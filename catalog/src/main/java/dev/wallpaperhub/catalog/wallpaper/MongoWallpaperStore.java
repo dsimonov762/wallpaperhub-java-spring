@@ -106,6 +106,18 @@ class MongoWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Optional<Document> moderate(String id, String status, Document moderation, Date now) {
+        List<Bson> changes = new ArrayList<>();
+        changes.add(Updates.set("status", status));
+        changes.add(Updates.set("moderation", moderation));
+        changes.add(Updates.set("updatedAt", now));
+        changes.add(Updates.inc("version", 1));
+        FindOneAndUpdateOptions after = new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER);
+        Bson filter = Filters.eq("_id", id);
+        return Optional.ofNullable(wallpapers.findOneAndUpdate(filter, Updates.combine(changes), after));
+    }
+
+    @Override
     public boolean delete(String id) {
         boolean deleted = wallpapers.deleteOne(Filters.eq("_id", id)).getDeletedCount() > 0;
         if (deleted) {

@@ -364,6 +364,21 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpaper
 # delete the user on account (DELETE /users/<id>): his favorites are gone and the counts of those wallpapers are down by one each
 ```
 
+Moderation (WP-S3 C4c; the token of `mod` is a MODERATOR, `$ID` a published wallpaper of alice):
+
+```
+MOD=$(.template/scripts/token.sh mod); ALICE=$(.template/scripts/token.sh alice)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"decision":"REMOVED"}'   # 403, also for an id that does not exist
+curl -si -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"REMOVED","reason":"a visible watermark"}' | grep -i '^etag\|"status"'   # 200, REMOVED, the ETag is one higher
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $(.template/scripts/token.sh bob)"   # 404: gone for others; alice and mod still see it
+# the same decision again: 200, the same ETag, and no second event (the notification of alice stays at one)
+curl -s -X DELETE -o /dev/null -w '%{http_code}\n' localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $ALICE"   # 409 wallpaper.removed-by-moderation
+curl -s -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"APPROVED"}' | jq .status   # "PUBLISHED" again
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"MAYBE"}'   # 400
+# a wallpaper that waits for media cannot be approved: 409 (REJECTED and REMOVED work)
+# the event: Kafka UI (make up-tools), topic catalog.wallpaper.moderated.v1, one message per change; with the stack of notification (WP-S4) alice gets WALLPAPER_MODERATED
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```

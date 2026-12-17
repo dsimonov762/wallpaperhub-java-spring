@@ -6,7 +6,9 @@ import dev.wallpaperhub.platform.kafka.SchemaLookup;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.apache.avro.generic.GenericDatumReader;
@@ -22,6 +24,8 @@ class KafkaWallpaperEventsTest {
 
     private static final int SCHEMA_ID = 9;
     private static final String TOPIC = KafkaWallpaperEvents.TOPIC;
+    private static final String MODERATED = KafkaWallpaperEvents.MODERATED_TOPIC;
+    private static final String MODERATOR = "00000000-0000-4000-8000-000000000009";
 
     private RecordingPublisher publisher;
     private KafkaWallpaperEvents events;
@@ -41,12 +45,16 @@ class KafkaWallpaperEventsTest {
     }
 
     private static GenericRecord decode(byte[] value) throws IOException {
+        return decode(TOPIC, value);
+    }
+
+    private static GenericRecord decode(String topic, byte[] value) throws IOException {
         // Confluent wire format: magic byte, the 4 bytes of the schema id, then the Avro binary
         assertThat(value[0]).isZero();
         int id = ((value[1] & 0xff) << 24) | ((value[2] & 0xff) << 16) | ((value[3] & 0xff) << 8) | (value[4] & 0xff);
         assertThat(id).isEqualTo(SCHEMA_ID);
         BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(value, 5, value.length - 5, null);
-        return new GenericDatumReader<GenericRecord>(ContractSchemas.schema(TOPIC)).read(null, decoder);
+        return new GenericDatumReader<GenericRecord>(ContractSchemas.schema(topic)).read(null, decoder);
     }
 
     @Test
@@ -141,6 +149,84 @@ class KafkaWallpaperEventsTest {
 
         events(topic -> new SchemaLookup.Registered(SCHEMA_ID, ContractSchemas.schema(topic)), full)
                 .published(wallpaper());
+
+        assertThat(publisher.sent).isEmpty();
+    }
+
+    private static Document moderated(String decision, String reason, int version) {
+        Document document = wallpaper();
+        Date decided = Date.from(Instant.parse("2026-12-10T09:30:00Z"));
+        document.put(
+                "moderation",
+                new Document("decision", decision)
+                        .append("reason", reason)
+                        .append("moderatorId", MODERATOR)
+                        .append("decidedAt", decided));
+        document.put("version", version);
+        return document;
+    }
+
+    private String moderationEventId(int index) throws IOException {
+        GenericRecord event = decode(MODERATED, publisher.sent.get(index).value());
+        return event.get("eventId").toString();
+    }
+
+    @Test
+    void aModerationDecisionBecomesAnEventThatFitsTheContract() throws IOException {
+        events.moderated(moderated("REMOVED", "a visible watermark", 2));
+
+        assertThat(publisher.sent).hasSize(1);
+        RecordingPublisher.Sent sent = publisher.sent.get(0);
+        assertThat(sent.topic()).isEqualTo(MODERATED);
+        assertThat(sent.key()).isEqualTo(Fixtures.id(1));
+        GenericRecord event = decode(MODERATED, sent.value());
+        assertThat(event.get("wallpaperId").toString()).isEqualTo(Fixtures.id(1));
+        assertThat(event.get("authorId").toString()).isEqualTo(Fixtures.ALICE);
+        assertThat(event.get("title").toString()).isEqualTo("Wallpaper 1");
+        assertThat(event.get("decision").toString()).isEqualTo("REMOVED");
+        assertThat(event.get("reason").toString()).isEqualTo("a visible watermark");
+        assertThat(event.get("moderatorId").toString()).isEqualTo(MODERATOR);
+        assertThat(event.get("occurredAt"))
+                .isEqualTo(Instant.parse("2026-12-10T09:30:00Z").toEpochMilli());
+        String eventId = event.get("eventId").toString();
+        assertThat(sent.headers()).containsEntry("event-id", eventId);
+    }
+
+    @Test
+    void aDecisionWithoutAReasonHasNullAsTheReason() throws IOException {
+        events.moderated(moderated("APPROVED", null, 3));
+
+        GenericRecord event = decode(MODERATED, publisher.sent.get(0).value());
+        assertThat(event.get("reason")).isNull();
+    }
+
+    @Test
+    void oneDecisionHasOneEventIdAndTheNextDecisionAnotherOne() throws IOException {
+        events.moderated(moderated("REMOVED", null, 2));
+        events.moderated(moderated("REMOVED", null, 2));
+        events.moderated(moderated("APPROVED", null, 3));
+
+        String first = moderationEventId(0);
+        String again = moderationEventId(1);
+        String next = moderationEventId(2);
+        UUID expected = KafkaWallpaperEvents.moderationEventId(Fixtures.id(1), 2);
+        assertThat(first).isEqualTo(again);
+        assertThat(first).isEqualTo(expected.toString());
+        assertThat(next).isNotEqualTo(first);
+    }
+
+    @Test
+    void aBrokerThatRefusesLosesTheModerationEventAndDoesNotThrow() {
+        publisher.refuses = true;
+
+        events.moderated(moderated("REMOVED", null, 2));
+
+        assertThat(publisher.sent).isEmpty();
+    }
+
+    @Test
+    void aWallpaperWithoutADecisionCannotBeBuiltIntoAnEventAndDoesNotThrow() {
+        events.moderated(wallpaper());
 
         assertThat(publisher.sent).isEmpty();
     }

@@ -7,4 +7,7 @@ class NoWallpaperEvents implements WallpaperEvents {
 
     @Override
     public void published(Document wallpaper) {}
+
+    @Override
+    public void moderated(Document wallpaper) {}
 }
