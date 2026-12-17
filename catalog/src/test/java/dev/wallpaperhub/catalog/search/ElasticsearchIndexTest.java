@@ -122,7 +122,8 @@ class ElasticsearchIndexTest {
     void aDeleteOfAWallpaperThatIsNotInTheIndexIsFine() {
         answer = errors(item("delete", "wp_b", 404, null), item("index", "wp_a", 201, null));
 
-        assertThat(index(5).apply(List.of(Change.delete("wp_b"), upsert("wp_a", "x")))).isEmpty();
+        assertThat(index(5).apply(List.of(Change.delete("wp_b"), upsert("wp_a", "x"))))
+                .isEmpty();
     }
 
     @Test

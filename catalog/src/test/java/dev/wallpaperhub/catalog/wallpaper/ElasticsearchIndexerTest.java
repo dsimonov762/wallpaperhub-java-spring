@@ -22,6 +22,7 @@ class ElasticsearchIndexerTest {
     private FakeWallpaperIndex index;
     /** The work that the indexer asked its worker for; a test runs it with {@link #work}. */
     private List<Runnable> queue;
+
     private ElasticsearchIndexer indexer;
 
     @BeforeEach
@@ -138,7 +139,9 @@ class ElasticsearchIndexerTest {
     void aDatabaseThatFailsKeepsTheChangesForTheNextFlush() {
         WallpaperStore flaky = mock(WallpaperStore.class);
         Map<String, Document> found = Map.of(Fixtures.id(1), store.wallpapers.get(Fixtures.id(1)));
-        when(flaky.findAll(any())).thenThrow(new IllegalStateException("mongo is away")).thenReturn(found);
+        when(flaky.findAll(any()))
+                .thenThrow(new IllegalStateException("mongo is away"))
+                .thenReturn(found);
         ElasticsearchIndexer withFlakyStore = new ElasticsearchIndexer(flaky, index, queue::add);
         withFlakyStore.changed(Fixtures.id(1));
         work();
