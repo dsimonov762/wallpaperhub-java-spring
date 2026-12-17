@@ -113,7 +113,8 @@ class ElasticsearchSearchTest {
 
         assertThat(paths).containsExactly("POST /wallpapers/_search");
         JsonNode sent = JsonMapper.builder().build().readTree(bodies.get(0));
-        assertThat(sent.at("/query/function_score/query/bool/must/0/multi_match/query").asString())
+        assertThat(sent.at("/query/function_score/query/bool/must/0/multi_match/query")
+                        .asString())
                 .isEqualTo("misty");
         assertThat(sent.at("/aggs/TAG/terms/field").asString()).isEqualTo("tags");
     }
@@ -203,7 +204,8 @@ class ElasticsearchSearchTest {
         entered = new CountDownLatch(1);
         release = new CountDownLatch(1);
 
-        Throwable failure = catchThrowable(() -> client(0, 20, 5, Duration.ofMillis(300)).search(QUERY));
+        Throwable failure =
+                catchThrowable(() -> client(0, 20, 5, Duration.ofMillis(300)).search(QUERY));
 
         assertThat(failure).isInstanceOf(SearchUnavailableException.class);
         assertThat(calls.get()).isEqualTo(1);

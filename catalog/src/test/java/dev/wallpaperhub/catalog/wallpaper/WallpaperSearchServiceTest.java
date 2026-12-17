@@ -162,7 +162,9 @@ class WallpaperSearchServiceTest {
 
         SearchPageResponse page = service.search(Fixtures.ALICE, query("forest", 0, 20, List.of()));
 
-        assertThat(page.items().stream().filter(WallpaperResponse::favoritedByMe).map(WallpaperResponse::id))
+        assertThat(page.items().stream()
+                        .filter(WallpaperResponse::favoritedByMe)
+                        .map(WallpaperResponse::id))
                 .containsExactly(Fixtures.id(3));
     }
 }
