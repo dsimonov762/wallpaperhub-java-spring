@@ -6,7 +6,7 @@ import dev.wallpaperhub.platform.Startup;
 @PlatformApplication
 public class CatalogApplication {
 
-    /** Required beside {@link Startup#COMMON_REQUIRED}. Later increments add ELASTICSEARCH_URL and KAFKA_* when the code starts to use them. */
+    /** Required beside {@link Startup#COMMON_REQUIRED}. */
     private static final String[] REQUIRED = {
         "MONGO_URI",
         "MONGO_DATABASE",
@@ -15,7 +15,8 @@ public class CatalogApplication {
         "MEDIA_BASE_URL",
         "ACCOUNT_GRPC_ADDR",
         "REDIS_HOST",
-        "REDIS_PORT"
+        "REDIS_PORT",
+        "ELASTICSEARCH_URL"
     };
 
     public static void main(String[] args) {

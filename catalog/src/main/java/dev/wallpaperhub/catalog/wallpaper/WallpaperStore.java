@@ -72,6 +72,15 @@ interface WallpaperStore {
     Set<String> favoritedBy(String userId, Collection<String> wallpaperIds);
 
     /**
+     * The degraded search, when Elasticsearch cannot answer: the MongoDB text index {@code text_fallback} (title, tags, description),
+     * {@code PUBLISHED} only, with the category and tags as filters; best match first, then newest. No facets, no fuzziness.
+     */
+    Slice searchText(String text, WallpaperFilter filter, int page, int size);
+
+    /** The degraded autocomplete: every word of the text starts a word of the title, newest first. */
+    Slice searchTitlePrefix(String text, WallpaperFilter filter, int page, int size);
+
+    /**
      * A moderator's decision: the new {@code status} and the {@code moderation} (decision, reason, moderator, time), the
      * {@code version} goes up by one. Empty if the wallpaper is gone. Unlike {@link #update} there is no expected version: the decision
      * of a moderator does not wait for an editor.

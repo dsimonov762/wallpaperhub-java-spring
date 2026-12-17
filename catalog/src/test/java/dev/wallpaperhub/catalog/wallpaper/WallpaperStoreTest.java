@@ -526,4 +526,86 @@ class WallpaperStoreTest {
         assertThat(count(2)).isEqualTo(1);
         assertThat(store.favoritesOf(Fixtures.BOB, null, 10)).hasSize(1);
     }
+
+    private void title(int n, String title) {
+        database.getCollection("wallpapers")
+                .updateOne(new Document("_id", Fixtures.id(n)), new Document("$set", new Document("title", title)));
+    }
+
+    @Test
+    void theTextSearchFindsTitleTagsAndDescriptionAndOrdersByScore() {
+        title(1, "Misty morning");
+        title(3, "Forest light");
+
+        WallpaperStore.Slice slice = store.searchText("forest", ALL, 0, 20);
+
+        // id(3) has the word in the title (weight 10) and in a tag (5), id(1) in a tag only
+        assertThat(ids(slice)).containsExactly(Fixtures.id(3), Fixtures.id(1));
+        assertThat(slice.total()).isEqualTo(2);
+    }
+
+    @Test
+    void theTextSearchMatchesAnyWordAndNeverFindsAPendingWallpaper() {
+        title(2, "Stars");
+        title(4, "Forest stars");
+
+        WallpaperStore.Slice slice = store.searchText("forest stars", ALL, 0, 20);
+
+        assertThat(ids(slice)).containsExactlyInAnyOrder(Fixtures.id(1), Fixtures.id(2), Fixtures.id(3));
+        assertThat(store.searchText("nothing", ALL, 0, 20).total()).isZero();
+    }
+
+    @Test
+    void theTextSearchKeepsTheFiltersAndPages() {
+        title(3, "Forest light");
+        WallpaperFilter fog = new WallpaperFilter(null, List.of("fog"), null, null, null);
+        WallpaperFilter space = new WallpaperFilter("SPACE", null, null, null, null);
+
+        assertThat(ids(store.searchText("forest", fog, 0, 20))).containsExactly(Fixtures.id(1));
+        assertThat(store.searchText("forest", space, 0, 20).items()).isEmpty();
+        WallpaperStore.Slice second = store.searchText("forest", ALL, 1, 1);
+        assertThat(ids(second)).containsExactly(Fixtures.id(1));
+        assertThat(second.total()).isEqualTo(2);
+        WallpaperStore.Slice beyond = store.searchText("forest", ALL, 5, 1);
+        assertThat(beyond.items()).isEmpty();
+        assertThat(beyond.total()).isEqualTo(2);
+    }
+
+    @Test
+    void theTitlePrefixIsTheStartOfEveryWordTypedAndNewestFirst() {
+        title(1, "Misty Forest");
+        title(2, "Forest Stars");
+        title(3, "Deep forest fog");
+        title(4, "Forest");
+
+        assertThat(ids(store.searchTitlePrefix("for", ALL, 0, 10)))
+                .containsExactly(Fixtures.id(3), Fixtures.id(2), Fixtures.id(1));
+        assertThat(ids(store.searchTitlePrefix("FOREST fo", ALL, 0, 10)))
+                .containsExactly(Fixtures.id(3), Fixtures.id(2), Fixtures.id(1));
+        assertThat(ids(store.searchTitlePrefix("forest fog", ALL, 0, 10))).containsExactly(Fixtures.id(3));
+        assertThat(store.searchTitlePrefix("ore", ALL, 0, 10).items()).isEmpty();
+    }
+
+    @Test
+    void theTitlePrefixTakesRegularExpressionCharactersLiterally() {
+        title(1, "Forest (night)");
+
+        assertThat(store.searchTitlePrefix("(night", ALL, 0, 10).total()).isEqualTo(1);
+        assertThat(store.searchTitlePrefix("(", ALL, 0, 10).total()).isEqualTo(1);
+        assertThat(store.searchTitlePrefix(".*", ALL, 0, 10).total()).isZero();
+    }
+
+    @Test
+    void theTitlePrefixKeepsTheFiltersAndPages() {
+        title(1, "Forest one");
+        title(2, "Forest two");
+        title(3, "Forest three");
+        WallpaperFilter nature = new WallpaperFilter("NATURE", null, null, null, null);
+
+        assertThat(ids(store.searchTitlePrefix("forest", nature, 0, 10)))
+                .containsExactly(Fixtures.id(3), Fixtures.id(1));
+        WallpaperStore.Slice page = store.searchTitlePrefix("forest", ALL, 1, 2);
+        assertThat(ids(page)).containsExactly(Fixtures.id(1));
+        assertThat(page.total()).isEqualTo(3);
+    }
 }

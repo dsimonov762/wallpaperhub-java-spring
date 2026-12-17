@@ -35,6 +35,8 @@ catalog:
     first-retry-delay: 5s            # .retry.1
     second-retry-delay: 30s          # .retry.2, then .dlq
     dedup-ttl: 7d                    # dedup:catalog:{eventId}
+  search:                            # Elasticsearch behind the alias `wallpapers` (README 6.4 and 8: 2 s, 1 retry, own bulkhead; MongoDB text search is the fallback)
+    url: ${ELASTICSEARCH_URL}
   mongo:
     uri: ${MONGO_URI}               # carries the password: never logged
     database: ${MONGO_DATABASE}

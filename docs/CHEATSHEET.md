@@ -379,6 +379,20 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpaper
 # the event: Kafka UI (make up-tools), topic catalog.wallpaper.moderated.v1, one message per change; with the stack of notification (WP-S4) alice gets WALLPAPER_MODERATED
 ```
 
+Search (WP-S3 C5a; the seed has filled the index `wallpapers`, `make run SVC=catalog` after `make up-obs` and `make seed`):
+
+```
+curl -s 'localhost:8103/api/v1/wallpapers/search?q=forest' -H "authorization: Bearer $TOKEN" | jq '{totalItems, titles: [.items[].title]}'
+curl -s 'localhost:8103/api/v1/wallpapers/search?q=forest&facets=CATEGORY,TAG' -H "authorization: Bearer $TOKEN" | jq '.facets'   # two facets in request order, buckets with the most frequent first
+curl -s 'localhost:8103/api/v1/wallpapers/search?q=forst&category=NATURE&tag=fog' -H "authorization: Bearer $TOKEN" | jq '.totalItems'   # a typo still matches (fuzziness), the filters narrow it
+curl -s 'localhost:8103/api/v1/wallpapers/search?q=mis&autocomplete=true&size=5' -H "authorization: Bearer $TOKEN" | jq '[.items[].title], .facets'   # title prefix, no facets
+curl -s -o /dev/null -w '%{http_code}\n' "localhost:8103/api/v1/wallpapers/search?q=$(printf 'a%.0s' {1..101})" -H "authorization: Bearer $TOKEN"   # 400 search.query-too-long
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8103/api/v1/wallpapers/search?q=x&size=101' -H "authorization: Bearer $TOKEN"   # 400 pagination.size-too-large
+# the fallback: docker stop wallpaperhub-elasticsearch-1, search again: still 200, from MongoDB (text index; the facets you asked for are empty lists,
+# a typo no longer matches), the log of catalog says "Elasticsearch cannot answer a search"; after about 5 failed calls the breaker is open for 10 s and no call is sent
+# docker start wallpaperhub-elasticsearch-1 and the next search after the breaker closes is from the index again
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```
