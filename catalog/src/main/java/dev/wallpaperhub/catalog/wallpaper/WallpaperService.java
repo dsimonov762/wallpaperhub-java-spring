@@ -38,14 +38,21 @@ class WallpaperService {
     private final MediaClient media;
     private final AuthorLookup authors;
     private final WallpaperEvents events;
+    private final WallpaperIndexer indexer;
     private final Clock clock;
 
     WallpaperService(
-            WallpaperStore store, MediaClient media, AuthorLookup authors, WallpaperEvents events, Clock clock) {
+            WallpaperStore store,
+            MediaClient media,
+            AuthorLookup authors,
+            WallpaperEvents events,
+            WallpaperIndexer indexer,
+            Clock clock) {
         this.store = store;
         this.media = media;
         this.authors = authors;
         this.events = events;
+        this.indexer = indexer;
         this.clock = clock;
     }
 
@@ -133,6 +140,9 @@ class WallpaperService {
             }
             throw ETags.versionConflict();
         }
+        if (IndexedWallpapers.indexed(changed.get())) {
+            indexer.changed(id);
+        }
         boolean favorited = !store.favoritedBy(callerId, List.of(id)).isEmpty();
         return WallpaperMapper.view(changed.get(), favorited);
     }
@@ -149,6 +159,9 @@ class WallpaperService {
         }
         if (!store.delete(id)) {
             throw AppException.notFound("wallpaper.not-found");
+        }
+        if (IndexedWallpapers.indexed(document)) {
+            indexer.changed(id);
         }
     }
 
@@ -188,6 +201,7 @@ class WallpaperService {
         Optional<Document> stored = store.moderate(id, status, moderation, now);
         Document changed = stored.orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
         events.moderated(changed);
+        indexer.changed(id);
         return view(changed, moderatorId);
     }
 
@@ -254,6 +268,7 @@ class WallpaperService {
         }
         if ("PUBLISHED".equals(document.getString("status"))) {
             events.published(document);
+            indexer.changed(document.getString("_id"));
         }
         return WallpaperMapper.view(document, false);
     }
@@ -292,6 +307,9 @@ class WallpaperService {
         long removed = store.removeAllOf(authorId, Date.from(clock.instant()));
         long favorites = store.removeFavoritesOf(authorId);
         LOG.info("the user {} is gone: {} wallpapers removed, {} favorites taken back", authorId, removed, favorites);
+        if (removed > 0) {
+            indexer.authorRemoved(authorId);
+        }
         return removed;
     }
 
@@ -354,7 +372,10 @@ class WallpaperService {
      */
     boolean mediaProcessed(MediaAsset asset) {
         Optional<Document> published = store.publishPending(asset.id(), asset, Date.from(clock.instant()));
-        published.ifPresent(events::published);
+        if (published.isPresent()) {
+            events.published(published.get());
+            indexer.changed(published.get().getString("_id"));
+        }
         return published.isPresent();
     }
 

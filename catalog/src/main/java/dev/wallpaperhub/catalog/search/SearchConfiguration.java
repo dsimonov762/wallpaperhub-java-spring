@@ -16,4 +16,12 @@ class SearchConfiguration {
                 new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime);
         return new ElasticsearchSearch(properties, mapper, breaker);
     }
+
+    /** The writes have a breaker of their own: a document that fails must not send the searches to the fallback. */
+    @Bean
+    WallpaperIndex wallpaperIndex(SearchProperties properties, JsonMapper mapper) {
+        CircuitBreaker breaker =
+                new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime);
+        return new ElasticsearchIndex(properties, mapper, breaker);
+    }
 }
