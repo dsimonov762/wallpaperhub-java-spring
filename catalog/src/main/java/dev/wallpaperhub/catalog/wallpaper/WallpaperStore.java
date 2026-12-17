@@ -72,6 +72,13 @@ interface WallpaperStore {
     Set<String> favoritedBy(String userId, Collection<String> wallpaperIds);
 
     /**
+     * A moderator's decision: the new {@code status} and the {@code moderation} (decision, reason, moderator, time), the
+     * {@code version} goes up by one. Empty if the wallpaper is gone. Unlike {@link #update} there is no expected version: the decision
+     * of a moderator does not wait for an editor.
+     */
+    Optional<Document> moderate(String id, String status, Document moderation, Date now);
+
+    /**
      * The user favorites the wallpaper: a row is added and the {@code favoriteCount} of the wallpaper goes up by one, but only if the
      * user had not favorited it before (the unique index {@code user_wallpaper_uq} decides, so two requests at once count once).
      *

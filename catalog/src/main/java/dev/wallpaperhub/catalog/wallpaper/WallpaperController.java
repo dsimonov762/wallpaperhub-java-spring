@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The operations of contracts/openapi/catalog.yaml on a wallpaper that exist so far: {@code GET /wallpapers}, {@code GET
  * /wallpapers/{id}}, {@code POST /wallpapers}, {@code PUT}, {@code PATCH} and {@code DELETE /wallpapers/{id}}, and {@code POST} and
- * {@code DELETE /wallpapers/{id}/favorite}.
+ * {@code DELETE /wallpapers/{id}/favorite}, and {@code POST /wallpapers/{id}/moderation}.
  */
 @RestController
 @RequestMapping("/api/v1/wallpapers")
@@ -122,6 +122,12 @@ class WallpaperController {
         }
         Long expected = ETags.expectedVersion(ifMatch);
         return ok(service.patch(id, callerId(authentication), isModerator(authentication), request, expected));
+    }
+
+    @PostMapping("/{id}/moderation")
+    ResponseEntity<WallpaperResponse> moderate(
+            Authentication authentication, @PathVariable String id, @Valid @RequestBody ModerationRequest request) {
+        return ok(service.moderate(id, callerId(authentication), isModerator(authentication), request));
     }
 
     @PostMapping("/{id}/favorite")

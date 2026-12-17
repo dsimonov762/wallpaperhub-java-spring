@@ -13,4 +13,10 @@ interface WallpaperEvents {
      * anybody hears about it.
      */
     void published(Document wallpaper);
+
+    /**
+     * A moderator has just decided on the wallpaper ({@code catalog.wallpaper.moderated.v1}): the document is the one after the change,
+     * with its {@code moderation}. Never throws, like {@link #published}.
+     */
+    void moderated(Document wallpaper);
 }

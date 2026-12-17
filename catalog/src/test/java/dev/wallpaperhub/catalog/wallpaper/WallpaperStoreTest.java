@@ -476,4 +476,54 @@ class WallpaperStoreTest {
 
         assertThat(failure).isInstanceOf(MongoWriteException.class);
     }
+
+    private static Document decision(String decision, String reason) {
+        return new Document("decision", decision)
+                .append("reason", reason)
+                .append("moderatorId", Fixtures.BOB)
+                .append("decidedAt", at("2026-12-10T09:30:00Z"));
+    }
+
+    @Test
+    void aDecisionSetsStatusAndModerationAndRaisesTheVersion() {
+        Document moderation = decision("REMOVED", "a visible watermark");
+
+        Optional<Document> changed = store.moderate(Fixtures.id(1), "REMOVED", moderation, at("2026-12-10T09:30:00Z"));
+
+        Document after = changed.orElseThrow();
+        assertThat(after.getString("status")).isEqualTo("REMOVED");
+        assertThat(after.getInteger("version")).isEqualTo(2);
+        assertThat(after.getDate("updatedAt")).isEqualTo(at("2026-12-10T09:30:00Z"));
+        Document stored = store.find(Fixtures.id(1)).orElseThrow();
+        assertThat(after.get("moderation", Document.class)).isEqualTo(moderation);
+        assertThat(stored).isEqualTo(after);
+    }
+
+    @Test
+    void aDecisionWithoutAReasonFitsTheSchema() {
+        Optional<Document> changed =
+                store.moderate(Fixtures.id(1), "REJECTED", decision("REJECTED", null), at("2026-12-10T09:30:00Z"));
+
+        Document after = changed.orElseThrow();
+        Document moderation = after.get("moderation", Document.class);
+        assertThat(moderation.get("reason")).isNull();
+    }
+
+    @Test
+    void aDecisionOnAWallpaperThatIsGoneChangesNothing() {
+        Optional<Document> changed =
+                store.moderate(Fixtures.id(99), "REMOVED", decision("REMOVED", null), at("2026-12-10T09:30:00Z"));
+
+        assertThat(changed).isEmpty();
+    }
+
+    @Test
+    void aDecisionLeavesTheFavoritesAndTheirCountAlone() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T10:00:00Z"));
+
+        store.moderate(Fixtures.id(2), "REMOVED", decision("REMOVED", null), at("2026-12-10T09:30:00Z"));
+
+        assertThat(count(2)).isEqualTo(1);
+        assertThat(store.favoritesOf(Fixtures.BOB, null, 10)).hasSize(1);
+    }
 }

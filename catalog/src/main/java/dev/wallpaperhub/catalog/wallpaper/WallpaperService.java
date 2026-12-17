@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.bson.Document;
@@ -26,6 +27,10 @@ import org.springframework.stereotype.Service;
 class WallpaperService {
 
     static final int MAX_TAGS = 20;
+
+    /** The status that a decision of a moderator gives (catalog.yaml: {@code APPROVED} publishes, the others take it out). */
+    private static final Map<String, String> MODERATED_STATUS =
+            Map.of("APPROVED", "PUBLISHED", "REJECTED", "REJECTED", "REMOVED", "REMOVED");
 
     private static final Logger LOG = LoggerFactory.getLogger(WallpaperService.class);
 
@@ -145,6 +150,59 @@ class WallpaperService {
         if (!store.delete(id)) {
             throw AppException.notFound("wallpaper.not-found");
         }
+    }
+
+    /**
+     * {@code POST /wallpapers/{id}/moderation}: a moderator (or admin) decides. {@code APPROVED} makes the wallpaper {@code PUBLISHED},
+     * {@code REJECTED} and {@code REMOVED} give it that status; the author is told by {@code catalog.wallpaper.moderated.v1}. The
+     * decision applies to a wallpaper in any status and does not wait for an {@code If-Match}; it raises the {@code version}.
+     *
+     * <ul>
+     *   <li>Not a moderator is {@code 403}, also for an id that does not exist (the role is checked first), then {@code 404}.
+     *   <li>The same decision with the same reason on a wallpaper that already has that status changes nothing and tells nobody again.
+     *   <li>{@code APPROVED} needs the pictures: a wallpaper without variants (still {@code PENDING_MEDIA}, or its asset was rejected)
+     *       would be published without an image, so it is a {@code 409} without a code (the contract has none for it).
+     *   <li>A blank reason is no reason.
+     * </ul>
+     */
+    WallpaperView moderate(String id, String moderatorId, boolean moderator, ModerationRequest request) {
+        if (!moderator) {
+            throw AppException.forbidden(null);
+        }
+        Document current = store.find(id).orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
+        String decision = request.decision();
+        String reason = request.reason() == null || request.reason().isBlank() ? null : request.reason();
+        String status = MODERATED_STATUS.get(decision);
+        if (repeats(current, decision, reason, status)) {
+            return view(current, moderatorId);
+        }
+        if ("APPROVED".equals(decision)
+                && current.getList("variants", Document.class).isEmpty()) {
+            throw new AppException(409, "conflict", null, Map.of());
+        }
+        Date now = Date.from(clock.instant());
+        Document moderation = new Document("decision", decision)
+                .append("reason", reason)
+                .append("moderatorId", moderatorId)
+                .append("decidedAt", now);
+        Optional<Document> stored = store.moderate(id, status, moderation, now);
+        Document changed = stored.orElseThrow(() -> AppException.notFound("wallpaper.not-found"));
+        events.moderated(changed);
+        return view(changed, moderatorId);
+    }
+
+    private static boolean repeats(Document current, String decision, String reason, String status) {
+        Document before = current.get("moderation", Document.class);
+        return before != null
+                && decision.equals(before.getString("decision"))
+                && Objects.equals(reason, before.getString("reason"))
+                && status.equals(current.getString("status"));
+    }
+
+    private WallpaperView view(Document document, String callerId) {
+        boolean favorited =
+                !store.favoritedBy(callerId, List.of(document.getString("_id"))).isEmpty();
+        return WallpaperMapper.view(document, favorited);
     }
 
     /** More than 20 tags is refused ({@code wallpaper.too-many-tags}); a tag that is given twice counts once. */
