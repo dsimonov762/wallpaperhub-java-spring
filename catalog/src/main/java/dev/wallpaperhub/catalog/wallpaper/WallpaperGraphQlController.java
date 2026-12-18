@@ -58,10 +58,7 @@ class WallpaperGraphQlController {
 
     @QueryMapping
     Connection wallpapers(
-            @Argument(required = false) WallpaperFilter filter,
-            @Argument(required = false) Integer first,
-            @Argument(required = false) String after,
-            Principal principal) {
+            @Argument WallpaperFilter filter, @Argument Integer first, @Argument String after, Principal principal) {
         String caller = WallpaperController.callerId(authentication(principal));
         WallpaperFilter conditions = filter == null ? new WallpaperFilter(null, null, null, null, null) : filter;
         int size = GraphQlPaging.first(first);
@@ -86,9 +83,9 @@ class WallpaperGraphQlController {
     @QueryMapping
     SearchResult search(
             @Argument String q,
-            @Argument(required = false) List<String> facets,
-            @Argument(required = false) Integer first,
-            @Argument(required = false) String after,
+            @Argument List<String> facets,
+            @Argument Integer first,
+            @Argument String after,
             Principal principal) {
         String caller = WallpaperController.callerId(authentication(principal));
         int size = GraphQlPaging.first(first);
@@ -128,7 +125,7 @@ class WallpaperGraphQlController {
 
     /** Most recently favorited first; the cursor is the keyset of the REST endpoint, and {@code totalCount} counts the rows. */
     @SchemaMapping(typeName = "Me", field = "favorites")
-    Connection favorites(Me me, @Argument(required = false) Integer first, @Argument(required = false) String after) {
+    Connection favorites(Me me, @Argument Integer first, @Argument String after) {
         int size = GraphQlPaging.first(first);
         WallpaperService.FavoritesWindow window = service.favoritesWindow(me.id(), size, after);
         return GraphQlPaging.favorites(window, service.countFavorites(me.id()));
@@ -136,8 +133,7 @@ class WallpaperGraphQlController {
 
     /** What the caller authored, in every status, newest first. */
     @SchemaMapping(typeName = "Me", field = "wallpapers")
-    Connection ownWallpapers(
-            Me me, @Argument(required = false) Integer first, @Argument(required = false) String after) {
+    Connection ownWallpapers(Me me, @Argument Integer first, @Argument String after) {
         int size = GraphQlPaging.first(first);
         String scope = "me.wallpapers:" + me.id();
         long offset = GraphQlPaging.offset(after, scope);

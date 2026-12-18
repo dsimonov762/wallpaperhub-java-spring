@@ -7,6 +7,7 @@ import dev.wallpaperhub.catalog.wallpaper.GraphQlPaging.Chunk;
 import dev.wallpaperhub.catalog.wallpaper.GraphQlPaging.Connection;
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -73,7 +74,8 @@ class GraphQlPagingTest {
 
     @Test
     void textThatIsNoCursorIsRefused() {
-        String notOurs = Base64.getUrlEncoder().withoutPadding().encodeToString("o1:abc:5".getBytes());
+        String notOurs =
+                Base64.getUrlEncoder().withoutPadding().encodeToString("o1:abc:5".getBytes(StandardCharsets.UTF_8));
         String noPosition = GraphQlPaging.cursor(SCOPE, 0);
         String tooFar = GraphQlPaging.cursor(SCOPE, 2_000_000);
 

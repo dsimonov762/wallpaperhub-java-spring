@@ -25,7 +25,7 @@ final class GraphQlErrorCodes implements WebGraphQlInterceptor {
                 return response;
             }
             List<GraphQLError> errors = new ArrayList<>();
-            for (GraphQLError error : response.getErrors()) {
+            for (GraphQLError error : response.getExecutionResult().getErrors()) {
                 errors.add(withCode(error));
             }
             return response.transform(builder -> builder.errors(errors).build());
