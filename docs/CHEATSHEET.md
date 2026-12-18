@@ -460,6 +460,36 @@ The event of a published wallpaper (WP-S3 C2d; Kafka UI: `make up-tools T=kafka-
 
 With account stopped (`docker stop wallpaperhub-account-1`) create is `503 upstream.unavailable` and nothing is saved; reads still work. With media stopped the answer is the same `503`; on Docker Desktop the first one takes about 4 s (the name `media` is no longer resolved), the next ones are fast.
 
+GraphQL (WP-S3 C6; needs `make run SVC=catalog` and, for the authors, `make run SVC=account`; `make seed` for the wallpapers; the queries are the examples of the contract, `contracts/graphql/examples`):
+
+```
+TOKEN=$(.template/scripts/token.sh alice)
+gql() { jq -n --rawfile q "$1" --argjson v "${2:-null}" --arg op "${3:-}" '{query: $q, variables: $v, operationName: (if $op == "" then null else $op end)}' \
+  | curl -s localhost:8103/graphql -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+      -H 'accept: application/graphql-response+json, application/json' ${LANG_HDR:+-H "accept-language: $LANG_HDR"} -d @-; }
+gql contracts/graphql/examples/wallpapers-page.graphql | jq '.data.wallpapers | {totalCount, pageInfo, titles: [.edges[].node.title]}'
+# 20 wallpapers, pageInfo.hasNextPage true, endCursor is the cursor of the last edge. The authors (displayName, avatarUrl) come from account
+AFTER=$(gql contracts/graphql/examples/wallpapers-page.graphql | jq -r '.data.wallpapers.pageInfo.endCursor')
+ID=$(gql contracts/graphql/examples/wallpapers-page.graphql | jq -r '.data.wallpapers.edges[0].node.id')
+gql contracts/graphql/examples/wallpapers-page.graphql '{"after":"'$AFTER'"}' | jq '.data.wallpapers | {first: .edges[0].node.id, hasNextPage: .pageInfo.hasNextPage}'   # the next 20
+gql contracts/graphql/examples/wallpapers-page.graphql '{"after":"abc"}' | jq '.errors[0] | {message, extensions}'   # BAD_USER_INPUT, reason pagination.invalid-cursor
+gql contracts/graphql/examples/me.graphql | jq '.data.me | {id, roles, favorites: .favorites.totalCount, own: [.wallpapers.edges[].node.status]}'
+gql contracts/graphql/examples/favorite.graphql '{"id":"'$ID'"}' Favorite | jq .data       # favoriteCount + 1, favoritedByMe true; twice changes nothing
+gql contracts/graphql/examples/favorite.graphql '{"id":"'$ID'"}' Unfavorite | jq .data
+gql contracts/graphql/examples/search.graphql '{"q":"forest","facets":["CATEGORY","TAG"]}' | jq '.data.search | {total: .wallpapers.totalCount, facets}'
+```
+
+What to look for:
+
+```
+# one account call for the page: with the log of account (or `docker logs wallpaperhub-account-1`) the page above shows ONE GetUsersByIds, not twenty GetUser
+# account stopped (docker stop wallpaperhub-account-1): the same page still answers, the authors are the names stored with the wallpapers
+# errors: first 0 or 101, a wrong cursor, an unknown field, a wallpaper of another user's PENDING_MEDIA with favoriteWallpaper all give errors[0].extensions.code
+# (BAD_USER_INPUT, BAD_USER_INPUT, BAD_USER_INPUT, NOT_FOUND) and extensions.reason (for example pagination.size-too-large); with LANG_HDR=de the message is German
+# a hidden or unknown id: {"data":{"wallpaper":null}}; no token: HTTP 401 problem+json (the security chain answers before GraphQL)
+# the schema does not come from a copy: unzip -p catalog/target/catalog.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls
+```
+
 ## The template
 
 | What | Command |

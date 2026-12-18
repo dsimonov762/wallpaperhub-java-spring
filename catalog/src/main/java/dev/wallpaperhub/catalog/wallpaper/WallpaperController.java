@@ -67,6 +67,19 @@ class WallpaperController {
         if (size < 1) {
             issues.add(new Issue("size", "Min", Map.of("min", 1)));
         }
+        issues.addAll(filterIssues(category, tags, authorId, minWidth, minHeight));
+        if (!issues.isEmpty()) {
+            throw new ValidationFailedException(issues);
+        }
+        WallpaperSort order = WallpaperSort.parse(sort);
+        WallpaperFilter filter = new WallpaperFilter(category, tags, authorId, minWidth, minHeight);
+        return service.list(callerId(authentication), filter, order, page, size);
+    }
+
+    /** What is wrong with the conditions of a listing (the REST parameters and the GraphQL {@code WallpaperFilter} follow the same rules). */
+    static List<Issue> filterIssues(
+            String category, List<String> tags, String authorId, Integer minWidth, Integer minHeight) {
+        List<Issue> issues = new ArrayList<>();
         if (category != null && !CATEGORIES.contains(category)) {
             issues.add(new Issue("category", "OneOf", Map.of("allowed", String.join(", ", CATEGORIES))));
         }
@@ -87,12 +100,7 @@ class WallpaperController {
         if (minHeight != null && minHeight < 1) {
             issues.add(new Issue("minHeight", "Min", Map.of("min", 1)));
         }
-        if (!issues.isEmpty()) {
-            throw new ValidationFailedException(issues);
-        }
-        WallpaperSort order = WallpaperSort.parse(sort);
-        WallpaperFilter filter = new WallpaperFilter(category, tags, authorId, minWidth, minHeight);
-        return service.list(callerId(authentication), filter, order, page, size);
+        return issues;
     }
 
     @GetMapping("/{id}")
@@ -150,7 +158,7 @@ class WallpaperController {
         return ResponseEntity.ok().eTag(Long.toString(view.version())).body(view.wallpaper());
     }
 
-    private static boolean isModerator(Authentication authentication) {
+    static boolean isModerator(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> MODERATOR_ROLES.contains(authority.getAuthority()));
     }

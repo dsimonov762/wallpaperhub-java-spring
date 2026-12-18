@@ -164,6 +164,23 @@ final class FakeWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Slice listByAuthor(String authorId, int page, int size) {
+        Comparator<Document> oldestFirst = Comparator.comparing(d -> d.get("createdAt", Date.class));
+        Comparator<Document> newestFirst =
+                oldestFirst.thenComparing(d -> d.getString("_id")).reversed();
+        List<Document> all = wallpapers.values().stream()
+                .filter(d -> authorId.equals(d.get("author", Document.class).getString("id")))
+                .sorted(newestFirst)
+                .toList();
+        return slice(all, page, size);
+    }
+
+    @Override
+    public long countFavorites(String userId) {
+        return favorites.stream().filter(f -> f.userId().equals(userId)).count();
+    }
+
+    @Override
     public List<Document> publishedAfter(String afterId, int limit) {
         return wallpapers.values().stream()
                 .filter(d -> "PUBLISHED".equals(d.getString("status")))

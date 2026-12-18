@@ -344,6 +344,22 @@ class WallpaperService {
      * becomes {@code PUBLISHED} again is back in the list at its old place.
      */
     FavoritesPage myFavorites(String callerId, int size, String cursor) {
+        FavoritesWindow window = favoritesWindow(callerId, size, cursor);
+        List<WallpaperResponse> items = new ArrayList<>();
+        for (FavoriteEntry entry : window.entries()) {
+            items.add(entry.wallpaper());
+        }
+        return new FavoritesPage(items, size, window.nextCursor());
+    }
+
+    /** A favorite that is shown, with the cursor of its row ({@code after} of the next page starts behind that row). */
+    record FavoriteEntry(WallpaperResponse wallpaper, String cursor) {}
+
+    /** One page of favorites as {@link #myFavorites} reads it; {@code nextCursor} is null on the last page. */
+    record FavoritesWindow(List<FavoriteEntry> entries, String nextCursor) {}
+
+    /** The page of {@link #myFavorites} with a cursor for every item (the GraphQL edges need them). */
+    FavoritesWindow favoritesWindow(String callerId, int size, String cursor) {
         FavoriteCursor after = cursor == null ? null : FavoriteCursor.decode(cursor, callerId);
         List<WallpaperStore.Favorite> rows = store.favoritesOf(callerId, after, size + 1);
         boolean more = rows.size() > size;
@@ -353,15 +369,33 @@ class WallpaperService {
             wanted.add(favorite.wallpaperId());
         }
         Map<String, Document> found = store.findAll(wanted);
-        List<WallpaperResponse> items = new ArrayList<>();
+        List<FavoriteEntry> entries = new ArrayList<>();
         for (WallpaperStore.Favorite favorite : page) {
             Document document = found.get(favorite.wallpaperId());
             if (document != null && "PUBLISHED".equals(document.getString("status"))) {
-                items.add(WallpaperMapper.response(document, true));
+                String own = FavoriteCursor.of(favorite).encode(callerId);
+                entries.add(new FavoriteEntry(WallpaperMapper.response(document, true), own));
             }
         }
         String next = more ? FavoriteCursor.of(page.get(page.size() - 1)).encode(callerId) : null;
-        return new FavoritesPage(items, size, next);
+        return new FavoritesWindow(entries, next);
+    }
+
+    /** How many favorites the caller has: the rows, so wallpapers that are no longer shown count too. */
+    long countFavorites(String callerId) {
+        return store.countFavorites(callerId);
+    }
+
+    /** The wallpapers that the caller authored, in every status, newest first: the page has the shape of {@link #list}. */
+    WallpaperPageResponse myWallpapers(String callerId, int page, int size) {
+        WallpaperStore.Slice slice = store.listByAuthor(callerId, page, size);
+        List<String> ids = slice.items().stream().map(d -> d.getString("_id")).toList();
+        Set<String> favorites = store.favoritedBy(callerId, ids);
+        List<WallpaperResponse> items = slice.items().stream()
+                .map(d -> WallpaperMapper.response(d, favorites.contains(d.getString("_id"))))
+                .toList();
+        int totalPages = (int) ((slice.total() + size - 1) / size);
+        return new WallpaperPageResponse(items, page, size, slice.total(), totalPages);
     }
 
     /**
