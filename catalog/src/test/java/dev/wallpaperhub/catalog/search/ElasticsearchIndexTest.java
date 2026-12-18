@@ -236,7 +236,8 @@ class ElasticsearchIndexTest {
     }
 
     private static String page(String scrollId, String... ids) {
-        List<String> hits = Arrays.stream(ids).map(id -> "{\"_id\":\"" + id + "\"}").toList();
+        List<String> hits =
+                Arrays.stream(ids).map(id -> "{\"_id\":\"" + id + "\"}").toList();
         return "{\"_scroll_id\":\"" + scrollId + "\",\"hits\":{\"hits\":[" + String.join(",", hits) + "]}}";
     }
 
