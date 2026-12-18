@@ -18,6 +18,7 @@ COPY --chmod=755 docker/mvnw-retry.sh /usr/local/bin/mvnw-retry
 RUN --mount=type=cache,target=/root/.m2 mvnw-retry -B -ntp -q -N dependency:copy
 COPY contracts/i18n contracts/i18n
 COPY contracts/proto contracts/proto
+COPY contracts/graphql contracts/graphql
 COPY platform/src platform/src
 COPY catalog/src catalog/src
 # The cache mount keeps Maven's repository between builds; the wrapper downloads Maven itself (distributionUrl in .mvn/wrapper).
