@@ -1,10 +1,14 @@
 package dev.wallpaperhub.catalog.search;
 
 import dev.wallpaperhub.platform.resilience.CircuitBreaker;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -17,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ElasticsearchIndex implements WallpaperIndex {
 
     private static final Logger LOG = LoggerFactory.getLogger(ElasticsearchIndex.class);
+    private static final String SCROLL = "1m";
 
     private final ElasticsearchHttp http;
     private final String index;
@@ -75,6 +80,76 @@ public class ElasticsearchIndex implements WallpaperIndex {
             return error.get("type") + ": " + error.get("reason");
         }
         return "status " + item.get("status");
+    }
+
+    @Override
+    public Map<String, Map<String, Object>> fetch(Collection<String> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String body = mapper.writeValueAsString(Map.of("ids", List.copyOf(ids)));
+        return http.post("/" + index + "/_mget", "application/json", body, "a multi get", this::documents);
+    }
+
+    private Map<String, Map<String, Object>> documents(String body) {
+        Map<String, Map<String, Object>> found = new LinkedHashMap<>();
+        for (Object entry : (List<?>) mapper.readValue(body, Map.class).get("docs")) {
+            Map<?, ?> doc = (Map<?, ?>) entry;
+            if (Boolean.TRUE.equals(doc.get("found"))) {
+                Map<String, Object> source = new LinkedHashMap<>();
+                ((Map<?, ?>) doc.get("_source")).forEach((key, value) -> source.put(String.valueOf(key), value));
+                found.put(String.valueOf(doc.get("_id")), source);
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public void forEachId(int batch, Consumer<List<String>> sink) {
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("size", batch);
+        first.put("_source", false);
+        first.put("sort", List.of("_doc"));
+        first.put("query", Map.of("match_all", Map.of()));
+        String path = "/" + index + "/_search?scroll=" + SCROLL;
+        String body = mapper.writeValueAsString(first);
+        String scrollId = null;
+        try {
+            Page page = http.post(path, "application/json", body, "a scan of the ids", this::page);
+            scrollId = page.scrollId();
+            while (!page.ids().isEmpty()) {
+                sink.accept(page.ids());
+                String next = mapper.writeValueAsString(Map.of("scroll", SCROLL, "scroll_id", scrollId));
+                page = http.post("/_search/scroll", "application/json", next, "a scan of the ids", this::page);
+                scrollId = page.scrollId();
+            }
+        } finally {
+            if (scrollId != null) {
+                clear(scrollId);
+            }
+        }
+    }
+
+    /** One page of a scroll: the ids and where to go on. */
+    private record Page(String scrollId, List<String> ids) {}
+
+    private Page page(String body) {
+        Map<?, ?> json = mapper.readValue(body, Map.class);
+        List<String> ids = new ArrayList<>();
+        for (Object hit : (List<?>) ((Map<?, ?>) json.get("hits")).get("hits")) {
+            ids.add(String.valueOf(((Map<?, ?>) hit).get("_id")));
+        }
+        return new Page(String.valueOf(json.get("_scroll_id")), ids);
+    }
+
+    /** Lets Elasticsearch free the scroll; if that fails it frees it itself after {@link #SCROLL}. */
+    private void clear(String scrollId) {
+        try {
+            String body = mapper.writeValueAsString(Map.of("scroll_id", scrollId));
+            http.delete("/_search/scroll", body, "the end of a scan", answer -> answer);
+        } catch (RuntimeException e) {
+            LOG.debug("the scroll is not cleared, it expires: {}", e.getMessage());
+        }
     }
 
     @Override

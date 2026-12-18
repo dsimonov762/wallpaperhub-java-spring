@@ -40,6 +40,10 @@ catalog:
     indexing:                        # the writes that keep the index in step with MongoDB (C5b)
       enabled: true                  # false: the index is only read
       retry-delay: 10s               # how often a change that could not be written is tried again
+    reconcile:                       # the comparison of MongoDB and the index (C5c); runs only if indexing is enabled
+      enabled: true
+      initial-delay: 1m              # after the start, when changes may have been lost
+      interval: 10m                  # between the end of a run and the start of the next
   mongo:
     uri: ${MONGO_URI}               # carries the password: never logged
     database: ${MONGO_DATABASE}

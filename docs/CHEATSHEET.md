@@ -407,6 +407,18 @@ curl -s 'localhost:9200/wallpapers/_doc/<wallpaper id>?_source_includes=title,st
 # delete the user of a wallpaper at account: every wallpaper of that author is out of the index (the log says how many documents)
 ```
 
+The reconcile (WP-S3 C5c; to see it soon, run catalog in host mode (`make host SVC=catalog`) with `CATALOG_SEARCH_RECONCILE_INITIAL_DELAY=5s` and `CATALOG_SEARCH_RECONCILE_INTERVAL=30s` in its environment, or wait one minute after the start of the container):
+
+```
+# the log of catalog has, once per run: "the search index was compared with MongoDB: N wallpapers looked at, 0 to write, 0 to remove"
+# a favorite: favorite a wallpaper as bob, then the index still has the old favoriteCount (curl localhost:9200/wallpapers/_doc/<id>?_source_includes=favoriteCount);
+# after the next run the log says "1 to write" and the index has the new count
+# a document that is not there: curl -XDELETE localhost:9200/wallpapers/_doc/<id> (a published wallpaper), the next run says "1 to write" and the document is back
+# a document that should not be there: curl -XPUT localhost:9200/wallpapers/_doc/wp_00000000000000000000000000 -H 'content-type: application/json' -d '{"title":"ghost","tags":[],"category":"NATURE","status":"PUBLISHED","authorId":"x","favoriteCount":0,"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z"}'
+#   the search does not show it (MongoDB does not know it), the next run says "1 to remove" and the document is gone
+# stop elasticsearch: the run logs "the search index could not be compared with MongoDB" and the next one after it is back works
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```

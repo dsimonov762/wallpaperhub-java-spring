@@ -67,6 +67,12 @@ class MongoWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public List<Document> publishedAfter(String afterId, int limit) {
+        Bson filter = Filters.and(Filters.eq("status", "PUBLISHED"), Filters.gt("_id", afterId));
+        return wallpapers.find(filter).sort(Sorts.ascending("_id")).limit(limit).into(new ArrayList<>());
+    }
+
+    @Override
     public void insert(Document wallpaper) {
         try {
             wallpapers.insertOne(wallpaper);
