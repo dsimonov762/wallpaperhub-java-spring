@@ -1,8 +1,10 @@
 package dev.wallpaperhub.catalog.search;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** The write side of the search index: what the indexer of catalog needs from Elasticsearch. */
 public interface WallpaperIndex {
@@ -33,6 +35,21 @@ public interface WallpaperIndex {
      * @throws SearchUnavailableException when the request itself failed: none of the changes is known to have been applied
      */
     Set<String> apply(List<Change> changes);
+
+    /**
+     * What the index holds for the wallpapers.
+     *
+     * @return the document of every id that is in the index (the ones that are not are missing from the map)
+     * @throws SearchUnavailableException when it failed
+     */
+    Map<String, Map<String, Object>> fetch(Collection<String> ids);
+
+    /**
+     * Hands the id of every document of the index to {@code sink}, in batches of at most {@code batch}, in no particular order.
+     *
+     * @throws SearchUnavailableException when it failed (some batches may have been handed over)
+     */
+    void forEachId(int batch, Consumer<List<String>> sink);
 
     /**
      * Takes every wallpaper of an author out of the index (one request, whatever their number).

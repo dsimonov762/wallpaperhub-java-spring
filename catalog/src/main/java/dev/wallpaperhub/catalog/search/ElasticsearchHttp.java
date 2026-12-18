@@ -47,17 +47,28 @@ final class ElasticsearchHttp {
      * @throws SearchUnavailableException when there is no usable answer
      */
     <T> T post(String path, String contentType, String body, String what, Function<String, T> parse) {
+        return send("POST", path, contentType, body, what, parse);
+    }
+
+    /** Like {@link #post}, with the method DELETE (a body in JSON): the end of a scroll. */
+    <T> T delete(String path, String body, String what, Function<String, T> parse) {
+        return send("DELETE", path, "application/json", body, what, parse);
+    }
+
+    private <T> T send(
+            String method, String path, String contentType, String body, String what, Function<String, T> parse) {
         if (!bulkhead.tryAcquire()) {
             throw new SearchUnavailableException("too many calls at once");
         }
         try {
-            return call(path, contentType, body, what, parse);
+            return call(method, path, contentType, body, what, parse);
         } finally {
             bulkhead.release();
         }
     }
 
-    private <T> T call(String path, String contentType, String body, String what, Function<String, T> parse) {
+    private <T> T call(
+            String method, String path, String contentType, String body, String what, Function<String, T> parse) {
         if (!breaker.allow()) {
             throw new SearchUnavailableException("the circuit breaker of Elasticsearch is open");
         }
@@ -65,7 +76,7 @@ final class ElasticsearchHttp {
                 .timeout(properties.requestTimeout())
                 .header("Content-Type", contentType)
                 .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .method(method, HttpRequest.BodyPublishers.ofString(body))
                 .build();
         String failure = "no try";
         for (int attempt = 0; attempt <= properties.retries(); attempt++) {

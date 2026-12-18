@@ -25,6 +25,12 @@ interface WallpaperStore {
     Map<String, Document> findAll(Collection<String> ids);
 
     /**
+     * The {@code PUBLISHED} wallpapers whose id is greater than {@code afterId} ("" for the first), in the order of their ids, at most
+     * {@code limit}: the next page of a scan of all of them (the reconcile of the search index).
+     */
+    List<Document> publishedAfter(String afterId, int limit);
+
+    /**
      * Saves a new wallpaper.
      *
      * @throws dev.wallpaperhub.platform.problem.AppException {@code 409 wallpaper.asset-already-used} when a wallpaper exists for

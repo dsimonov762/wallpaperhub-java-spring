@@ -163,6 +163,16 @@ final class FakeWallpaperStore implements WallpaperStore {
         return new Slice(all.subList(from, to), all.size());
     }
 
+    @Override
+    public List<Document> publishedAfter(String afterId, int limit) {
+        return wallpapers.values().stream()
+                .filter(d -> "PUBLISHED".equals(d.getString("status")))
+                .filter(d -> d.getString("_id").compareTo(afterId) > 0)
+                .sorted(Comparator.comparing(d -> d.getString("_id")))
+                .limit(limit)
+                .toList();
+    }
+
     /** Every word of the text is a word of the title, the description or a tag (no scores: the real order is WallpaperStoreTest's). */
     @Override
     public Slice searchText(String text, WallpaperFilter filter, int page, int size) {

@@ -13,6 +13,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,8 @@ class ElasticsearchIndexTest {
     private final List<String> contentTypes = new CopyOnWriteArrayList<>();
     private volatile List<Integer> script = List.of(200);
     private volatile String answer = ALL_OK;
+    /** When not empty: the answer of the first call, of the second, ...; the last one stays. */
+    private volatile List<String> answers = List.of();
 
     @BeforeEach
     void start() throws IOException {
@@ -56,7 +60,8 @@ class ElasticsearchIndexTest {
         contentTypes.add(exchange.getRequestHeaders().getFirst("Content-Type"));
         bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         int status = script.get(Math.min(call, script.size() - 1));
-        byte[] bytes = (status == 200 ? answer : "{}").getBytes(StandardCharsets.UTF_8);
+        String ok = answers.isEmpty() ? answer : answers.get(Math.min(call, answers.size() - 1));
+        byte[] bytes = (status == 200 ? ok : "{}").getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
@@ -208,5 +213,85 @@ class ElasticsearchIndexTest {
         Throwable failure = catchThrowable(() -> index(5).deleteByAuthor("author-1"));
 
         assertThat(failure).isInstanceOf(SearchUnavailableException.class);
+    }
+
+    @Test
+    void whatTheIndexHoldsIsReadByIdsAndAnIdThatIsNotThereIsMissing() {
+        answer = "{\"docs\":[{\"_id\":\"wp_a\",\"found\":true,\"_source\":{\"title\":\"Misty\",\"favoriteCount\":3}},"
+                + "{\"_id\":\"wp_b\",\"found\":false}]}";
+
+        Map<String, Map<String, Object>> found = index(5).fetch(List.of("wp_a", "wp_b"));
+
+        assertThat(found).containsOnlyKeys("wp_a");
+        assertThat(found.get("wp_a")).containsEntry("title", "Misty").containsEntry("favoriteCount", 3);
+        assertThat(requests).containsExactly("POST /wallpapers/_mget");
+        assertThat(MAPPER.readTree(bodies.get(0)).get("ids").size()).isEqualTo(2);
+    }
+
+    @Test
+    void noIdsAreNoRequest() {
+        assertThat(index(5).fetch(List.of())).isEmpty();
+
+        assertThat(calls.get()).isZero();
+    }
+
+    private static String page(String scrollId, String... ids) {
+        List<String> hits =
+                Arrays.stream(ids).map(id -> "{\"_id\":\"" + id + "\"}").toList();
+        return "{\"_scroll_id\":\"" + scrollId + "\",\"hits\":{\"hits\":[" + String.join(",", hits) + "]}}";
+    }
+
+    @Test
+    void everyIdIsHandedOverPageByPageAndTheScrollIsCleared() {
+        answers = List.of(page("s1", "wp_a", "wp_b"), page("s2", "wp_c"), page("s3"), "{\"succeeded\":true}");
+        List<List<String>> seen = new ArrayList<>();
+
+        index(5).forEachId(2, seen::add);
+
+        assertThat(seen).containsExactly(List.of("wp_a", "wp_b"), List.of("wp_c"));
+        assertThat(requests)
+                .containsExactly(
+                        "POST /wallpapers/_search?scroll=1m",
+                        "POST /_search/scroll",
+                        "POST /_search/scroll",
+                        "DELETE /_search/scroll");
+        JsonNode first = MAPPER.readTree(bodies.get(0));
+        assertThat(first.get("size").asInt()).isEqualTo(2);
+        assertThat(first.get("_source").asBoolean()).isFalse();
+        JsonNode next = MAPPER.readTree(bodies.get(1));
+        assertThat(next.get("scroll_id").asString()).isEqualTo("s1");
+        assertThat(MAPPER.readTree(bodies.get(3)).get("scroll_id").asString()).isEqualTo("s3");
+    }
+
+    @Test
+    void anIndexWithoutDocumentsHandsOverNothing() {
+        answers = List.of(page("s1"), "{}");
+        List<List<String>> seen = new ArrayList<>();
+
+        index(5).forEachId(100, seen::add);
+
+        assertThat(seen).isEmpty();
+    }
+
+    @Test
+    void aScrollThatCannotBeClearedIsNoError() {
+        answers = List.of(page("s1", "wp_a"), page("s2"), "{}");
+        script = List.of(200, 200, 500);
+        List<List<String>> seen = new ArrayList<>();
+
+        index(5).forEachId(10, seen::add);
+
+        assertThat(seen).containsExactly(List.of("wp_a"));
+    }
+
+    @Test
+    void aScanThatFailsInTheMiddleIsUnavailableAndTheScrollIsStillCleared() {
+        answers = List.of(page("s1", "wp_a"), "{}");
+        script = List.of(200, 500, 500, 200);
+
+        Throwable failure = catchThrowable(() -> index(5).forEachId(10, ids -> {}));
+
+        assertThat(failure).isInstanceOf(SearchUnavailableException.class);
+        assertThat(requests.get(requests.size() - 1)).startsWith("DELETE");
     }
 }
