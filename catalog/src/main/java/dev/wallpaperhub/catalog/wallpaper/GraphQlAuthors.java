@@ -36,8 +36,11 @@ class GraphQlAuthors {
         try {
             current = authors.findAll(ids);
         } catch (RuntimeException e) {
-            // the snapshot is good enough for a read; the failure is the breaker's and the log's business, not the caller's
-            LOG.warn("the authors come from the snapshots of the wallpapers: {}", e.getClass().getSimpleName());
+            // the snapshot is good enough for a read; the failure is the breaker's and the log's business, not the
+            // caller's
+            LOG.warn(
+                    "the authors come from the snapshots of the wallpapers: {}",
+                    e.getClass().getSimpleName());
         }
         Map<WallpaperResponse, AuthorResponse> result = new LinkedHashMap<>();
         for (WallpaperResponse wallpaper : wallpapers) {

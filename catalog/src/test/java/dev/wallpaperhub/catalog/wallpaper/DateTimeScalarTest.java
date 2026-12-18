@@ -50,8 +50,8 @@ class DateTimeScalarTest {
     void textThatIsNoDateTimeIsRefused() {
         Throwable value = catchThrowable(() -> coercing.parseValue("yesterday", CONTEXT, Locale.ROOT));
         Throwable number = catchThrowable(() -> coercing.parseValue(5, CONTEXT, Locale.ROOT));
-        Throwable literal = catchThrowable(() -> coercing.parseLiteral(
-                IntValue.of(1), CoercedVariables.emptyVariables(), CONTEXT, Locale.ROOT));
+        Throwable literal = catchThrowable(
+                () -> coercing.parseLiteral(IntValue.of(1), CoercedVariables.emptyVariables(), CONTEXT, Locale.ROOT));
 
         assertThat(value).isInstanceOf(CoercingParseValueException.class);
         assertThat(number).isInstanceOf(CoercingParseValueException.class);

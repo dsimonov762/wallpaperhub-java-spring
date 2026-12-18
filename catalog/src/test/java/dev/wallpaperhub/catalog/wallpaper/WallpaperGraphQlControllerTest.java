@@ -36,9 +36,7 @@ class WallpaperGraphQlControllerTest {
         index = new FakeWallpaperSearch();
         WallpaperService service = Fixtures.service(store);
         controller = new WallpaperGraphQlController(
-                service,
-                new WallpaperSearchService(store, index),
-                new GraphQlAuthors(mock(AuthorLookup.class)));
+                service, new WallpaperSearchService(store, index), new GraphQlAuthors(mock(AuthorLookup.class)));
         alice = new UsernamePasswordAuthenticationToken(
                 Fixtures.ALICE, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
         bob = new UsernamePasswordAuthenticationToken(Fixtures.BOB, null, List.of());
@@ -136,7 +134,8 @@ class WallpaperGraphQlControllerTest {
         Connection page = controller.wallpapers(null, 2, null, alice);
         WallpaperFilter other = new WallpaperFilter("SPACE", null, null, null, null);
 
-        Throwable failure = catchThrowable(() -> controller.wallpapers(other, 2, page.pageInfo().endCursor(), alice));
+        Throwable failure = catchThrowable(
+                () -> controller.wallpapers(other, 2, page.pageInfo().endCursor(), alice));
 
         assertThat(Fixtures.code(failure)).isEqualTo("pagination.invalid-cursor");
     }
@@ -254,7 +253,8 @@ class WallpaperGraphQlControllerTest {
         assertThat(first.totalCount()).isEqualTo(2);
         assertThat(ids(second)).containsExactly(Fixtures.id(1));
         assertThat(second.pageInfo().hasNextPage()).isFalse();
-        assertThat(second.pageInfo().endCursor()).isEqualTo(second.edges().get(0).cursor());
+        assertThat(second.pageInfo().endCursor())
+                .isEqualTo(second.edges().get(0).cursor());
     }
 
     @Test

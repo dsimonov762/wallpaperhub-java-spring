@@ -98,7 +98,8 @@ public final class GraphQlPaging {
         if (skip == 0) {
             return head;
         }
-        List<T> items = new ArrayList<>(head.items().subList(Math.min(skip, head.items().size()), head.items().size()));
+        List<T> items = new ArrayList<>(head.items()
+                .subList(Math.min(skip, head.items().size()), head.items().size()));
         boolean more = (long) (page + 1) * first < head.total();
         if (more) {
             List<T> tail = source.page(page + 1, first).items();
@@ -117,7 +118,8 @@ public final class GraphQlPaging {
         String start = edges.isEmpty() ? null : edges.get(0).cursor();
         String end = edges.isEmpty() ? null : edges.get(edges.size() - 1).cursor();
         if (more) {
-            // the page may be short (an item that is gone is left out): the next page still starts after the whole window
+            // the page may be short (an item that is gone is left out): the next page still starts after the whole
+            // window
             end = cursor(scope, offset + first);
         }
         return new Connection(edges, new PageInfo(more, false, start, end), count(chunk.total()));

@@ -86,7 +86,9 @@ final class GraphQlProblems extends DataFetcherExceptionResolverAdapter {
         for (ExceptionClassifier classifier : classifiers) {
             AppException known = classifier.classify(failure);
             if (known != null) {
-                LOG.warn("a resolver failed with a known failure: {}", failure.getClass().getSimpleName());
+                LOG.warn(
+                        "a resolver failed with a known failure: {}",
+                        failure.getClass().getSimpleName());
                 return known;
             }
         }

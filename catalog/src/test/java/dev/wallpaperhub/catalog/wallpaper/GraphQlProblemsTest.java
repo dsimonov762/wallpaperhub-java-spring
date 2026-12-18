@@ -20,7 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** What a failure of a resolver says to the caller: the code of the contract and the message in the language of the request. */
 class GraphQlProblemsTest {
 
-    private static final Problems PROBLEMS = new Problems(Messages.load(JsonMapper.builder().build()));
+    private static final Problems PROBLEMS =
+            new Problems(Messages.load(JsonMapper.builder().build()));
 
     private final GraphQlProblems problems = new GraphQlProblems(PROBLEMS, List.of());
 
