@@ -57,7 +57,7 @@ class ElasticsearchIndexer implements WallpaperIndexer, AutoCloseable {
                 Thread.ofPlatform().name("catalog-indexer").daemon().factory());
         ElasticsearchIndexer indexer = new ElasticsearchIndexer(store, index, thread, thread::shutdown);
         long millis = retryDelay.toMillis();
-        thread.scheduleWithFixedDelay(indexer::flush, millis, millis, TimeUnit.MILLISECONDS);
+        var _ = thread.scheduleWithFixedDelay(indexer::flush, millis, millis, TimeUnit.MILLISECONDS);
         return indexer;
     }
 
