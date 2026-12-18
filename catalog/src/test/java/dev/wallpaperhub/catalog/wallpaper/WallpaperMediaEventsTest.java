@@ -16,6 +16,7 @@ class WallpaperMediaEventsTest {
     private FakeWallpaperStore store;
     private FakeMediaClient media;
     private FakeWallpaperEvents events;
+    private FakeWallpaperIndexer indexer;
     private WallpaperService service;
 
     @BeforeEach
@@ -23,7 +24,8 @@ class WallpaperMediaEventsTest {
         store = new FakeWallpaperStore();
         media = new FakeMediaClient();
         events = new FakeWallpaperEvents();
-        service = new WallpaperService(store, media, new FakeAuthorLookup(), events, Fixtures.clock());
+        indexer = new FakeWallpaperIndexer();
+        service = new WallpaperService(store, media, new FakeAuthorLookup(), events, indexer, Fixtures.clock());
     }
 
     private WallpaperResponse createWhileProcessing() {
@@ -159,5 +161,34 @@ class WallpaperMediaEventsTest {
         createWhileProcessing();
 
         assertThat(events.published).isEmpty();
+    }
+
+    @Test
+    void thePublishedWallpaperIsHandedToTheIndexerOnceAndARejectedOneNever() {
+        WallpaperResponse waiting = createWhileProcessing();
+        assertThat(indexer.changed).isEmpty();
+
+        service.mediaProcessed(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+        service.mediaProcessed(FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+
+        assertThat(indexer.changed).containsExactly(waiting.id());
+    }
+
+    @Test
+    void aRejectedWallpaperIsNotHandedToTheIndexer() {
+        createWhileProcessing();
+
+        service.mediaRejected(ASSET);
+
+        assertThat(indexer.changed).isEmpty();
+    }
+
+    @Test
+    void aWallpaperThatTheSecondLookPublishesIsHandedToTheIndexer() {
+        media.later.put(ASSET, FakeMediaClient.ready(ASSET, Fixtures.ALICE, "WALLPAPER"));
+
+        WallpaperResponse wallpaper = createWhileProcessing();
+
+        assertThat(indexer.changed).containsExactly(wallpaper.id());
     }
 }

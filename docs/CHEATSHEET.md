@@ -393,6 +393,20 @@ curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8103/api/v1/wallpapers/searc
 # docker start wallpaperhub-elasticsearch-1 and the next search after the breaker closes is from the index again
 ```
 
+The index follows the wallpapers (WP-S3 C5b; the same stack as for the search, with `make run SVC=catalog`):
+
+```
+# create and publish a wallpaper as before (the title "zebra" below), then, about a second later:
+curl -s 'localhost:8103/api/v1/wallpapers/search?q=zebra' -H "authorization: Bearer $TOKEN" | jq '{totalItems, titles: [.items[].title]}'   # found, no restart or seed needed
+curl -s 'localhost:9200/wallpapers/_doc/<wallpaper id>?_source_includes=title,status,favoriteCount' | jq    # the document of the index
+# edit it (PATCH with If-Match) and search for the new title: found; the old title: not found
+# a moderator removes it (POST .../moderation {"decision":"REMOVED"}): gone from the search and from the index (found: false); APPROVED brings it back
+# the author deletes it (DELETE): found: false
+# stop elasticsearch, publish a wallpaper (201 as always, the log of catalog says "are not in the index yet, will be tried again" every 10 s),
+# start elasticsearch: within about 10 s the wallpaper is in the index
+# delete the user of a wallpaper at account: every wallpaper of that author is out of the index (the log says how many documents)
+```
+
 A wallpaper that waits for media (WP-S3 C2c; needs Kafka and Schema Registry, `make up` starts them, and media running with its pipeline):
 
 ```

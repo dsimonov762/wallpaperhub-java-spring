@@ -16,14 +16,16 @@ class WallpaperModerationTest {
 
     private FakeWallpaperStore store;
     private FakeWallpaperEvents events;
+    private FakeWallpaperIndexer indexer;
     private WallpaperService service;
 
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
         events = new FakeWallpaperEvents();
+        indexer = new FakeWallpaperIndexer();
         FakeMediaClient media = new FakeMediaClient();
-        service = new WallpaperService(store, media, new FakeAuthorLookup(), events, Fixtures.clock());
+        service = new WallpaperService(store, media, new FakeAuthorLookup(), events, indexer, Fixtures.clock());
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 1920));
         store.add(Fixtures.pending(2, Fixtures.ALICE));
         Document rejectedByMedia = Fixtures.pending(3, Fixtures.ALICE);

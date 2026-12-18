@@ -22,6 +22,7 @@ class WallpaperCreateTest {
     private FakeMediaClient media;
     private FakeAuthorLookup authors;
     private FakeWallpaperEvents events;
+    private FakeWallpaperIndexer indexer;
     private WallpaperService service;
 
     @BeforeEach
@@ -30,7 +31,8 @@ class WallpaperCreateTest {
         media = new FakeMediaClient();
         authors = new FakeAuthorLookup();
         events = new FakeWallpaperEvents();
-        service = new WallpaperService(store, media, authors, events, Fixtures.clock());
+        indexer = new FakeWallpaperIndexer();
+        service = new WallpaperService(store, media, authors, events, indexer, Fixtures.clock());
     }
 
     private static CreateWallpaperRequest request(List<String> tags) {
@@ -195,6 +197,7 @@ class WallpaperCreateTest {
         WallpaperView view = service.create(Fixtures.ALICE, request(List.of()));
 
         assertThat(events.published).containsExactly(view.wallpaper().id());
+        assertThat(indexer.changed).containsExactly(view.wallpaper().id());
     }
 
     @Test
@@ -204,5 +207,6 @@ class WallpaperCreateTest {
         service.create(Fixtures.ALICE, request(List.of()));
 
         assertThat(events.published).isEmpty();
+        assertThat(indexer.changed).isEmpty();
     }
 }
