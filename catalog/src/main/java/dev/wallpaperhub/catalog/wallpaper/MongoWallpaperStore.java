@@ -178,6 +178,11 @@ class MongoWallpaperStore implements WallpaperStore {
     }
 
     @Override
+    public Slice listByAuthor(String authorId, int page, int size) {
+        return slice(Filters.eq("author.id", authorId), order(WallpaperSort.NEWEST), null, page, size);
+    }
+
+    @Override
     public Slice searchText(String text, WallpaperFilter filter, int page, int size) {
         Bson query = Filters.and(query(filter), Filters.text(text));
         Bson relevance =
@@ -303,6 +308,11 @@ class MongoWallpaperStore implements WallpaperStore {
             page.add(favorite(row));
         }
         return page;
+    }
+
+    @Override
+    public long countFavorites(String userId) {
+        return favorites.countDocuments(Filters.eq("userId", userId));
     }
 
     private static Favorite favorite(Document row) {

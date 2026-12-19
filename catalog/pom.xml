@@ -45,6 +45,13 @@
       <scope>runtime</scope>
     </dependency>
 
+    <!-- GraphQL (POST /graphql, contracts/graphql/catalog.graphqls) with Spring GraphQL: the annotated resolvers, the DataLoader of Wallpaper.author and the
+         HTTP transport on Spring MVC. The versions are managed by Spring Boot (spring-graphql and graphql-java come with the starter). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-graphql</artifactId>
+    </dependency>
+
     <!-- Idempotency keys; only through StringRedisTemplate (see spring.data.redis in application.yml) -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -71,6 +78,20 @@
 
   <build>
     <finalName>catalog</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- the schema is a contract of the template, vendored in contracts/graphql: Spring GraphQL reads it from graphql/ on the class path. The optional
+           subscriptions schema is not served, so it is not copied. -->
+      <resource>
+        <directory>${project.basedir}/../contracts/graphql</directory>
+        <targetPath>graphql</targetPath>
+        <includes>
+          <include>catalog.graphqls</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <!-- Generates the Java classes and the gRPC stubs of the contract, as in account: Spring Boot's parent configures the plugin, the only change is

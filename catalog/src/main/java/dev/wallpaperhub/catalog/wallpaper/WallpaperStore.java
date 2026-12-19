@@ -74,6 +74,9 @@ interface WallpaperStore {
 
     Slice list(WallpaperFilter filter, WallpaperSort sort, int page, int size);
 
+    /** One page of the wallpapers of an author in every status (the author's own view), newest first, and the number of all of them. */
+    Slice listByAuthor(String authorId, int page, int size);
+
     /** Which of these wallpapers the user favorited. */
     Set<String> favoritedBy(String userId, Collection<String> wallpaperIds);
 
@@ -109,4 +112,7 @@ interface WallpaperStore {
 
     /** At most {@code limit} favorites of the user, the most recently favorited first, those after the cursor if there is one. */
     List<Favorite> favoritesOf(String userId, FavoriteCursor after, int limit);
+
+    /** How many favorites the user has (rows, whatever the status of the wallpapers). */
+    long countFavorites(String userId);
 }

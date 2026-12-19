@@ -60,6 +60,20 @@ class WallpaperStoreTest {
     }
 
     @Test
+    void anAuthorSeesTheirOwnWallpapersInEveryStatusNewestFirstAndPaged() {
+        WallpaperStore.Slice all = store.listByAuthor(Fixtures.ALICE, 0, 20);
+        WallpaperStore.Slice second = store.listByAuthor(Fixtures.ALICE, 1, 1);
+        WallpaperStore.Slice none = store.listByAuthor("00000000-0000-4000-8000-0000000000ff", 0, 20);
+
+        assertThat(ids(all)).containsExactly(Fixtures.id(4), Fixtures.id(1));
+        assertThat(all.total()).isEqualTo(2);
+        assertThat(ids(second)).containsExactly(Fixtures.id(1));
+        assertThat(second.total()).isEqualTo(2);
+        assertThat(none.items()).isEmpty();
+        assertThat(none.total()).isZero();
+    }
+
+    @Test
     void pagesAndKeepsTheTotal() {
         WallpaperStore.Slice second = store.list(ALL, WallpaperSort.NEWEST, 1, 2);
         WallpaperStore.Slice beyond = store.list(ALL, WallpaperSort.NEWEST, 5, 2);
@@ -426,6 +440,17 @@ class WallpaperStoreTest {
 
         assertThat(wallpaperIds(first)).containsExactly(Fixtures.id(3), Fixtures.id(2));
         assertThat(wallpaperIds(rest)).containsExactly(Fixtures.id(1));
+    }
+
+    @Test
+    void theFavoritesOfAUserAreCountedAsRows() {
+        store.addFavorite(Fixtures.BOB, Fixtures.id(1), at("2026-11-05T10:00:00Z"));
+        store.addFavorite(Fixtures.BOB, Fixtures.id(2), at("2026-11-05T11:00:00Z"));
+        store.addFavorite(Fixtures.ALICE, Fixtures.id(2), at("2026-11-05T13:00:00Z"));
+
+        assertThat(store.countFavorites(Fixtures.BOB)).isEqualTo(2);
+        assertThat(store.countFavorites(Fixtures.ALICE)).isEqualTo(1);
+        assertThat(store.countFavorites("00000000-0000-4000-8000-0000000000ff")).isZero();
     }
 
     @Test
