@@ -255,6 +255,23 @@ class WallpaperStoreTest {
     }
 
     @Test
+    void addViewsAddsToTheCountWithoutTouchingTheVersionAndIgnoresWhatIsGone() {
+        Document before = stored(1);
+
+        long changed = store.addViews(Map.of(Fixtures.id(1), 5L, Fixtures.id(2), 1L, Fixtures.id(99), 7L));
+        store.addViews(Map.of(Fixtures.id(1), 2L));
+
+        assertThat(changed).isEqualTo(2);
+        Document after = stored(1);
+        assertThat(((Number) after.get("viewCount")).longValue()).isEqualTo(7);
+        assertThat(((Number) stored(2).get("viewCount")).longValue()).isEqualTo(1);
+        assertThat(((Number) stored(3).get("viewCount")).longValue()).isZero();
+        assertThat(after.get("version")).isEqualTo(before.get("version"));
+        assertThat(after.get("updatedAt")).isEqualTo(before.get("updatedAt"));
+        assertThat(store.addViews(Map.of())).isZero();
+    }
+
+    @Test
     void refreshAuthorOfAUserWithoutWallpapersChangesNothing() {
         Author nobody = new Author("00000000-0000-4000-8000-0000000000ff", "nobody", "Nobody", null);
 

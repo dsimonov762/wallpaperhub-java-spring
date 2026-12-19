@@ -23,7 +23,7 @@ class FavoritesControllerTest {
     void setUp() {
         store = new FakeWallpaperStore();
         WallpaperService service = Fixtures.service(store);
-        wallpapers = new WallpaperController(service, Fixtures.idempotent(service));
+        wallpapers = new WallpaperController(service, Fixtures.idempotent(service), ViewCounter.NONE);
         favorites = new FavoritesController(service);
         alice = new UsernamePasswordAuthenticationToken(Fixtures.ALICE, null, List.of());
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.BOB, 3840));

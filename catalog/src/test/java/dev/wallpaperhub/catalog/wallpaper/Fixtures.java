@@ -102,6 +102,8 @@ final class Fixtures {
                                 .append("displayName", "Author")
                                 .append("avatarUrl", null))
                 .append("favoriteCount", 0)
+                .append("viewCount", 0)
+                .append("downloadCount", 0)
                 .append("createdAt", created)
                 .append("updatedAt", created)
                 .append("version", 1);

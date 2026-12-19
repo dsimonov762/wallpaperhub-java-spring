@@ -29,6 +29,7 @@ class WallpaperGraphQlControllerTest {
     private Principal alice;
     private Principal bob;
     private Principal moderator;
+    private final List<String> viewed = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -36,7 +37,10 @@ class WallpaperGraphQlControllerTest {
         index = new FakeWallpaperSearch();
         WallpaperService service = Fixtures.service(store);
         controller = new WallpaperGraphQlController(
-                service, new WallpaperSearchService(store, index), new GraphQlAuthors(mock(AuthorLookup.class)));
+                service,
+                new WallpaperSearchService(store, index),
+                new GraphQlAuthors(mock(AuthorLookup.class)),
+                (wallpaperId, viewer) -> viewed.add(wallpaperId + " by " + viewer));
         alice = new UsernamePasswordAuthenticationToken(
                 Fixtures.ALICE, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
         bob = new UsernamePasswordAuthenticationToken(Fixtures.BOB, null, List.of());
@@ -61,6 +65,16 @@ class WallpaperGraphQlControllerTest {
 
         assertThat(found.id()).isEqualTo(Fixtures.id(1));
         assertThat(found.favoritedByMe()).isFalse();
+    }
+
+    @Test
+    void aViewIsCountedForTheReaderWhoIsNotTheAuthorAndOnlyWhenPublished() {
+        controller.wallpaper(Fixtures.id(1), alice);
+        controller.wallpaper(Fixtures.id(1), bob);
+        controller.wallpaper(Fixtures.id(6), alice);
+        controller.wallpaper(Fixtures.id(99), alice);
+
+        assertThat(viewed).containsExactly(Fixtures.id(1) + " by " + Fixtures.ALICE);
     }
 
     @Test

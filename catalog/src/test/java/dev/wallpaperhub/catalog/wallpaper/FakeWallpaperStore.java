@@ -34,6 +34,9 @@ final class FakeWallpaperStore implements WallpaperStore {
         }
     }
 
+    /** What {@link #addViews} was last given, by id. */
+    final Map<String, Long> addedViews = new LinkedHashMap<>();
+
     void add(Document document) {
         wallpapers.put(document.getString("_id"), document);
     }
@@ -48,6 +51,21 @@ final class FakeWallpaperStore implements WallpaperStore {
 
     private boolean favorited(String userId, String wallpaperId) {
         return favorites.stream().anyMatch(f -> f.is(userId, wallpaperId));
+    }
+
+    @Override
+    public long addViews(Map<String, Long> views) {
+        long changed = 0;
+        for (Map.Entry<String, Long> entry : views.entrySet()) {
+            Document document = wallpapers.get(entry.getKey());
+            if (document != null) {
+                Number current = document.get("viewCount", Number.class);
+                document.put("viewCount", (current == null ? 0 : current.longValue()) + entry.getValue());
+                addedViews.merge(entry.getKey(), entry.getValue(), Long::sum);
+                changed++;
+            }
+        }
+        return changed;
     }
 
     @Override

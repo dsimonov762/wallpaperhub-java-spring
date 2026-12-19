@@ -494,6 +494,22 @@ curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. |
 docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
 ```
 
+## Catalog counters and trending
+
+Nothing in the API shows them (the contract has no field and no endpoint for them): look in Redis and MongoDB. With catalog running (`make run SVC=catalog`) and the stack up (`make up`, `make seed`):
+
+```
+# $ID: a PUBLISHED wallpaper of alice; the token is bob's (not the author), see "Catalog" above for how to get one
+curl -s localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $BOB_TOKEN" > /dev/null
+docker exec wallpaperhub-redis-1 redis-cli get cnt:view:$ID        # 1, until the next flush (within a minute)
+docker exec wallpaperhub-redis-1 redis-cli pfcount hll:views:$ID   # the unique viewers: 1
+docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval "db.wallpapers.find({_id:'$ID'},{viewCount:1,version:1}).toArray()"   # after the flush: viewCount 1, version as before
+docker exec wallpaperhub-redis-1 redis-cli zrevrange zset:trending 0 9 withscores   # within 5 minutes of a view or a favorite
+docker exec wallpaperhub-redis-1 redis-cli ttl lock:counter-flush  # the lock of a job: the seconds left of its window
+```
+
+Alice reading her own wallpaper, or a wallpaper that is not `PUBLISHED`, is not a view. `catalog.counters.enabled=false` (`CATALOG_COUNTERS_ENABLED=false`) turns the counting and both jobs off. To see the flush and trending sooner: `CATALOG_COUNTERS_FLUSH_INTERVAL=10s CATALOG_TRENDING_INTERVAL=30s make run SVC=catalog`.
+
 ## Catalog metrics
 
 With `make up-obs` and catalog running (`make run SVC=catalog`, with account, media, Elasticsearch and Kafka up), open Grafana, Explore, Prometheus (<http://localhost:3000>), Code mode:

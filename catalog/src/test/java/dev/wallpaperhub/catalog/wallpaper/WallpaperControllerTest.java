@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import dev.wallpaperhub.platform.problem.ValidationFailedException;
 import dev.wallpaperhub.platform.problem.ValidationFailedException.Issue;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,12 +21,14 @@ class WallpaperControllerTest {
     private FakeWallpaperStore store;
     private WallpaperController controller;
     private Authentication alice;
+    private final List<String> viewed = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         store = new FakeWallpaperStore();
         WallpaperService service = Fixtures.service(store);
-        controller = new WallpaperController(service, Fixtures.idempotent(service));
+        ViewCounter views = (wallpaperId, viewer) -> viewed.add(wallpaperId + " by " + viewer);
+        controller = new WallpaperController(service, Fixtures.idempotent(service), views);
         alice = new UsernamePasswordAuthenticationToken(Fixtures.ALICE, null, List.of());
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 3840));
         store.add(Fixtures.pending(2, Fixtures.BOB));
@@ -90,6 +93,27 @@ class WallpaperControllerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getHeaders().getETag()).isEqualTo("\"1\"");
         assertThat(response.getBody().id()).isEqualTo(Fixtures.id(1));
+    }
+
+    @Test
+    void aReadOfAPublishedWallpaperByAnotherUserIsAView() {
+        Authentication bob = new UsernamePasswordAuthenticationToken(Fixtures.BOB, null, List.of());
+
+        controller.get(bob, Fixtures.id(1));
+
+        assertThat(viewed).containsExactly(Fixtures.id(1) + " by " + Fixtures.BOB);
+    }
+
+    @Test
+    void theViewsOfTheAuthorAndOfWallpapersThatAreNotPublishedAreNotCounted() {
+        Authentication moderator = new UsernamePasswordAuthenticationToken(
+                "00000000-0000-4000-8000-000000000009", null, List.of(new SimpleGrantedAuthority("ROLE_MODERATOR")));
+
+        controller.get(alice, Fixtures.id(1));
+        controller.get(moderator, Fixtures.id(2));
+        catchThrowable(() -> controller.get(alice, Fixtures.id(2)));
+
+        assertThat(viewed).isEmpty();
     }
 
     @Test

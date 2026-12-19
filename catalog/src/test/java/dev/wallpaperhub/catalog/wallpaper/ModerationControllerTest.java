@@ -22,7 +22,7 @@ class ModerationControllerTest {
     void setUp() {
         FakeWallpaperStore store = new FakeWallpaperStore();
         WallpaperService service = Fixtures.service(store);
-        controller = new WallpaperController(service, Fixtures.idempotent(service));
+        controller = new WallpaperController(service, Fixtures.idempotent(service), ViewCounter.NONE);
         store.add(Fixtures.published(1, "2026-11-01T10:00:00Z", "NATURE", List.of("forest"), Fixtures.ALICE, 1920));
     }
 

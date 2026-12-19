@@ -5,12 +5,15 @@ import com.mongodb.MongoWriteException;
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.BulkWriteOptions;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.FindOneAndUpdateOptions;
 import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.UpdateOneModel;
 import com.mongodb.client.model.Updates;
+import com.mongodb.client.model.WriteModel;
 import com.mongodb.client.result.UpdateResult;
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.catalog.media.MediaAsset;
@@ -70,6 +73,17 @@ class MongoWallpaperStore implements WallpaperStore {
     public List<Document> publishedAfter(String afterId, int limit) {
         Bson filter = Filters.and(Filters.eq("status", "PUBLISHED"), Filters.gt("_id", afterId));
         return wallpapers.find(filter).sort(Sorts.ascending("_id")).limit(limit).into(new ArrayList<>());
+    }
+
+    @Override
+    public long addViews(Map<String, Long> views) {
+        if (views.isEmpty()) {
+            return 0;
+        }
+        List<WriteModel<Document>> updates = new ArrayList<>();
+        views.forEach((id, count) ->
+                updates.add(new UpdateOneModel<>(Filters.eq("_id", id), Updates.inc("viewCount", count))));
+        return wallpapers.bulkWrite(updates, new BulkWriteOptions().ordered(false)).getModifiedCount();
     }
 
     @Override
