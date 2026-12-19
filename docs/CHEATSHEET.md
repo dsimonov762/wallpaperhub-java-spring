@@ -202,7 +202,7 @@ Load test (WP-S2 increment 5c): the template's `make up-load` builds services th
 make seed                  # the users of the journeys
 make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
 make up-load               # account, media and catalog (real), a mock for notification, the gateway with raised limits
-make load-smoke SKIP=collections   # every journey once: does the harness work? (SKIP=collections: catalog has no /collections until C7c)
+make load-smoke SKIP=collections   # every journey once: does the harness work? (the smoke runs the collections journey anyway: its two requests get 404 until C7c, so checks and http_req_failed stay red; SKIP=collections works for load and stress)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
 ```
@@ -521,7 +521,7 @@ make chaos-run S=mongo-down                # 503 during the fault, 200 again wit
 make chaos-run S=redis-down
 ```
 
-During `elasticsearch-down` look at `circuit_breaker_state{name="elasticsearch"}` (see "Catalog metrics"): it opens after five failed searches in a row. The flows of README 4.1 (`make e2e-system`) need account, media and catalog running (`make run SVC=account`, `media`, `catalog`; or `make up-chaos` then `make e2e-system`). `20-wallpaper-lifecycle` ends with the notification of the moderation, which needs notification (WP-S4): against the mock that last request fails, everything before it is catalog's.
+The scenarios send only a few requests, so `circuit_breaker_state{name="elasticsearch"}` (see "Catalog metrics") stays 0 during `elasticsearch-down`. To see a breaker act, take the proxy down yourself, for example `curl -s -X POST localhost:8474/proxies/catalog-elasticsearch -d '{"enabled":false}'` and search five times in a row (or `catalog-account` and ask for `author` over GraphQL), then `{"enabled":true}` again. Through the gateway a `GET` that answers `5xx` is tried three times (the retry policy of Envoy), so `mongo-down` takes three times what catalog alone takes. The flows of README 4.1 (`make e2e-system`) need account, media and catalog running (`make run SVC=account`, `media`, `catalog`; or `make up-chaos` then `make e2e-system`). `20-wallpaper-lifecycle` ends with the notification of the moderation, which needs notification (WP-S4): against the mock that last request fails, everything before it is catalog's.
 
 ## The template
 
