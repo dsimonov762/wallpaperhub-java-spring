@@ -111,8 +111,9 @@ class WallpaperControllerTest {
 
         controller.get(alice, Fixtures.id(1));
         controller.get(moderator, Fixtures.id(2));
-        catchThrowable(() -> controller.get(alice, Fixtures.id(2)));
+        Throwable hidden = catchThrowable(() -> controller.get(alice, Fixtures.id(2)));
 
+        assertThat(Fixtures.status(hidden)).isEqualTo(404);
         assertThat(viewed).isEmpty();
     }
 
