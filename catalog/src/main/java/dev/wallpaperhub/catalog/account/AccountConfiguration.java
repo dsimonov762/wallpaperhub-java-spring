@@ -1,6 +1,7 @@
 package dev.wallpaperhub.catalog.account;
 
 import dev.wallpaperhub.account.v1.AccountServiceGrpc;
+import dev.wallpaperhub.catalog.metrics.CatalogMetrics;
 import dev.wallpaperhub.platform.resilience.CircuitBreaker;
 import dev.wallpaperhub.platform.security.ClientCredentials;
 import io.grpc.ManagedChannel;
@@ -21,9 +22,14 @@ class AccountConfiguration {
     }
 
     @Bean
-    AuthorLookup authorLookup(ManagedChannel channel, ClientCredentials credentials, AccountProperties properties) {
+    AuthorLookup authorLookup(
+            ManagedChannel channel,
+            ClientCredentials credentials,
+            AccountProperties properties,
+            CatalogMetrics metrics) {
         CircuitBreaker breaker =
                 new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), System::nanoTime);
+        metrics.watchBreaker("account", breaker::state);
         var stub = AccountServiceGrpc.newBlockingStub(channel);
         return new GrpcAuthorLookup(stub, credentials, breaker, properties);
     }

@@ -494,6 +494,17 @@ curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. |
 docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
 ```
 
+## Catalog metrics
+
+With `make up-obs` and catalog running (`make run SVC=catalog`, with account, media, Elasticsearch and Kafka up), open Grafana, Explore, Prometheus (<http://localhost:3000>), Code mode:
+
+```
+circuit_breaker_state{job="catalog-service"}                    # name="elasticsearch", "elasticsearch-index", "account", "media", "keycloak": 0 closed, 1 half open, 2 open
+kafka_consumer_lag{group="catalog"}                             # media.asset.processed.v1 and .rejected.v1, account.user.profile-updated.v1 and .deleted.v1, and their .retry topics
+```
+
+To see them move: `docker compose stop elasticsearch`, then search five times (`curl -s 'localhost:8103/api/v1/wallpapers/search?q=forest' -H "authorization: Bearer $TOKEN"`, five failures in a row open it): `name="elasticsearch"` is `2` and the searches answer from the fallback, it goes to `1` after the open time and to `0` when Elasticsearch is back; stop account and create or list wallpapers for the same effect on `name="account"` (the author comes from the snapshot meanwhile). Metrics reach Prometheus every 10 s or so. The lag is `0` while the consumer is idle. (The job name may differ: look at `{__name__="circuit_breaker_state"}` once.)
+
 ## The template
 
 | What | Command |
