@@ -35,6 +35,11 @@ catalog:
     first-retry-delay: 5s            # .retry.1
     second-retry-delay: 30s          # .retry.2, then .dlq
     dedup-ttl: 7d                    # dedup:catalog:{eventId}
+  counters:                          # views of wallpapers: cnt:view:{id} and hll:views:{id} in Redis, flushed to viewCount in MongoDB (C7c)
+    enabled: true                    # false: nothing is counted and neither the flush nor the trending job runs
+    flush-interval: 1m
+  trending:
+    interval: 5m                     # zset:trending is rebuilt (needs catalog.counters.enabled)
   search:                            # Elasticsearch behind the alias `wallpapers` (README 6.4 and 8: 2 s, 1 retry, own bulkhead; MongoDB text search is the fallback)
     url: ${ELASTICSEARCH_URL}
     indexing:                        # the writes that keep the index in step with MongoDB (C5b)

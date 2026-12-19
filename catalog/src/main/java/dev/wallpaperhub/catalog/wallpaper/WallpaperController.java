@@ -42,10 +42,23 @@ class WallpaperController {
 
     private final WallpaperService service;
     private final IdempotentWallpapers creations;
+    private final ViewCounter views;
 
-    WallpaperController(WallpaperService service, IdempotentWallpapers creations) {
+    WallpaperController(WallpaperService service, IdempotentWallpapers creations, ViewCounter views) {
         this.service = service;
         this.creations = creations;
+        this.views = views;
+    }
+
+    /**
+     * A view is a read of a {@code PUBLISHED} wallpaper by somebody who is not its author: the author looking at his own work, a moderator
+     * looking at one that is waiting, and the reads of the other operations (a favorite, an edit) are not views.
+     */
+    static void countView(ViewCounter views, WallpaperResponse wallpaper, String callerId) {
+        if ("PUBLISHED".equals(wallpaper.status())
+                && !callerId.equals(wallpaper.author().id())) {
+            views.record(wallpaper.id(), callerId);
+        }
     }
 
     @GetMapping
@@ -105,7 +118,9 @@ class WallpaperController {
 
     @GetMapping("/{id}")
     ResponseEntity<WallpaperResponse> get(Authentication authentication, @PathVariable String id) {
-        WallpaperView view = service.get(id, callerId(authentication), isModerator(authentication));
+        String caller = callerId(authentication);
+        WallpaperView view = service.get(id, caller, isModerator(authentication));
+        countView(views, view.wallpaper(), caller);
         return ok(view);
     }
 

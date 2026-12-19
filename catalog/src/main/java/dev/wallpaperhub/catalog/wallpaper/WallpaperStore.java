@@ -31,6 +31,13 @@ interface WallpaperStore {
     List<Document> publishedAfter(String afterId, int limit);
 
     /**
+     * Adds views to the {@code viewCount} of wallpapers (the flush of the counters in Redis, {@link CounterFlush}), by id. It is not
+     * an edit: {@code updatedAt} and the version (the ETag) stay. An id that has no wallpaper any more is ignored. Returns how many
+     * wallpapers changed.
+     */
+    long addViews(Map<String, Long> views);
+
+    /**
      * Saves a new wallpaper.
      *
      * @throws dev.wallpaperhub.platform.problem.AppException {@code 409 wallpaper.asset-already-used} when a wallpaper exists for

@@ -494,6 +494,27 @@ curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. |
 docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
 ```
 
+## Catalog counters and trending
+
+Nothing in the API shows them (the contract has no field and no endpoint for them): look in Redis and MongoDB. With catalog running (`make run SVC=catalog`) and the stack up (`make up`, `make seed`):
+
+```
+ID=wp_01M339EKP0DKWNX60KM3R9NE0K   # Misty Pines, a PUBLISHED wallpaper of alice (the seed gives it viewCount 3090); bob is not the author
+R="docker exec wallpaperhub-redis-1 redis-cli"
+M="docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval"
+curl -s localhost:8103/api/v1/wallpapers/$ID -H "authorization: Bearer $(.template/scripts/token.sh bob)" > /dev/null
+$R get cnt:view:$ID        # 1, until the next flush (within a minute); empty after it
+$R pfcount hll:views:$ID   # the unique viewers: 1 (bob again changes nothing, carol makes 2)
+$M "db.wallpapers.find({_id:'$ID'},{viewCount:1,version:1,updatedAt:1}).toArray()"   # after the flush: viewCount 3091 (Long), version and updatedAt as before
+$R zrevrange zset:trending 0 9 withscores   # at most 5 minutes after the start of catalog and then every 5 minutes
+$R zscore zset:trending $ID                 # (unique viewers + 5 * favoriteCount) / (age in hours + 2) ^ 1.5
+$R ttl lock:counter-flush                   # the lock of a job: the seconds left of its window (0 to 50, -2 between two runs)
+```
+
+Alice reading her own wallpaper, a moderator reading one that is not `PUBLISHED`, a list and a favorite are not views. The flush logs nothing when it works: look at the empty `cnt:view` key and at `viewCount`. A flush that MongoDB refuses logs `the job counter-flush failed` and the counts stay in Redis. `catalog.counters.enabled=false` (`CATALOG_COUNTERS_ENABLED=false`) turns the counting and both jobs off.
+
+The compose file gives the catalog container a fixed list of variables, so `CATALOG_COUNTERS_*` and `CATALOG_TRENDING_INTERVAL` do not reach it. To change them run catalog in host mode (`make host SVC=catalog`, then `set -a; . .template/infra/host/catalog.env; set +a; CATALOG_COUNTERS_FLUSH_INTERVAL=10s CATALOG_TRENDING_INTERVAL=30s java -jar catalog/target/catalog.jar`, and `make unhost SVC=catalog` at the end). The development Redis keeps nothing on disk: after `docker stop wallpaperhub-redis-1` the counters, the viewer sets (`hll:views:*`) and `zset:trending` are gone, which is why the unique viewers start again.
+
 ## Catalog metrics
 
 With `make up-obs` and catalog running (`make run SVC=catalog`, with account, media, Elasticsearch and Kafka up), open Grafana, Explore, Prometheus (<http://localhost:3000>), Code mode:

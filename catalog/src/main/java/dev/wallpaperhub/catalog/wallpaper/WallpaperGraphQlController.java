@@ -34,20 +34,26 @@ class WallpaperGraphQlController {
     private final WallpaperService service;
     private final WallpaperSearchService search;
     private final GraphQlAuthors authors;
+    private final ViewCounter views;
 
-    WallpaperGraphQlController(WallpaperService service, WallpaperSearchService search, GraphQlAuthors authors) {
+    WallpaperGraphQlController(
+            WallpaperService service, WallpaperSearchService search, GraphQlAuthors authors, ViewCounter views) {
         this.service = service;
         this.search = search;
         this.authors = authors;
+        this.views = views;
     }
 
     /** Null when the wallpaper is not there or the caller may not see it: for GraphQL both are the same answer. */
     @QueryMapping
     WallpaperResponse wallpaper(@Argument String id, Principal principal) {
         Authentication who = authentication(principal);
+        String caller = WallpaperController.callerId(who);
         try {
-            return service.get(id, WallpaperController.callerId(who), WallpaperController.isModerator(who))
+            WallpaperResponse wallpaper = service.get(id, caller, WallpaperController.isModerator(who))
                     .wallpaper();
+            WallpaperController.countView(views, wallpaper, caller);
+            return wallpaper;
         } catch (AppException e) {
             if (e.status() == 404) {
                 return null;
