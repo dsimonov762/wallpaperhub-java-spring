@@ -505,6 +505,10 @@ kafka_consumer_lag{group="catalog"}                             # media.asset.pr
 
 To see them move: `docker compose stop elasticsearch`, then search five times (`curl -s 'localhost:8103/api/v1/wallpapers/search?q=forest' -H "authorization: Bearer $TOKEN"`, five failures in a row open it): `name="elasticsearch"` is `2` and the searches answer from the fallback, it goes to `1` after the open time and to `0` when Elasticsearch is back; stop account and create or list wallpapers for the same effect on `name="account"` (the author comes from the snapshot meanwhile). Metrics reach Prometheus every 10 s or so. The lag is `0` while the consumer is idle. (The job name may differ: look at `{__name__="circuit_breaker_state"}` once.)
 
+A breaker that is half open (1) closes only when a call succeeds, so keep calling after the dependency is back, with a token fetched for each call (the tokens last a few minutes). After a restart of catalog (`make conformance ... --lifecycle` does one) `instance` changes and the old series stay for about 5 minutes. `keycloak` does not move in a short test: the token of the service is cached.
+
+To see the lag move, stop MongoDB (`docker stop wallpaperhub-mongo-1`), upload a picture (the `media.asset.processed.v1` event cannot be handled), start MongoDB about 12 s later: `kafka_consumer_lag{group="catalog",topic="media.asset.processed.v1.retry.2"}` is `1` from about 8 s to about 38 s after the upload, the main topic stays `0`. Do not keep MongoDB away for more than about 35 s: the event would go to the `.dlq`.
+
 ## The template
 
 | What | Command |
