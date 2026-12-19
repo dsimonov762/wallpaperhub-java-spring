@@ -482,12 +482,16 @@ gql contracts/graphql/examples/search.graphql '{"q":"forest","facets":["CATEGORY
 What to look for:
 
 ```
-# one account call for the page: with the log of account (or `docker logs wallpaperhub-account-1`) the page above shows ONE GetUsersByIds, not twenty GetUser
+# one account call for the page (account does not log its gRPC calls, so read the trace of the request in Tempo, `make up-obs`): two spans, the client's and
+# account's, of ONE GetUsersByIds for a page of any size, and none of GetUser
+TID=$(docker logs wallpaperhub-catalog-1 2>&1 | grep '"POST /graphql' | tail -1 | jq -r .trace_id); sleep 20
+curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. | objects | select(has("spanId")) | .name | select(test("GetUsersByIds"))] | length'   # 2
 # account stopped (docker stop wallpaperhub-account-1): the same page still answers, the authors are the names stored with the wallpapers
 # errors: first 0 or 101, a wrong cursor, an unknown field, a wallpaper of another user's PENDING_MEDIA with favoriteWallpaper all give errors[0].extensions.code
 # (BAD_USER_INPUT, BAD_USER_INPUT, BAD_USER_INPUT, NOT_FOUND) and extensions.reason (for example pagination.size-too-large); with LANG_HDR=de the message is German
 # a hidden or unknown id: {"data":{"wallpaper":null}}; no token: HTTP 401 problem+json (the security chain answers before GraphQL)
-# the schema does not come from a copy: unzip -p catalog/target/catalog.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls
+# the schema does not come from a copy, and the IMAGE has it (catalog/Dockerfile copies contracts/graphql; the jar on the host is not what runs):
+docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
 ```
 
 ## The template
