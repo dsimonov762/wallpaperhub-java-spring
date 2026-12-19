@@ -1,6 +1,7 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -78,8 +79,8 @@ final class TrendingRecompute {
         if (interest <= 0) {
             return 0;
         }
-        double ageHours =
-                Math.max(0, clock.millis() - wallpaper.getDate("createdAt").getTime()) / MILLIS_PER_HOUR;
+        Instant created = wallpaper.getDate("createdAt").toInstant();
+        double ageHours = Math.max(0, clock.millis() - created.toEpochMilli()) / MILLIS_PER_HOUR;
         return interest / Math.pow(ageHours + 2, GRAVITY);
     }
 }
