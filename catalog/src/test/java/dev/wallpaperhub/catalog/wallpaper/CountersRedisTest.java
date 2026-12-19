@@ -165,7 +165,8 @@ class CountersRedisTest {
 
     @Test
     void theTrendingSetHasThePublishedWallpapersWithInterestAndTheMostInterestingFirst() {
-        // wallpaper 1: 7 favorites, 8 days and 14 hours old; wallpaper 2: 10 viewers; 3: nobody cares; 4 is not published
+        // wallpaper 1: 7 favorites, 8 days and 14 hours old; wallpaper 2: 10 viewers; 3: nobody cares; 4 is not
+        // published
         store.wallpapers.get(Fixtures.id(1)).put("favoriteCount", 7);
         for (int viewer = 0; viewer < 10; viewer++) {
             redis.opsForHyperLogLog().add("hll:views:" + Fixtures.id(2), "viewer-" + viewer);

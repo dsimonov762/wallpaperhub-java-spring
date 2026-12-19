@@ -83,7 +83,9 @@ class MongoWallpaperStore implements WallpaperStore {
         List<WriteModel<Document>> updates = new ArrayList<>();
         views.forEach((id, count) ->
                 updates.add(new UpdateOneModel<>(Filters.eq("_id", id), Updates.inc("viewCount", count))));
-        return wallpapers.bulkWrite(updates, new BulkWriteOptions().ordered(false)).getModifiedCount();
+        return wallpapers
+                .bulkWrite(updates, new BulkWriteOptions().ordered(false))
+                .getModifiedCount();
     }
 
     @Override

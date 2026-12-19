@@ -55,7 +55,8 @@ class WallpaperController {
      * looking at one that is waiting, and the reads of the other operations (a favorite, an edit) are not views.
      */
     static void countView(ViewCounter views, WallpaperResponse wallpaper, String callerId) {
-        if ("PUBLISHED".equals(wallpaper.status()) && !callerId.equals(wallpaper.author().id())) {
+        if ("PUBLISHED".equals(wallpaper.status())
+                && !callerId.equals(wallpaper.author().id())) {
             views.record(wallpaper.id(), callerId);
         }
     }

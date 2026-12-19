@@ -78,7 +78,8 @@ final class TrendingRecompute {
         if (interest <= 0) {
             return 0;
         }
-        double ageHours = Math.max(0, clock.millis() - wallpaper.getDate("createdAt").getTime()) / MILLIS_PER_HOUR;
+        double ageHours =
+                Math.max(0, clock.millis() - wallpaper.getDate("createdAt").getTime()) / MILLIS_PER_HOUR;
         return interest / Math.pow(ageHours + 2, GRAVITY);
     }
 }
