@@ -2,6 +2,7 @@ package dev.wallpaperhub.catalog.wallpaper;
 
 import dev.wallpaperhub.catalog.events.ConsumerProperties;
 import dev.wallpaperhub.catalog.events.EventsProperties;
+import dev.wallpaperhub.catalog.metrics.CatalogMetrics;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
 import dev.wallpaperhub.platform.kafka.SchemaById;
 import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
@@ -38,7 +39,7 @@ class EventConsumersConfiguration {
         return new AccountEventHandler(schemas, consumed, wallpapers);
     }
 
-    /** No metrics yet (increment C7 adds {@code kafka_consumer_lag}): the lag is measured and told to nobody. */
+    /** The lag of the consumer goes to {@code kafka_consumer_lag{group,topic}} ({@link CatalogMetrics}). */
     @Bean
     RetryingConsumer catalogEventsConsumer(
             ConsumerProperties properties,
@@ -46,7 +47,8 @@ class EventConsumersConfiguration {
             MediaEventHandler media,
             AccountEventHandler account,
             EventPublisher publisher,
-            Clock clock) {
+            Clock clock,
+            CatalogMetrics metrics) {
         ConsumerSettings settings = new ConsumerSettings(
                 events.bootstrapServers(),
                 properties.groupId(),
@@ -56,6 +58,6 @@ class EventConsumersConfiguration {
                 properties.secondRetryDelay(),
                 events.sendTimeout());
         EventHandler handler = new CatalogEvents(media, account);
-        return new RetryingConsumer(settings, handler, publisher, clock, (group, topic, messages) -> {});
+        return new RetryingConsumer(settings, handler, publisher, clock, metrics::consumerLag);
     }
 }
