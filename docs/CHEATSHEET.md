@@ -39,12 +39,12 @@ Telemetry: Grafana at <http://localhost:3000> (Explore: Tempo, Loki, Prometheus)
 
 ```
 make up-obs && make seed                   # infrastructure and the development users, if not running yet
-make up-chaos                              # the real account and the gateway behind Toxiproxy, Prism mocks for media, catalog, notification
-make chaos-run S=redis-down                # also: postgres-down, keycloak-down, ... (make chaos-list; the scenarios of media, catalog and notification need their services)
-make run SVC=account                       # account with direct connections again
+make up-chaos                              # the real account, media and catalog and the gateway behind Toxiproxy, a Prism mock for notification
+make chaos-run S=redis-down                # also: postgres-down, keycloak-down, account-down, account-slow, elasticsearch-down, mongo-down, ... (make chaos-list; the scenarios of notification need its service)
+make run SVC=catalog                       # catalog (or account, media) with direct connections again
 ```
 
-This repository has its own `up-chaos`: the template's starts all four services and cannot build the three that are not here. See `docs/CHAOS.md` of the template for the scenarios.
+This repository has its own `up-chaos`: the template's starts all four services and cannot build notification, which is not here. See `docs/CHAOS.md` of the template for the scenarios.
 
 ## Run a service in the IDE (host mode)
 
@@ -196,13 +196,13 @@ docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events 0 -1   # th
 docker exec wallpaperhub-redis-1 redis-cli lrange queue:media:events-dead 0 -1   # events given up after ~10 minutes
 ```
 
-Load test (WP-S2 increment 5c): the template's `make up-load` builds services that are not in this repository, so use this repository's one. With `make up-obs` (or `make up`) running, and Docker Desktop with enough memory (media 640 MiB or your own limit, account, gateway, two mocks, the infrastructure):
+Load test (WP-S2 increment 5c): the template's `make up-load` builds services that are not in this repository, so use this repository's one. With `make up-obs` (or `make up`) running, and Docker Desktop with enough memory (media 640 MiB or your own limit, account, catalog, gateway, one mock, the infrastructure):
 
 ```
 make seed                  # the users of the journeys
 make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
-make up-load               # account and media (real), mocks for catalog and notification, the gateway with raised limits
-make load-smoke SKIP=graphql   # every journey once: does the harness work? (SKIP=graphql: the catalog mock has no /graphql route)
+make up-load               # account, media and catalog (real), a mock for notification, the gateway with raised limits
+make load-smoke SKIP=collections   # every journey once: does the harness work? (the smoke runs the collections journey anyway: its two requests get 404 until C7c, so checks and http_req_failed stay red; SKIP=collections works for load and stress)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
 ```
@@ -508,6 +508,20 @@ To see them move: `docker compose stop elasticsearch`, then search five times (`
 A breaker that is half open (1) closes only when a call succeeds, so keep calling after the dependency is back, with a token fetched for each call (the tokens last a few minutes). After a restart of catalog (`make conformance ... --lifecycle` does one) `instance` changes and the old series stay for about 5 minutes. `keycloak` does not move in a short test: the token of the service is cached.
 
 To see the lag move, stop MongoDB (`docker stop wallpaperhub-mongo-1`), upload a picture (the `media.asset.processed.v1` event cannot be handled), start MongoDB about 12 s later: `kafka_consumer_lag{group="catalog",topic="media.asset.processed.v1.retry.2"}` is `1` from about 8 s to about 38 s after the upload, the main topic stays `0`. Do not keep MongoDB away for more than about 35 s: the event would go to the `.dlq`.
+
+## Catalog: chaos and the system flows
+
+```
+make up-obs && make seed                   # the infrastructure, the users and the seeded wallpapers (schemas included)
+make up-chaos                              # account, media and catalog (real), the gateway behind Toxiproxy, a mock for notification
+make chaos-run S=account-down              # wallpaper and search still 200 (catalog reads do not call account)
+make chaos-run S=account-slow
+make chaos-run S=elasticsearch-down        # search 200 from the MongoDB fallback within 4 s; browse 200
+make chaos-run S=mongo-down                # 503 during the fault, 200 again within 60 s
+make chaos-run S=redis-down
+```
+
+The scenarios send only a few requests, so `circuit_breaker_state{name="elasticsearch"}` (see "Catalog metrics") stays 0 during `elasticsearch-down`. To see a breaker act, take the proxy down yourself, for example `curl -s -X POST localhost:8474/proxies/catalog-elasticsearch -d '{"enabled":false}'` and search five times in a row (or `catalog-account` and ask for `author` over GraphQL), then `{"enabled":true}` again. Through the gateway a `GET` that answers `5xx` is tried three times (the retry policy of Envoy), so `mongo-down` takes three times what catalog alone takes. The flows of README 4.1 (`make e2e-system`) need account, media and catalog running (`make run SVC=account`, `media`, `catalog`; or `make up-chaos` then `make e2e-system`). `20-wallpaper-lifecycle` ends with the notification of the moderation, which needs notification (WP-S4): against the mock that last request fails, everything before it is catalog's.
 
 ## The template
 
