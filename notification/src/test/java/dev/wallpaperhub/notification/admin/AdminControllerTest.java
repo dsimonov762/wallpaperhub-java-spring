@@ -141,14 +141,24 @@ class AdminControllerTest {
 
     @Test
     void aFailedRequestGivesTheKeyBackAndTheRetryWorks() {
+        TestNotificationRequest request = new TestNotificationRequest(Fixtures.BOB, null);
         users.down = true;
-        Throwable failure = catchThrowable(() -> controller.test(admin, null, KEY));
+        Throwable failure = catchThrowable(() -> controller.test(admin, request, KEY));
         users.down = false;
 
-        ResponseEntity<NotificationResponse> retry = controller.test(admin, null, KEY);
+        ResponseEntity<NotificationResponse> retry = controller.test(admin, request, KEY);
 
         assertThat(Fixtures.status(failure)).isEqualTo(503);
         assertThat(retry.getStatusCode().value()).isEqualTo(201);
         assertThat(inbox.entries).hasSize(1);
+    }
+
+    @Test
+    void theCallerIsNotLookedUpInAccount() {
+        users.down = true;
+
+        ResponseEntity<NotificationResponse> answer = controller.test(admin, null, null);
+
+        assertThat(answer.getStatusCode().value()).isEqualTo(201);
     }
 }
