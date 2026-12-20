@@ -49,7 +49,8 @@ class IdempotentTestNotifications {
 
     private ResponseEntity<NotificationResponse> created(String callerId, String recipient, String message) {
         if (!recipient.equals(callerId)) {
-            users.find(recipient); // 404 user.not-found for a user that account does not know (the caller's token vouches for him)
+            // 404 user.not-found for a user that account does not know (the token of the caller vouches for him)
+            users.find(recipient);
         }
         NotificationResponse entry = inbox.add(
                 recipient, NotificationType.TEST, TestNotificationRequest.DEFAULT_MESSAGE, message, Map.of());
