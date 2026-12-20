@@ -39,18 +39,13 @@ final class FakeCollectionStore implements CollectionStore {
 
     @Override
     public Slice list(String ownerId, CollectionSort sort, int page, int size) {
-        List<Document> owned = new ArrayList<>(collections.values().stream()
-                .filter(d -> ownerId.equals(d.getString("ownerId")))
-                .toList());
-        Comparator<Document> byCreated = Comparator.comparing(d -> d.get("createdAt", Date.class));
-        Comparator<Document> byId = Comparator.comparing(d -> d.getString("_id"));
-        owned.sort(
-                switch (sort) {
-                    case NEWEST -> byCreated.thenComparing(byId).reversed();
-                    case OLDEST -> byCreated.thenComparing(byId);
-                    case TITLE -> Comparator.<Document, String>comparing(d -> d.getString("title"))
-                            .thenComparing(byId);
-                });
+        List<Document> owned = new ArrayList<>();
+        for (Document document : collections.values()) {
+            if (ownerId.equals(document.getString("ownerId"))) {
+                owned.add(document);
+            }
+        }
+        owned.sort(order(sort));
         long offset = (long) page * size;
         if (offset >= owned.size()) {
             return new Slice(List.of(), owned.size());
@@ -92,5 +87,16 @@ final class FakeCollectionStore implements CollectionStore {
         long before = collections.size();
         collections.values().removeIf(d -> ownerId.equals(d.getString("ownerId")));
         return before - collections.size();
+    }
+
+    private static Comparator<Document> order(CollectionSort sort) {
+        Comparator<Document> byCreated = Comparator.comparing(d -> d.get("createdAt", Date.class));
+        Comparator<Document> byTitle = Comparator.comparing(d -> d.getString("title"));
+        Comparator<Document> byId = Comparator.comparing(d -> d.getString("_id"));
+        return switch (sort) {
+            case NEWEST -> byCreated.thenComparing(byId).reversed();
+            case OLDEST -> byCreated.thenComparing(byId);
+            case TITLE -> byTitle.thenComparing(byId);
+        };
     }
 }

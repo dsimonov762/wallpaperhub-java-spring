@@ -69,8 +69,9 @@ class IdempotentCollectionsTest {
         creations.create(CollectionFixtures.ALICE, request("One"), KEY);
         List<String> other = List.of(CollectionFixtures.wallpaper(1), CollectionFixtures.wallpaper(2));
 
-        Throwable failure = catchThrowable(() -> creations.create(
-                CollectionFixtures.ALICE, new CollectionRequest("One", null, other), KEY));
+        CollectionRequest reordered = new CollectionRequest("One", null, other);
+
+        Throwable failure = catchThrowable(() -> creations.create(CollectionFixtures.ALICE, reordered, KEY));
 
         assertThat(CollectionFixtures.code(failure)).isEqualTo("idempotency.key-reused");
     }
