@@ -574,6 +574,32 @@ make chaos-run S=redis-down
 
 The scenarios send only a few requests, so `circuit_breaker_state{name="elasticsearch"}` (see "Catalog metrics") stays 0 during `elasticsearch-down`. To see a breaker act, take the proxy down yourself, for example `curl -s -X POST localhost:8474/proxies/catalog-elasticsearch -d '{"enabled":false}'` and search five times in a row (or `catalog-account` and ask for `author` over GraphQL), then `{"enabled":true}` again. Through the gateway a `GET` that answers `5xx` is tried three times (the retry policy of Envoy), so `mongo-down` takes three times what catalog alone takes. The flows of README 4.1 (`make e2e-system`) need account, media and catalog running (`make run SVC=account`, `media`, `catalog`; or `make up-chaos` then `make e2e-system`). `20-wallpaper-lifecycle` ends with the notification of the moderation, which needs notification (WP-S4): against the mock that last request fails, everything before it is catalog's.
 
+## Notification
+
+Inbox, preferences and the admin test (WP-S4 N1; the entries from events come with N2). With `make up-obs`, `make seed` and `make run SVC=notification` (account should run too, for the language of a profile and for the recipient of a test notification: `make run SVC=account`):
+
+```
+TOKEN=$(.template/scripts/token.sh admin)       # the test notification is for administrators: the user `admin` (everything below is admin's own inbox; any user can do the rest)
+BASE=http://localhost:8104/api/v1
+curl -si -X POST $BASE/admin/notifications/test -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" -d '{"message":"Hello"}'                        # 201, a TEST entry for admin; "userId": "<alice's id>" for alice (account must know her)
+curl -s "$BASE/notifications" -H "Authorization: Bearer $TOKEN"                      # newest first; ?unread=true | false, ?sort=createdAt,asc, ?page=0&size=20
+curl -si -X POST $BASE/notifications/ntf_.../read -H "Authorization: Bearer $TOKEN"  # 204; again: 204, readAt stays; another user's or unknown id: 404 notification.not-found
+curl -si $BASE/notification-preferences -H "Authorization: Bearer $TOKEN"            # the defaults first (ETag "0", locale of the profile)
+curl -si -X PUT $BASE/notification-preferences -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' \
+  -d '{"locale":"de","channels":{"email":false,"inApp":true},"digest":{"enabled":false}}'   # 200, ETag "1"; the same If-Match again: 409 request.version-conflict
+```
+
+What is in Redis (the notification instance):
+
+```
+docker exec wallpaperhub-redis-notification-1 redis-cli ZREVRANGE inbox:<user id> 0 -1       # the ids, newest first
+docker exec wallpaperhub-redis-notification-1 redis-cli ZRANGE inbox:unread:<user id> 0 -1
+docker exec wallpaperhub-redis-notification-1 redis-cli HGETALL notif:ntf_...                # the entry; TTL notif:ntf_... is about 90 days
+docker exec wallpaperhub-redis-notification-1 redis-cli HGETALL prefs:<user id>
+docker exec wallpaperhub-redis-notification-1 redis-cli SUBSCRIBE inbox:live:<user id>       # then make a test notification: the frame arrives here
+```
+
 ## The template
 
 | What | Command |

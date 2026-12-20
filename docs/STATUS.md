@@ -327,6 +327,34 @@ Branch `wp/s1-auth-tokens` (pull request #28). **Verification: nothing was compi
 - **Tests:** `HttpKeycloakTokensTest` (a local server: the form, the mapping, 400 is a refusal and keeps the breaker closed, 5xx opens it, an answer without tokens, logout), `AuthServiceTest` (every shape error, the translation of Keycloak's answers), `DeletionServiceTest` (the order, a refused deletion never asks Keycloak, Keycloak down), three more in `HttpKeycloakAdminTest` (disable: read and put back, unknown user, failures).
 - **Not done:** the `Idempotency-Key` of registrations, the avatar consumer, the purge (30 days), the metrics, chaos and load, polish (see below).
 
+## WP-S4 (notification-service): plan, increment N1 written
+
+Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, management 8194, the compose service `notification` of the template, Redis `redis-notification`).
+
+| Increment | What | State |
+|---|---|---|
+| N1 | the module (pom, Dockerfile, CI conformance job), the Redis stores, `GET /notifications`, `POST /notifications/{id}/read`, `GET`/`PUT /notification-preferences`, `POST /admin/notifications/test`, the gRPC client to account | written (PR 56), CI pending |
+| N2 | the Kafka consumers (`account.user.created`, `catalog.wallpaper.published`, `catalog.wallpaper.moderated`, `media.asset.rejected`, `account.user.deleted`) make inbox entries, with retry and dead-letter topics, text from the i18n bundle in the language of the recipient | not started |
+| N3 | `GET /notifications/stream` (SSE) with tickets, heartbeat and replay, then the WebSocket | not started |
+| N4 | e-mail: the queue, the SMTP adapter (Mailpit), templates, failover, preferences honoured | not started |
+| N5 | the digest job, metrics, chaos `redis-down`, load, e2e, `up-chaos`/`up-load` with the real notification | not started |
+
+**N1, what it does**
+- **Inbox:** `notif:{id}` (a hash, 90 days), `inbox:{user}` and `inbox:unread:{user}` (sorted sets by creation time, the newest 500), keys of `contracts/db-schema/redis/keys.yaml`. An entry is made by one Lua script (`resources/redis/create-notification.lua`: hash, both indexes, trimming and the publish on `inbox:live:{user}`), so a crash cannot leave half an entry; marking read is one script too and is idempotent (the first `readAt` stays). The list takes `page`, `size` (up to 100, a larger one is `pagination.size-too-large`), `sort` (`createdAt,desc` default, or `createdAt,asc`) and `unread` (true: unread only, false: read only). Another user's entry and an unknown id are the same `404 notification.not-found`.
+- **Preferences:** `prefs:{user}` (a hash, no expiry) with `locale`, `email`, `inApp`, `digest` and a `version` that is the ETag; until the first `PUT` the defaults apply (everything on, the language of the profile from account, `en` when account does not answer or knows a language other than en/de/es), version 0. `PUT` replaces all of it, with `If-Match` (compare and set in one script, `409 request.version-conflict`; no `If-Match` means any version, as everywhere else here).
+- **Admin test:** `POST /admin/notifications/test` (role `ADMIN`, else 403): optional `userId` (the caller by default; an unknown one is `404 user.not-found` via account) and `message`; makes a `TEST` entry, with the optional `Idempotency-Key` (shared store, key `idem:notification:{user}:{key}` on the notification Redis).
+- **Errors:** a Redis that cannot be reached is `503 upstream.unavailable` (classifier for Spring's `DataAccessException`); unknown JSON properties are refused (E7).
+
+**My decisions (the contract leaves them open)**
+1. The title of a `TEST` entry is the English text `Test notification` (no key in the i18n bundle); the real text of the other types comes with N2.
+2. `GrpcUserDirectory` is a copy of the catalog client for `GetUser` only. AGENTS.md rule 3 says to move shared code to `platform/` when the second service needs it; it is a deviation on purpose: the gRPC stubs are generated in each module, so moving it means moving the proto generation into `platform` and changing account and catalog too, which I cannot compile here. To do in a PR of its own.
+3. A page of the inbox can hold fewer entries than `size` when an entry has expired but its id is still in the index (the contract has readers drop such ids; the total comes from the index and is corrected on the next read).
+4. `read`/`unread=false` is computed in memory over the (at most 500) ids of the inbox.
+
+**Known gaps (N1):** nothing makes entries yet (N2); no stream (N3); no e-mail (N4); `up-chaos` and `up-load` still use the Prism mock of notification (N5); no metrics; the notification Redis having no replica is the template's setting.
+
+**Verification:** written in the sandbox without a compiler or Maven; local checks only (syntax, import order, unused imports, line length). **Not compiled or run by me:** `./mvnw verify`, `make run SVC=notification`, `make conformance SVC=notification ARGS="--lifecycle"`, anything by hand. The conformance job `notification` is new in `ci.yml`.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).

@@ -1,0 +1,23 @@
+# notification-service. What every service shares is in the platform module; the environment variables are listed in docs/SERVICE-SPEC.md of the template.
+spring:
+  config:
+    import: classpath:wallpaperhub-platform.yml
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true   # the request schemas say additionalProperties: false: a misspelt field is a 400 (E7), not a silent no-op
+  data:
+    redis:                           # the notification instance (AOF on): it is the primary database (ADR 0007), not a cache
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      timeout: 500ms                 # a command; a dead Redis must fail a request within a moment (503), not hang it
+      connect-timeout: 500ms
+      repositories:
+        enabled: false               # only StringRedisTemplate, no Spring Data repositories
+
+notification:
+  oidc:                              # the identity of the service itself for calls to account (client credentials)
+    token-uri: ${OIDC_TOKEN_URI}
+    client-id: ${OIDC_CLIENT_ID}
+    client-secret: ${OIDC_CLIENT_SECRET}   # never logged
+  account:
+    grpc-addr: ${ACCOUNT_GRPC_ADDR}  # host:port of the AccountService (container port 9090)
