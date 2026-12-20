@@ -327,13 +327,13 @@ Branch `wp/s1-auth-tokens` (pull request #28). **Verification: nothing was compi
 - **Tests:** `HttpKeycloakTokensTest` (a local server: the form, the mapping, 400 is a refusal and keeps the breaker closed, 5xx opens it, an answer without tokens, logout), `AuthServiceTest` (every shape error, the translation of Keycloak's answers), `DeletionServiceTest` (the order, a refused deletion never asks Keycloak, Keycloak down), three more in `HttpKeycloakAdminTest` (disable: read and put back, unknown user, failures).
 - **Not done:** the `Idempotency-Key` of registrations, the avatar consumer, the purge (30 days), the metrics, chaos and load, polish (see below).
 
-## WP-S4 (notification-service): plan, increment N1 written
+## WP-S4 (notification-service): plan, increment N1 CI green
 
 Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, management 8194, the compose service `notification` of the template, Redis `redis-notification`).
 
 | Increment | What | State |
 |---|---|---|
-| N1 | the module (pom, Dockerfile, CI conformance job), the Redis stores, `GET /notifications`, `POST /notifications/{id}/read`, `GET`/`PUT /notification-preferences`, `POST /admin/notifications/test`, the gRPC client to account | written (PR 56), CI pending |
+| N1 | the module (pom, Dockerfile, CI conformance job), the Redis stores, `GET /notifications`, `POST /notifications/{id}/read`, `GET`/`PUT /notification-preferences`, `POST /admin/notifications/test`, the gRPC client to account | CI green (PR 56), not yet tried by hand |
 | N2 | the Kafka consumers (`account.user.created`, `catalog.wallpaper.published`, `catalog.wallpaper.moderated`, `media.asset.rejected`, `account.user.deleted`) make inbox entries, with retry and dead-letter topics, text from the i18n bundle in the language of the recipient | not started |
 | N3 | `GET /notifications/stream` (SSE) with tickets, heartbeat and replay, then the WebSocket | not started |
 | N4 | e-mail: the queue, the SMTP adapter (Mailpit), templates, failover, preferences honoured | not started |
@@ -353,7 +353,7 @@ Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, man
 
 **Known gaps (N1):** nothing makes entries yet (N2); no stream (N3); no e-mail (N4); `up-chaos` and `up-load` still use the Prism mock of notification (N5); no metrics; the notification Redis having no replica is the template's setting.
 
-**Verification:** written in the sandbox without a compiler or Maven; local checks only (syntax, import order, unused imports, line length). **Not compiled or run by me:** `./mvnw verify`, `make run SVC=notification`, `make conformance SVC=notification ARGS="--lifecycle"`, anything by hand. The conformance job `notification` is new in `ci.yml`.
+**Verification:** written in the sandbox without a compiler or Maven. **CI is green on PR 56** (job `ok`): Spotless, `./mvnw verify` with all the new tests (the Redis stores run on a real Redis in CI), and the new conformance job for notification (`--lifecycle`, T1-T3 included). The first run found one wrong test of mine (a caller is not looked up in account); the owner pushed one `fmt fix` commit (Spotless). **Not done:** anything by hand on a stack (`make run SVC=notification`, the CHEATSHEET commands), and nothing in this PR is run against a real account (the gRPC client has only the in-process test).
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
