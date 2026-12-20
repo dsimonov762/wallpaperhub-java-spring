@@ -576,29 +576,33 @@ The scenarios send only a few requests, so `circuit_breaker_state{name="elastics
 
 ## Notification
 
-Inbox, preferences and the admin test (WP-S4 N1; the entries from events come with N2). With `make up-obs`, `make seed` and `make run SVC=notification` (account should run too, for the language of a profile and for the recipient of a test notification: `make run SVC=account`):
+Inbox, preferences and the admin test (WP-S4 N1; the entries from events come with N2). With `make up-obs`, `make seed`, `make run SVC=account` and `make run SVC=notification` (account is asked for the language of a profile and for the recipient of a test notification). The seed gives alice 11 entries (2 unread), admin one read `WELCOME` in Spanish, bob and carol stored preferences; `erin` (es) and `grace` (de) can log in and have none (`ivan` has a profile in account but no login):
 
 ```
-TOKEN=$(.template/scripts/token.sh admin)       # the test notification is for administrators: the user `admin` (everything below is admin's own inbox; any user can do the rest)
-BASE=http://localhost:8104/api/v1
-curl -si -X POST $BASE/admin/notifications/test -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -H "Idempotency-Key: $(uuidgen)" -d '{"message":"Hello"}'                        # 201, a TEST entry for admin; "userId": "<alice's id>" for alice (account must know her)
-curl -s "$BASE/notifications" -H "Authorization: Bearer $TOKEN"                      # newest first; ?unread=true | false, ?sort=createdAt,asc, ?page=0&size=20
-curl -si -X POST $BASE/notifications/ntf_.../read -H "Authorization: Bearer $TOKEN"  # 204; again: 204, readAt stays; another user's or unknown id: 404 notification.not-found
-curl -si $BASE/notification-preferences -H "Authorization: Bearer $TOKEN"            # the defaults first (ETag "0", locale of the profile)
-curl -si -X PUT $BASE/notification-preferences -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' \
-  -d '{"locale":"de","channels":{"email":false,"inApp":true},"digest":{"enabled":false}}'   # 200, ETag "1"; the same If-Match again: 409 request.version-conflict
+BASE=localhost:8104/api/v1
+R="docker exec wallpaperhub-redis-notification-1 redis-cli"
+ADMIN=00000000-0000-4000-8000-000000000003; ALICE=00000000-0000-4000-8000-000000000001
+n() { local u=$1 m=$2 p=$3; shift 3; curl -s -X "$m" "$BASE$p" -H "authorization: Bearer $(.template/scripts/token.sh "$u")" -H 'content-type: application/json' "$@"; echo; }
+n alice GET /notifications | jq '{totalItems,totalPages,types:[.items[].type]}'    # 11, newest first; ?unread=true | false, ?sort=createdAt,asc, ?page=0&size=20 (up to 100)
+U=$(n alice GET '/notifications?unread=true' | jq -r '.items[0].id')
+n alice POST /notifications/$U/read -i                                             # 204; again: 204 and the same readAt; another user's or an unknown id: 404 notification.not-found
+n admin POST /admin/notifications/test -H "Idempotency-Key: $(uuidgen)" -d '{"message":"Hello"}' | jq .   # 201, a TEST entry for admin; the same key and body again: the same entry
+n admin POST /admin/notifications/test -d "{\"userId\":\"$ALICE\",\"message\":\"For alice\"}" | jq .          # for alice (account must know her; any other user: 403)
+n erin GET /notification-preferences -i                                            # the defaults: ETag "0" and the language of the profile (es)
+n erin PUT /notification-preferences -i -H 'If-Match: "0"' -d '{"locale":"de","channels":{"email":false,"inApp":true},"digest":{"enabled":false}}'   # 200, ETag "1"; the same If-Match again: 409 request.version-conflict
 ```
 
-What is in Redis (the notification instance):
+What is in Redis (the notification instance, AOF on):
 
 ```
-docker exec wallpaperhub-redis-notification-1 redis-cli ZREVRANGE inbox:<user id> 0 -1       # the ids, newest first
-docker exec wallpaperhub-redis-notification-1 redis-cli ZRANGE inbox:unread:<user id> 0 -1
-docker exec wallpaperhub-redis-notification-1 redis-cli HGETALL notif:ntf_...                # the entry; TTL notif:ntf_... is about 90 days
-docker exec wallpaperhub-redis-notification-1 redis-cli HGETALL prefs:<user id>
-docker exec wallpaperhub-redis-notification-1 redis-cli SUBSCRIBE inbox:live:<user id>       # then make a test notification: the frame arrives here
+$R ZREVRANGE inbox:$ADMIN 0 4          # the ids, newest first (an inbox keeps the newest 500)
+$R ZRANGE inbox:unread:$ADMIN 0 -1
+$R HGETALL notif:$U; $R TTL notif:$U   # the entry; about 90 days (7776000 s)
+$R HGETALL prefs:$ADMIN                # after a PUT
+docker exec -it wallpaperhub-redis-notification-1 redis-cli SUBSCRIBE inbox:live:$ADMIN   # then a test notification for admin: {"event":"notification","id":...,"data":{...}} arrives
 ```
+
+The first lookup in account after a cold start can miss the 300 ms deadline: a test notification for another user is then `503 upstream.unavailable` once (repeat it), and the preferences of a user without stored ones answer `en` for that call. With account stopped the preferences still answer `200` with `en` in about 1 s (3 attempts of 300 ms) and a test for another user is `503`, one for yourself still works. With Redis stopped every call here is `503` in about 0.5 s, and the data is there again after the start. An inbox keeps the newest 500: `for i in $(seq 520); do n admin POST /admin/notifications/test -d '{"message":"bulk"}' > /dev/null; done`, then `$R ZCARD inbox:$ADMIN` is 500.
 
 ## The template
 
