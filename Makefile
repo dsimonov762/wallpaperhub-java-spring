@@ -84,7 +84,7 @@ up-chaos: ## account, media and catalog (real) and the gateway behind Toxiproxy,
 # with the load-test overlay: real account, media and catalog, a Prism mock for notification, and the gateway with the rate limits of
 # its Envoy file multiplied (scripts/loadtest-gateway.py of the template writes infra/loadtest/envoy.generated.yaml, which the overlay mounts).
 # The mock answers with fixed examples, so the inbox journey measures the gateway and the mock, not notification. Catalog has no
-# /collections yet (WP-S3 C7c), so the journeys run with SKIP=collections until then.
+# /collections before WP-S3 C7d; since C7d the journeys run without SKIP=collections.
 # Needs `make up` or `make up-obs` first, then `make seed` (the users of the journeys) and `make load-data` (the pictures of `uploads`).
 LOAD_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.loadtest.yml --profile infra
 
@@ -97,7 +97,7 @@ up-load: ## account, media and catalog (real) and the gateway with raised rate l
 	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh catalog 180
-	@echo "gateway with raised rate limits. Pictures for the upload profile: make load-data N=200. Then: make load-run P=smoke SKIP=collections | uploads | load SKIP=collections   (production limits again: make run SVC=account)"
+	@echo "gateway with raised rate limits. Pictures for the upload profile: make load-data N=200. Then: make load-run P=smoke | uploads | load   (production limits again: make run SVC=account)"
 
 github-plan: ## print the repository settings that github-apply would send
 	python3 scripts/github-setup.py apply --dry-run

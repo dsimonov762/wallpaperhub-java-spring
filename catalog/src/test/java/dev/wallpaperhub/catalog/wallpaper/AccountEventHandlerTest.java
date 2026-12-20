@@ -16,7 +16,9 @@ import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
 import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
 import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.avro.Schema;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,12 @@ class AccountEventHandlerTest {
     private ConsumedEvents consumed;
     private WallpaperService wallpapers;
     private AccountEventHandler handler;
+    private final List<String> collectionsDeletedOf = new ArrayList<>();
+
+    private long collectionsOf(String owner) {
+        collectionsDeletedOf.add(owner);
+        return 0;
+    }
 
     @BeforeEach
     void setUp() {
@@ -44,7 +52,7 @@ class AccountEventHandlerTest {
         consumed = mock(ConsumedEvents.class);
         when(consumed.claim(any())).thenReturn(true);
         wallpapers = mock(WallpaperService.class);
-        handler = new AccountEventHandler(schemas, consumed, wallpapers);
+        handler = new AccountEventHandler(schemas, consumed, wallpapers, this::collectionsOf);
     }
 
     private byte[] profile(String avatarUrl) {
@@ -92,6 +100,14 @@ class AccountEventHandlerTest {
 
         verify(consumed).claim(EVENT);
         verify(wallpapers).authorDeleted(Fixtures.ALICE);
+        assertThat(collectionsDeletedOf).containsExactly(Fixtures.ALICE);
+    }
+
+    @Test
+    void aProfileChangeLeavesTheCollectionsAlone() {
+        handler.handle(AccountEventHandler.PROFILE_UPDATED, profile(null), null);
+
+        assertThat(collectionsDeletedOf).isEmpty();
     }
 
     @Test
@@ -109,6 +125,19 @@ class AccountEventHandlerTest {
         handler.handle(AccountEventHandler.DELETED, deleted(), null);
 
         verifyNoInteractions(wallpapers);
+    }
+
+    @Test
+    void aFailureToDeleteTheCollectionsGivesTheClaimBackAndIsRetryable() {
+        SchemaById schemas = id -> deletedSchema;
+        handler = new AccountEventHandler(schemas, consumed, wallpapers, owner -> {
+            throw new IllegalStateException("the database is down");
+        });
+
+        assertThatThrownBy(() -> handler.handle(AccountEventHandler.DELETED, deleted(), null))
+                .isInstanceOf(RetryableException.class);
+
+        verify(consumed).release(EVENT);
     }
 
     @Test
@@ -138,7 +167,7 @@ class AccountEventHandlerTest {
         SchemaById down = id -> {
             throw new IOException("registry is down");
         };
-        handler = new AccountEventHandler(down, consumed, wallpapers);
+        handler = new AccountEventHandler(down, consumed, wallpapers, this::collectionsOf);
 
         assertThatThrownBy(() -> handler.handle(AccountEventHandler.DELETED, deleted(), null))
                 .isInstanceOf(RetryableException.class);

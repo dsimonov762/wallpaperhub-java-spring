@@ -202,7 +202,7 @@ Load test (WP-S2 increment 5c): the template's `make up-load` builds services th
 make seed                  # the users of the journeys
 make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
 make up-load               # account, media and catalog (real), a mock for notification, the gateway with raised limits
-make load-smoke SKIP=collections   # every journey once: does the harness work? (the smoke runs the collections journey anyway: its two requests get 404 until C7c, so checks and http_req_failed stay red; SKIP=collections works for load and stress)
+make load-smoke            # every journey once: does the harness work? (the collections journey needs C7d; before it, its two requests got 404 and checks and http_req_failed were red)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
 ```
@@ -492,6 +492,36 @@ curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. |
 # a hidden or unknown id: {"data":{"wallpaper":null}}; no token: HTTP 401 problem+json (the security chain answers before GraphQL)
 # the schema does not come from a copy, and the IMAGE has it (catalog/Dockerfile copies contracts/graphql; the jar on the host is not what runs):
 docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
+```
+
+## Catalog collections
+
+Optional (C7d): the caller's own collections of wallpaper ids, `/api/v1/collections`. With catalog running (`make run SVC=catalog`) and `make seed` (alice has two collections, bob one, judy none):
+
+```
+c() { local u=$1 m=$2 p=$3; shift 3; curl -s -X "$m" "localhost:8103/api/v1$p" -H "authorization: Bearer $(.template/scripts/token.sh "$u")" -H 'content-type: application/json' "$@"; echo; }
+c alice GET /collections | jq '{totalItems,items:[.items[]|{id,title}]}'     # 2, newest first; ?sort=title,asc | createdAt,asc | createdAt,desc (default), page, size (up to 100)
+K=$(uuidgen); BODY='{"title":"Forests","description":"Green","wallpaperIds":["wp_01M339EKP0DKWNX60KM3R9NE0K"]}'
+c alice POST /collections -i -H "Idempotency-Key: $K" -d "$BODY"            # 201, Location /api/v1/collections/col_..., ETag: "0"; the same command again: the same 201 and no second collection
+ID=$(c alice GET '/collections?size=1' | jq -r '.items[0].id')              # the newest one
+c alice GET /collections/$ID -i                                             # 200 with the ETag
+c alice PUT /collections/$ID -H 'If-Match: "0"' -d '{"title":"Fog"}' | jq '{title,description,wallpaperIds}'   # ETag "1"; description null and wallpaperIds [] (PUT replaces everything)
+c alice PUT /collections/$ID -H 'If-Match: "0"' -d '{"title":"x"}' | jq '{status,code}'                       # 409 request.version-conflict
+c bob GET /collections/$ID | jq .status                                     # 404, the same as an unknown id (also PUT and DELETE)
+c alice DELETE /collections/$ID                                             # 204 without a body, then 404
+```
+
+The same `Idempotency-Key` with another body is `409 idempotency.key-reused`. A key is 1 to 64 characters of `A-Za-z0-9_-`: `Idempotency-Key: bad key!` is `400 Pattern`, a one-letter key is valid. A `PUT` without `If-Match` always applies; an `If-Match` that is not a number is `409` too. A wallpaper id is only checked for its form (`wp_` + 26 characters), not for existence; duplicates are dropped, first order kept; at most 200 ids, and a title of 1 to 100 characters. The title sort is binary (`y` comes after `Space`). The `Size` message says "characters long" also for the list of ids: it is the template's `validation.Size`. With Redis stopped a `POST` without a key still works and one with a key is `503` (the key is claimed first, so nothing is created); with MongoDB stopped every call is `503`, as for the wallpapers.
+
+Deleting a user (`account.user.deleted.v1`) deletes his collections. Try it with judy, who owns nothing else (she stays deleted until the stack is recreated):
+
+```
+JUDY=00000000-0000-4000-8000-000000000012
+c judy POST /collections -d '{"title":"Judy one"}' | jq -r .id
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8101/api/v1/users/$JUDY -H "authorization: Bearer $(.template/scripts/token.sh judy)"   # 204
+sleep 10
+docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval "db.collections.countDocuments({ownerId:'$JUDY'})"   # 0
+docker logs wallpaperhub-catalog-1 --since 2m 2>&1 | grep "collections deleted"   # "... 0 wallpapers changed, 1 collections deleted"
 ```
 
 ## Catalog counters and trending

@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** An {@link IdempotencyStore} in memory, with the semantics of the Redis one (the RedisIdempotencyStoreTest of platform holds that one to them). */
-class FakeIdempotency implements IdempotencyStore {
+public class FakeIdempotency implements IdempotencyStore {
 
     private record Entry(String requestHash, StoredResponse response) {}
 
