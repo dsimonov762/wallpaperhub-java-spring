@@ -46,7 +46,8 @@ class RedisInboxStoreTest {
     void anEntryComesBackAsItWasMade() {
         store.create(entry(1, Fixtures.ALICE), "{}");
 
-        Notification read = store.page(Fixtures.ALICE, null, false, 0, 20).items().get(0);
+        Notification read =
+                store.page(Fixtures.ALICE, null, false, 0, 20).items().get(0);
 
         assertThat(read).isEqualTo(entry(1, Fixtures.ALICE));
     }
@@ -101,7 +102,10 @@ class RedisInboxStoreTest {
 
         Long seconds = redis.getExpire(RedisInboxStore.entryKey(Fixtures.id(1)));
 
-        assertThat(seconds).isBetween(Duration.ofDays(90).toSeconds() - 60, Duration.ofDays(90).toSeconds());
+        assertThat(seconds)
+                .isBetween(
+                        Duration.ofDays(90).toSeconds() - 60,
+                        Duration.ofDays(90).toSeconds());
     }
 
     @Test
@@ -115,7 +119,8 @@ class RedisInboxStoreTest {
         assertThat(ids(Fixtures.ALICE, true, false, 0, 20)).containsExactly(Fixtures.id(2));
         assertThat(ids(Fixtures.ALICE, false, false, 0, 20)).containsExactly(Fixtures.id(1));
         assertThat(ids(Fixtures.ALICE, null, false, 0, 20)).containsExactly(Fixtures.id(2), Fixtures.id(1));
-        Notification read = store.page(Fixtures.ALICE, false, false, 0, 20).items().get(0);
+        Notification read =
+                store.page(Fixtures.ALICE, false, false, 0, 20).items().get(0);
         assertThat(read.read()).isTrue();
         assertThat(read.readAt()).isEqualTo(Fixtures.NOW.plusSeconds(30));
     }
@@ -128,7 +133,8 @@ class RedisInboxStoreTest {
         boolean again = store.markRead(Fixtures.ALICE, Fixtures.id(1), Fixtures.NOW.plusSeconds(90));
 
         assertThat(again).isTrue();
-        Notification read = store.page(Fixtures.ALICE, null, false, 0, 20).items().get(0);
+        Notification read =
+                store.page(Fixtures.ALICE, null, false, 0, 20).items().get(0);
         assertThat(read.readAt()).isEqualTo(Fixtures.NOW.plusSeconds(30));
     }
 
@@ -149,7 +155,9 @@ class RedisInboxStoreTest {
 
         assertThat(ids(Fixtures.ALICE, null, false, 0, 20)).containsExactly(Fixtures.id(2));
 
-        assertThat(redis.opsForZSet().zCard(RedisInboxStore.inboxKey(Fixtures.ALICE))).isEqualTo(1);
-        assertThat(redis.opsForZSet().zCard(RedisInboxStore.unreadKey(Fixtures.ALICE))).isEqualTo(1);
+        assertThat(redis.opsForZSet().zCard(RedisInboxStore.inboxKey(Fixtures.ALICE)))
+                .isEqualTo(1);
+        assertThat(redis.opsForZSet().zCard(RedisInboxStore.unreadKey(Fixtures.ALICE)))
+                .isEqualTo(1);
     }
 }

@@ -20,7 +20,8 @@ public final class RedisSupport {
     private RedisSupport() {}
 
     public static boolean dockerAvailable() {
-        // Docker Desktop sometimes answers late, and a test that finds no Docker skips itself without a word: ask again first
+        // Docker Desktop sometimes answers late, and a test that finds no Docker skips itself without a word: ask again
+        // first
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
                 if (DockerClientFactory.instance().isDockerAvailable()) {

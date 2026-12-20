@@ -34,8 +34,7 @@ class RedisPreferencesStoreTest {
 
     @Test
     void theFirstReplacementNeedsVersionZeroAndMakesVersionOne() {
-        Optional<Preferences> stored =
-                store.replace(Fixtures.ALICE, prefs("de", true, false, true), 0L, Fixtures.NOW);
+        Optional<Preferences> stored = store.replace(Fixtures.ALICE, prefs("de", true, false, true), 0L, Fixtures.NOW);
 
         assertThat(stored).contains(new Preferences("de", true, false, true, 1));
         assertThat(store.find(Fixtures.ALICE)).isEqualTo(stored);
@@ -58,7 +57,8 @@ class RedisPreferencesStoreTest {
 
     @Test
     void aStaleVersionOnPreferencesThatAreNotStoredYetIsRefusedToo() {
-        assertThat(store.replace(Fixtures.ALICE, prefs("de", true, true, true), 3L, Fixtures.NOW)).isEmpty();
+        assertThat(store.replace(Fixtures.ALICE, prefs("de", true, true, true), 3L, Fixtures.NOW))
+                .isEmpty();
         assertThat(store.find(Fixtures.ALICE)).isEmpty();
     }
 

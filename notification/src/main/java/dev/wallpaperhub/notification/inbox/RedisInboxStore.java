@@ -91,10 +91,12 @@ public class RedisInboxStore implements InboxStore {
         List<String> ids;
         long total;
         if (Boolean.FALSE.equals(unread)) {
-            // the read ones: the inbox without the unread index (an inbox holds at most the newest 500, so this is small)
+            // the read ones: the inbox without the unread index (an inbox holds at most the newest 500, so this is
+            // small)
             List<String> all = ids(inboxKey(userId), ascending, 0, -1);
             Set<String> unreadIds = Set.copyOf(ids(unreadKey(userId), true, 0, -1));
-            List<String> read = all.stream().filter(id -> !unreadIds.contains(id)).toList();
+            List<String> read =
+                    all.stream().filter(id -> !unreadIds.contains(id)).toList();
             total = read.size();
             int from = (int) Math.min(offset, read.size());
             ids = read.subList(from, (int) Math.min(offset + size, read.size()));
@@ -117,11 +119,7 @@ public class RedisInboxStore implements InboxStore {
     @Override
     public boolean markRead(String userId, String id, Instant now) {
         Long done = redis.execute(
-                MARK_READ,
-                List.of(entryKey(id), unreadKey(userId)),
-                userId,
-                Long.toString(now.toEpochMilli()),
-                id);
+                MARK_READ, List.of(entryKey(id), unreadKey(userId)), userId, Long.toString(now.toEpochMilli()), id);
         return done != null && done == 1;
     }
 

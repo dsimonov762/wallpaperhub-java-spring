@@ -38,7 +38,11 @@ public class PreferencesService {
     /** {@code 409 request.version-conflict} when {@code expectedVersion} is not the current one. */
     Preferences replace(String userId, PreferencesBody body, Long expectedVersion) {
         Preferences wanted = new Preferences(
-                body.locale(), body.channels().email(), body.channels().inApp(), body.digest().enabled(), 0);
+                body.locale(),
+                body.channels().email(),
+                body.channels().inApp(),
+                body.digest().enabled(),
+                0);
         Optional<Preferences> stored = store.replace(userId, wanted, expectedVersion, clock.instant());
         return stored.orElseThrow(ETags::versionConflict);
     }

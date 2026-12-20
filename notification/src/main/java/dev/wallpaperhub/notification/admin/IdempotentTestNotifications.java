@@ -52,8 +52,8 @@ class IdempotentTestNotifications {
             // 404 user.not-found for a user that account does not know (the token of the caller vouches for him)
             users.find(recipient);
         }
-        NotificationResponse entry = inbox.add(
-                recipient, NotificationType.TEST, TestNotificationRequest.DEFAULT_MESSAGE, message, Map.of());
+        NotificationResponse entry =
+                inbox.add(recipient, NotificationType.TEST, TestNotificationRequest.DEFAULT_MESSAGE, message, Map.of());
         return ResponseEntity.status(HttpStatus.CREATED).body(entry);
     }
 
