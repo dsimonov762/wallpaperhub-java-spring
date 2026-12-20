@@ -202,7 +202,7 @@ Load test (WP-S2 increment 5c): the template's `make up-load` builds services th
 make seed                  # the users of the journeys
 make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
 make up-load               # account, media and catalog (real), a mock for notification, the gateway with raised limits
-make load-smoke SKIP=collections   # every journey once: does the harness work? (the smoke runs the collections journey anyway: its two requests get 404 until C7c, so checks and http_req_failed stay red; SKIP=collections works for load and stress)
+make load-smoke            # every journey once: does the harness work? (the collections journey needs C7d; before it, its two requests got 404 and checks and http_req_failed were red)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
 ```
@@ -492,6 +492,31 @@ curl -s -H 'accept: application/json' localhost:3200/api/traces/$TID | jq '[.. |
 # a hidden or unknown id: {"data":{"wallpaper":null}}; no token: HTTP 401 problem+json (the security chain answers before GraphQL)
 # the schema does not come from a copy, and the IMAGE has it (catalog/Dockerfile copies contracts/graphql; the jar on the host is not what runs):
 docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.jar BOOT-INF/classes/graphql/catalog.graphqls | diff - contracts/graphql/catalog.graphqls && echo "the image has the contract"
+```
+
+## Catalog collections
+
+Optional (C7d): the caller's own collections of wallpaper ids, `/api/v1/collections`. With catalog running (`make run SVC=catalog`) and `make seed`:
+
+```
+TOKEN=$(.template/scripts/token.sh alice)
+BASE=http://localhost:8103/api/v1/collections
+curl -si -X POST $BASE -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"title":"Forests","description":"Green","wallpaperIds":["wp_01M339EKP0DKWNX60KM3R9NE0K"]}'   # 201, Location, ETag: "0"
+ID=col_...                                    # from the Location
+curl -s $BASE -H "Authorization: Bearer $TOKEN"                       # only alice's; ?sort=title,asc | createdAt,asc | createdAt,desc (default)
+curl -si $BASE/$ID -H "Authorization: Bearer $TOKEN"                  # 200 with the ETag
+curl -si -X PUT $BASE/$ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' \
+  -d '{"title":"Fog"}'                        # 200, ETag "1", description and wallpaperIds are cleared (PUT replaces everything)
+curl -si -X PUT $BASE/$ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"title":"x"}'   # 409 request.version-conflict
+BOB=$(.template/scripts/token.sh bob); curl -si $BASE/$ID -H "Authorization: Bearer $BOB"   # 404, the same as an unknown id
+curl -si -X DELETE $BASE/$ID -H "Authorization: Bearer $TOKEN"        # 204, then 404
+```
+
+The same `Idempotency-Key` with the same body returns the first `201` and creates nothing; with another body `409 idempotency.key-reused`. A wallpaper id is only checked for its form (`wp_` + 26 characters), not for existence. Deleting a user (`account.user.deleted.v1`) deletes his collections:
+
+```
+docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval 'db.collections.countDocuments({ownerId: "<user id>"})'
 ```
 
 ## Catalog counters and trending

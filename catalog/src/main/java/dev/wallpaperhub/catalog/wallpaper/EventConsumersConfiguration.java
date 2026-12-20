@@ -1,5 +1,6 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
+import dev.wallpaperhub.catalog.collection.CollectionService;
 import dev.wallpaperhub.catalog.events.ConsumerProperties;
 import dev.wallpaperhub.catalog.events.EventsProperties;
 import dev.wallpaperhub.catalog.metrics.CatalogMetrics;
@@ -35,8 +36,9 @@ class EventConsumersConfiguration {
     }
 
     @Bean
-    AccountEventHandler accountEventHandler(SchemaById schemas, ConsumedEvents consumed, WallpaperService wallpapers) {
-        return new AccountEventHandler(schemas, consumed, wallpapers);
+    AccountEventHandler accountEventHandler(
+            SchemaById schemas, ConsumedEvents consumed, WallpaperService wallpapers, CollectionService collections) {
+        return new AccountEventHandler(schemas, consumed, wallpapers, collections::ownerDeleted);
     }
 
     /** The lag of the consumer goes to {@code kafka_consumer_lag{group,topic}} ({@link CatalogMetrics}). */

@@ -9,6 +9,7 @@ import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
 import dev.wallpaperhub.platform.kafka.consumer.EventHandler;
 import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
 import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
+import java.util.function.ToLongFunction;
 import org.apache.avro.generic.GenericRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +21,8 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li>{@code profile-updated} is a full snapshot (not a delta): it replaces the {@code author} object of every wallpaper of the user,
  *       so applying it twice, or after a later one is lost, does no harm. A user without wallpapers changes nothing.
- *   <li>{@code user.deleted}: the wallpapers of the user become {@code REMOVED}, which takes them out of every read.
+ *   <li>{@code user.deleted}: the wallpapers of the user become {@code REMOVED}, which takes them out of every read, and his
+ *       collections are deleted (the wallpapers in them are not touched).
  * </ul>
  *
  * Failures are sorted for the consumer: {@link RetryableException} (the registry, Redis or the database failed) and {@link
@@ -35,10 +37,17 @@ class AccountEventHandler implements EventHandler {
 
     private final EventReader reader;
     private final WallpaperService wallpapers;
+    private final ToLongFunction<String> collectionsOfOwner;
 
-    AccountEventHandler(SchemaById schemas, ConsumedEvents consumed, WallpaperService wallpapers) {
+    /** {@code collectionsOfOwner} deletes the collections of a user and returns how many. */
+    AccountEventHandler(
+            SchemaById schemas,
+            ConsumedEvents consumed,
+            WallpaperService wallpapers,
+            ToLongFunction<String> collectionsOfOwner) {
         this.reader = new EventReader(schemas, consumed);
         this.wallpapers = wallpapers;
+        this.collectionsOfOwner = collectionsOfOwner;
     }
 
     @Override
@@ -58,10 +67,13 @@ class AccountEventHandler implements EventHandler {
         }
         try {
             long changed = profile ? wallpapers.authorChanged(author) : wallpapers.authorDeleted(userId);
+            if (!profile) {
+                collectionsOfOwner.applyAsLong(userId);
+            }
             LOG.info("event {} ({}): {} wallpapers changed", eventId, topic, changed);
         } catch (RuntimeException e) {
             reader.release(eventId);
-            throw new RetryableException("the wallpapers of an author could not be changed", e);
+            throw new RetryableException("the wallpapers or collections of an author could not be changed", e);
         }
     }
 
