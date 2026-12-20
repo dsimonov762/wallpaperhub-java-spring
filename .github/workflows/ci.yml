@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [account, media, catalog]
+        service: [account, media, catalog, notification]
     steps:
       - uses: actions/checkout@v7
       - name: Fetch the pinned template

@@ -44,7 +44,7 @@
     <module>account</module>
     <module>media</module>
     <module>catalog</module>
-    <!-- notification is added by WP-S4 -->
+    <module>notification</module>
   </modules>
 
   <build>

@@ -11,6 +11,7 @@ COPY account/pom.xml account/pom.xml
 # every module's POM, or Maven refuses to load the reactor (-pl account builds only account and platform, but reads them all)
 COPY media/pom.xml media/pom.xml
 COPY catalog/pom.xml catalog/pom.xml
+COPY notification/pom.xml notification/pom.xml
 # Maven Central answers 429 (too many requests) to the shared addresses of CI runners for minutes at a time, and the wrapper
 # downloads Maven with a plain Java download: docker/mvnw-retry.sh tries a download problem again, through a mirror of Central.
 COPY --chmod=755 docker/mvnw-retry.sh /usr/local/bin/mvnw-retry

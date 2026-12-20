@@ -574,6 +574,36 @@ make chaos-run S=redis-down
 
 The scenarios send only a few requests, so `circuit_breaker_state{name="elasticsearch"}` (see "Catalog metrics") stays 0 during `elasticsearch-down`. To see a breaker act, take the proxy down yourself, for example `curl -s -X POST localhost:8474/proxies/catalog-elasticsearch -d '{"enabled":false}'` and search five times in a row (or `catalog-account` and ask for `author` over GraphQL), then `{"enabled":true}` again. Through the gateway a `GET` that answers `5xx` is tried three times (the retry policy of Envoy), so `mongo-down` takes three times what catalog alone takes. The flows of README 4.1 (`make e2e-system`) need account, media and catalog running (`make run SVC=account`, `media`, `catalog`; or `make up-chaos` then `make e2e-system`). `20-wallpaper-lifecycle` ends with the notification of the moderation, which needs notification (WP-S4): against the mock that last request fails, everything before it is catalog's.
 
+## Notification
+
+Inbox, preferences and the admin test (WP-S4 N1; the entries from events come with N2). With `make up-obs`, `make seed`, `make run SVC=account` and `make run SVC=notification` (account is asked for the language of a profile and for the recipient of a test notification). The seed gives alice 11 entries (2 unread), admin one read `WELCOME` in Spanish, bob and carol stored preferences; `erin` (es) and `grace` (de) can log in and have none (`ivan` has a profile in account but no login):
+
+```
+BASE=localhost:8104/api/v1
+R="docker exec wallpaperhub-redis-notification-1 redis-cli"
+ADMIN=00000000-0000-4000-8000-000000000003; ALICE=00000000-0000-4000-8000-000000000001
+n() { local u=$1 m=$2 p=$3; shift 3; curl -s -X "$m" "$BASE$p" -H "authorization: Bearer $(.template/scripts/token.sh "$u")" -H 'content-type: application/json' "$@"; echo; }
+n alice GET /notifications | jq '{totalItems,totalPages,types:[.items[].type]}'    # 11, newest first; ?unread=true | false, ?sort=createdAt,asc, ?page=0&size=20 (up to 100)
+U=$(n alice GET '/notifications?unread=true' | jq -r '.items[0].id')
+n alice POST /notifications/$U/read -i                                             # 204; again: 204 and the same readAt; another user's or an unknown id: 404 notification.not-found
+n admin POST /admin/notifications/test -H "Idempotency-Key: $(uuidgen)" -d '{"message":"Hello"}' | jq .   # 201, a TEST entry for admin; the same key and body again: the same entry
+n admin POST /admin/notifications/test -d "{\"userId\":\"$ALICE\",\"message\":\"For alice\"}" | jq .          # for alice (account must know her; any other user: 403)
+n erin GET /notification-preferences -i                                            # the defaults: ETag "0" and the language of the profile (es)
+n erin PUT /notification-preferences -i -H 'If-Match: "0"' -d '{"locale":"de","channels":{"email":false,"inApp":true},"digest":{"enabled":false}}'   # 200, ETag "1"; the same If-Match again: 409 request.version-conflict
+```
+
+What is in Redis (the notification instance, AOF on):
+
+```
+$R ZREVRANGE inbox:$ADMIN 0 4          # the ids, newest first (an inbox keeps the newest 500)
+$R ZRANGE inbox:unread:$ADMIN 0 -1
+$R HGETALL notif:$U; $R TTL notif:$U   # the entry; about 90 days (7776000 s)
+$R HGETALL prefs:$ADMIN                # after a PUT
+docker exec -it wallpaperhub-redis-notification-1 redis-cli SUBSCRIBE inbox:live:$ADMIN   # then a test notification for admin: {"event":"notification","id":...,"data":{...}} arrives
+```
+
+The first lookup in account after a cold start can miss the 300 ms deadline: a test notification for another user is then `503 upstream.unavailable` once (repeat it), and the preferences of a user without stored ones answer `en` for that call. With account stopped the preferences still answer `200` with `en` in about 1 s (3 attempts of 300 ms) and a test for another user is `503`, one for yourself still works. With Redis stopped every call here is `503` in about 0.5 s, and the data is there again after the start. An inbox keeps the newest 500: `for i in $(seq 520); do n admin POST /admin/notifications/test -d '{"message":"bulk"}' > /dev/null; done`, then `$R ZCARD inbox:$ADMIN` is 500.
+
 ## The template
 
 | What | Command |

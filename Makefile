@@ -17,6 +17,8 @@ export MEDIA_DIR := $(CURDIR)
 export MEDIA_DOCKERFILE := media/Dockerfile
 export CATALOG_DIR := $(CURDIR)
 export CATALOG_DOCKERFILE := catalog/Dockerfile
+export NOTIFICATION_DIR := $(CURDIR)
+export NOTIFICATION_DOCKERFILE := notification/Dockerfile
 
 .PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos up-load github-plan github-apply github-check
 
@@ -61,10 +63,10 @@ run: ## build the image of SVC (account, media or catalog; default account), sta
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 300
 	bash $(TEMPLATE)/scripts/wait-ready.sh $(SVC) 180
 
-# The template's up-chaos starts all four services of the template (profile apps) and fails here: notification is not in this repository.
+# The template's up-chaos starts all four services of the template (profile apps) and fails here (it builds notification as well, and the real one is not ready for the chaos scenarios before WP-S4 N5).
 # This one starts the real account, media and catalog (built from this repository) and the gateway behind Toxiproxy, and a Prism mock for
 # notification (it answers to the service name notification, like in `make up-mocks`). Every service is started with
-# --no-deps: naming `account` switches the profile apps on, and compose would then also build notification (not here) as a
+# --no-deps: naming `account` switches the profile apps on, and compose would then also build notification as a
 # dependency of the gateway, and start account-mock, media-mock and catalog-mock, which answer to the names `account`, `media` and `catalog` as well.
 # Needs `make up` or `make up-obs` first (the infrastructure and the schemas), and `make seed` for the rows of alice, her avatar and the wallpapers.
 CHAOS_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.chaos.yml --profile infra
