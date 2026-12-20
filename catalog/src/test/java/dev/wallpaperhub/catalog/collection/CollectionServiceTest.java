@@ -62,8 +62,8 @@ class CollectionServiceTest {
         String two = CollectionFixtures.wallpaper(2);
         String one = CollectionFixtures.wallpaper(1);
 
-        CollectionView created = service.create(
-                CollectionFixtures.ALICE, new CollectionRequest("Twice", null, List.of(two, one, two)));
+        CollectionView created =
+                service.create(CollectionFixtures.ALICE, new CollectionRequest("Twice", null, List.of(two, one, two)));
 
         assertThat(created.collection().wallpaperIds()).containsExactly(two, one);
     }
@@ -72,7 +72,8 @@ class CollectionServiceTest {
     void theOwnerReadsItAndEverybodyElseGetsNotFound() {
         String id = aliceHasOne().collection().id();
 
-        assertThat(service.get(id, CollectionFixtures.ALICE).collection().title()).isEqualTo("Forests");
+        assertThat(service.get(id, CollectionFixtures.ALICE).collection().title())
+                .isEqualTo("Forests");
         Throwable stranger = catchThrowable(() -> service.get(id, CollectionFixtures.BOB));
         Throwable unknown = catchThrowable(() -> service.get(CollectionFixtures.id(99), CollectionFixtures.ALICE));
 

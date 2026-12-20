@@ -29,8 +29,8 @@ class CollectionControllerTest {
     void setUp() {
         store = new FakeCollectionStore();
         CollectionService service = new CollectionService(store, CollectionFixtures.clock());
-        IdempotentCollections creations =
-                new IdempotentCollections(service, new FakeIdempotency(), JsonMapper.builder().build());
+        IdempotentCollections creations = new IdempotentCollections(
+                service, new FakeIdempotency(), JsonMapper.builder().build());
         controller = new CollectionController(service, creations);
         alice = new UsernamePasswordAuthenticationToken(CollectionFixtures.ALICE, null, List.of());
         bob = new UsernamePasswordAuthenticationToken(CollectionFixtures.BOB, null, List.of());

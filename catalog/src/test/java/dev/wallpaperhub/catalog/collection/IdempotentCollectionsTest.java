@@ -23,7 +23,8 @@ class IdempotentCollectionsTest {
     void setUp() {
         store = new FakeCollectionStore();
         CollectionService service = new CollectionService(store, CollectionFixtures.clock());
-        creations = new IdempotentCollections(service, new FakeIdempotency(), JsonMapper.builder().build());
+        creations = new IdempotentCollections(
+                service, new FakeIdempotency(), JsonMapper.builder().build());
     }
 
     private static CollectionRequest request(String title) {
@@ -46,7 +47,8 @@ class IdempotentCollectionsTest {
 
         assertThat(second.getStatusCode().value()).isEqualTo(201);
         assertThat(second.getBody()).isEqualTo(first.getBody());
-        assertThat(second.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(second.getHeaders().getLocation())
+                .isEqualTo(first.getHeaders().getLocation());
         assertThat(second.getHeaders().getFirst(HttpHeaders.ETAG)).isEqualTo("\"0\"");
         assertThat(store.collections).hasSize(1);
     }
