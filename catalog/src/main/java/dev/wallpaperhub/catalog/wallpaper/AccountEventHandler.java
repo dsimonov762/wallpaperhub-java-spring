@@ -67,10 +67,17 @@ class AccountEventHandler implements EventHandler {
         }
         try {
             long changed = profile ? wallpapers.authorChanged(author) : wallpapers.authorDeleted(userId);
-            if (!profile) {
-                collectionsOfOwner.applyAsLong(userId);
+            if (profile) {
+                LOG.info("event {} ({}): {} wallpapers changed", eventId, topic, changed);
+            } else {
+                long collections = collectionsOfOwner.applyAsLong(userId);
+                LOG.info(
+                        "event {} ({}): {} wallpapers changed, {} collections deleted",
+                        eventId,
+                        topic,
+                        changed,
+                        collections);
             }
-            LOG.info("event {} ({}): {} wallpapers changed", eventId, topic, changed);
         } catch (RuntimeException e) {
             reader.release(eventId);
             throw new RetryableException("the wallpapers or collections of an author could not be changed", e);
