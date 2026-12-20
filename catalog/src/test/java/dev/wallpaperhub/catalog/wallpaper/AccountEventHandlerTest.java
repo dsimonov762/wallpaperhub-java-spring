@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.ToLongFunction;
 import org.apache.avro.Schema;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,10 +40,11 @@ class AccountEventHandlerTest {
     private WallpaperService wallpapers;
     private AccountEventHandler handler;
     private final List<String> collectionsDeletedOf = new ArrayList<>();
-    private final ToLongFunction<String> collectionsOf = owner -> {
+
+    private long collectionsOf(String owner) {
         collectionsDeletedOf.add(owner);
         return 0;
-    };
+    }
 
     @BeforeEach
     void setUp() {
@@ -52,7 +52,7 @@ class AccountEventHandlerTest {
         consumed = mock(ConsumedEvents.class);
         when(consumed.claim(any())).thenReturn(true);
         wallpapers = mock(WallpaperService.class);
-        handler = new AccountEventHandler(schemas, consumed, wallpapers, collectionsOf);
+        handler = new AccountEventHandler(schemas, consumed, wallpapers, this::collectionsOf);
     }
 
     private byte[] profile(String avatarUrl) {
@@ -167,7 +167,7 @@ class AccountEventHandlerTest {
         SchemaById down = id -> {
             throw new IOException("registry is down");
         };
-        handler = new AccountEventHandler(down, consumed, wallpapers, collectionsOf);
+        handler = new AccountEventHandler(down, consumed, wallpapers, this::collectionsOf);
 
         assertThatThrownBy(() -> handler.handle(AccountEventHandler.DELETED, deleted(), null))
                 .isInstanceOf(RetryableException.class);

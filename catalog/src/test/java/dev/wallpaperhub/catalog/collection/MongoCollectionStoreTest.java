@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mongodb.client.MongoDatabase;
 import dev.wallpaperhub.catalog.wallpaper.MongoSupport;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -74,7 +75,7 @@ class MongoCollectionStoreTest {
         Document withDescription = CollectionFixtures.stored(5, ALICE, "Old", 5, List.of());
         withDescription.append("description", "To be cleared");
         store.insert(withDescription);
-        Date now = new Date();
+        Date now = Date.from(Instant.now());
 
         Optional<Document> replaced = store.replace(
                 ID5,
@@ -98,10 +99,14 @@ class MongoCollectionStoreTest {
     void replaceNeedsTheOwnerAndTheVersion() {
         Document set = new Document("title", "New");
 
-        assertThat(store.replace(ID1, BOB, null, set, List.of(), new Date())).isEmpty();
-        assertThat(store.replace(ID1, ALICE, 3L, set, List.of(), new Date())).isEmpty();
-        assertThat(store.replace(ID99, ALICE, null, set, List.of(), new Date())).isEmpty();
-        assertThat(store.replace(ID1, ALICE, null, set, List.of(), new Date())).isPresent();
+        assertThat(store.replace(ID1, BOB, null, set, List.of(), Date.from(Instant.now())))
+                .isEmpty();
+        assertThat(store.replace(ID1, ALICE, 3L, set, List.of(), Date.from(Instant.now())))
+                .isEmpty();
+        assertThat(store.replace(ID99, ALICE, null, set, List.of(), Date.from(Instant.now())))
+                .isEmpty();
+        assertThat(store.replace(ID1, ALICE, null, set, List.of(), Date.from(Instant.now())))
+                .isPresent();
         assertThat(store.find(ID1).get().getString("title")).isEqualTo("New");
     }
 

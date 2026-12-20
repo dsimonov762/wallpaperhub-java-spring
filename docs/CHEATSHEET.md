@@ -496,27 +496,32 @@ docker cp wallpaperhub-catalog-1:/app/app.jar /tmp/app.jar && unzip -p /tmp/app.
 
 ## Catalog collections
 
-Optional (C7d): the caller's own collections of wallpaper ids, `/api/v1/collections`. With catalog running (`make run SVC=catalog`) and `make seed`:
+Optional (C7d): the caller's own collections of wallpaper ids, `/api/v1/collections`. With catalog running (`make run SVC=catalog`) and `make seed` (alice has two collections, bob one, judy none):
 
 ```
-TOKEN=$(.template/scripts/token.sh alice)
-BASE=http://localhost:8103/api/v1/collections
-curl -si -X POST $BASE -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"title":"Forests","description":"Green","wallpaperIds":["wp_01M339EKP0DKWNX60KM3R9NE0K"]}'   # 201, Location, ETag: "0"
-ID=col_...                                    # from the Location
-curl -s $BASE -H "Authorization: Bearer $TOKEN"                       # only alice's; ?sort=title,asc | createdAt,asc | createdAt,desc (default)
-curl -si $BASE/$ID -H "Authorization: Bearer $TOKEN"                  # 200 with the ETag
-curl -si -X PUT $BASE/$ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' \
-  -d '{"title":"Fog"}'                        # 200, ETag "1", description and wallpaperIds are cleared (PUT replaces everything)
-curl -si -X PUT $BASE/$ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'If-Match: "0"' -d '{"title":"x"}'   # 409 request.version-conflict
-BOB=$(.template/scripts/token.sh bob); curl -si $BASE/$ID -H "Authorization: Bearer $BOB"   # 404, the same as an unknown id
-curl -si -X DELETE $BASE/$ID -H "Authorization: Bearer $TOKEN"        # 204, then 404
+c() { local u=$1 m=$2 p=$3; shift 3; curl -s -X "$m" "localhost:8103/api/v1$p" -H "authorization: Bearer $(.template/scripts/token.sh "$u")" -H 'content-type: application/json' "$@"; echo; }
+c alice GET /collections | jq '{totalItems,items:[.items[]|{id,title}]}'     # 2, newest first; ?sort=title,asc | createdAt,asc | createdAt,desc (default), page, size (up to 100)
+K=$(uuidgen); BODY='{"title":"Forests","description":"Green","wallpaperIds":["wp_01M339EKP0DKWNX60KM3R9NE0K"]}'
+c alice POST /collections -i -H "Idempotency-Key: $K" -d "$BODY"            # 201, Location /api/v1/collections/col_..., ETag: "0"; the same command again: the same 201 and no second collection
+ID=$(c alice GET '/collections?size=1' | jq -r '.items[0].id')              # the newest one
+c alice GET /collections/$ID -i                                             # 200 with the ETag
+c alice PUT /collections/$ID -H 'If-Match: "0"' -d '{"title":"Fog"}' | jq '{title,description,wallpaperIds}'   # ETag "1"; description null and wallpaperIds [] (PUT replaces everything)
+c alice PUT /collections/$ID -H 'If-Match: "0"' -d '{"title":"x"}' | jq '{status,code}'                       # 409 request.version-conflict
+c bob GET /collections/$ID | jq .status                                     # 404, the same as an unknown id (also PUT and DELETE)
+c alice DELETE /collections/$ID                                             # 204 without a body, then 404
 ```
 
-The same `Idempotency-Key` with the same body returns the first `201` and creates nothing; with another body `409 idempotency.key-reused`. A wallpaper id is only checked for its form (`wp_` + 26 characters), not for existence. Deleting a user (`account.user.deleted.v1`) deletes his collections:
+The same `Idempotency-Key` with another body is `409 idempotency.key-reused`. A key is 1 to 64 characters of `A-Za-z0-9_-`: `Idempotency-Key: bad key!` is `400 Pattern`, a one-letter key is valid. A `PUT` without `If-Match` always applies; an `If-Match` that is not a number is `409` too. A wallpaper id is only checked for its form (`wp_` + 26 characters), not for existence; duplicates are dropped, first order kept; at most 200 ids, and a title of 1 to 100 characters. The title sort is binary (`y` comes after `Space`). The `Size` message says "characters long" also for the list of ids: it is the template's `validation.Size`. With Redis stopped a `POST` without a key still works and one with a key is `503` (the key is claimed first, so nothing is created); with MongoDB stopped every call is `503`, as for the wallpapers.
+
+Deleting a user (`account.user.deleted.v1`) deletes his collections. Try it with judy, who owns nothing else (she stays deleted until the stack is recreated):
 
 ```
-docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval 'db.collections.countDocuments({ownerId: "<user id>"})'
+JUDY=00000000-0000-4000-8000-000000000012
+c judy POST /collections -d '{"title":"Judy one"}' | jq -r .id
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:8101/api/v1/users/$JUDY -H "authorization: Bearer $(.template/scripts/token.sh judy)"   # 204
+sleep 10
+docker exec wallpaperhub-mongo-1 mongosh --quiet -u root -p root --authenticationDatabase admin catalog --eval "db.collections.countDocuments({ownerId:'$JUDY'})"   # 0
+docker logs wallpaperhub-catalog-1 --since 2m 2>&1 | grep "collections deleted"   # "... 0 wallpapers changed, 1 collections deleted"
 ```
 
 ## Catalog counters and trending
