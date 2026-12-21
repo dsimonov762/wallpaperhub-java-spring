@@ -229,7 +229,7 @@ class RedisInboxStoreTest {
     }
 
     @Test
-    void sinceKeepsEntriesOfTheSameMillisecondThatCameAfterInTheOrderOfTheIndex() {
+    void sinceSendsEveryEntryOfTheSameMillisecondAgainButNotTheOneItIsAfter() {
         Instant at = Fixtures.NOW;
         for (int n = 1; n <= 3; n++) {
             Notification same = new Notification(
@@ -245,7 +245,7 @@ class RedisInboxStoreTest {
             store.create(same, "{}");
         }
 
-        assertThat(sinceIds(Fixtures.ALICE, Fixtures.id(1), 10)).containsExactly(Fixtures.id(2), Fixtures.id(3));
+        assertThat(sinceIds(Fixtures.ALICE, Fixtures.id(2), 10)).containsExactly(Fixtures.id(1), Fixtures.id(3));
     }
 
     @Test

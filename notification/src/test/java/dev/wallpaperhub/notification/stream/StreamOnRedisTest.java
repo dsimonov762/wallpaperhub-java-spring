@@ -56,7 +56,7 @@ class StreamOnRedisTest {
         container.start();
         scheduler = Executors.newScheduledThreadPool(1);
         RedisInboxStore store = new RedisInboxStore(redis, mapper, 500, Duration.ofDays(90));
-        inbox = new InboxService(store, mapper, Fixtures.clock());
+        inbox = new InboxService(store, mapper, Fixtures.tickingClock());
         StreamProperties properties =
                 new StreamProperties(Duration.ofSeconds(15), Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         streams = new NotificationStreams(

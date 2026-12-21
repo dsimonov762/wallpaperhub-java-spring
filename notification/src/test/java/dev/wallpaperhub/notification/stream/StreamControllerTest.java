@@ -68,7 +68,7 @@ class StreamControllerTest {
         leases = new FakeStreamParts.Leases();
         live = new FakeStreamParts.Live();
         store = new FakeInboxStore();
-        inbox = new InboxService(store, mapper, Fixtures.clock());
+        inbox = new InboxService(store, mapper, Fixtures.tickingClock());
         scheduler = Executors.newScheduledThreadPool(1);
         StreamProperties properties =
                 new StreamProperties(heartbeat, Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);

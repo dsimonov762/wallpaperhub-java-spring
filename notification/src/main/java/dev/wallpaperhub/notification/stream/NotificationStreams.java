@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
@@ -29,18 +31,21 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>takes a place in {@code conn:{user}} (at most {@code maxConnections} over all instances, else {@code 429
  *       stream.too-many-connections}),
  *   <li>subscribes to {@code inbox:live:{user}}, so nothing that happens during the next step is lost,
- *   <li>replays what the client missed after {@code Last-Event-ID} (live frames wait until the replay is through, and a frame that
- *       was replayed is not sent twice),
+ *   <li>replays what the client missed after {@code Last-Event-ID} (live frames wait until the replay is through, and an entry that
+ *       was sent is not sent twice),
  *   <li>gets every new entry as {@code event: notification} with the entry id as the SSE {@code id}, and every 15 seconds a {@code
  *       heartbeat} (without id), which also renews the lease.
  * </ol>
  *
  * When Redis does not answer during a heartbeat the client gets an {@code error} event (a problem+json) and the stream is closed; it
- * reconnects with {@code Last-Event-ID} and replays what it missed. The ids are ULIDs, so "newer" is a string comparison.
+ * reconnects with {@code Last-Event-ID} and replays what it missed. Entry ids are not compared with each other (the same millisecond has no order), they are only remembered.
  */
 public class NotificationStreams {
 
     private static final Logger LOG = LoggerFactory.getLogger(NotificationStreams.class);
+
+    /** How many ids a connection remembers having sent, to skip a replayed entry whose live frame comes late. */
+    private static final int REMEMBERED = 500;
 
     private final StreamProperties properties;
     private final ConnectionLeases leases;
@@ -108,7 +113,7 @@ public class NotificationStreams {
         }
     }
 
-    /** One open stream. {@code lastSent} and the flags are guarded by {@code this}. */
+    /** One open stream. The flags and {@code sent} are guarded by {@code this}. */
     private final class Connection {
 
         private final String id;
@@ -118,7 +123,12 @@ public class NotificationStreams {
         private final List<String> pending = new ArrayList<>();
         private boolean replaying = true;
         private boolean closed;
-        private String lastSent = "";
+        private final Set<String> sent = Collections.newSetFromMap(new LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                return size() > REMEMBERED;
+            }
+        });
         private LiveChannel.Subscription subscription;
         private ScheduledFuture<?> heartbeat;
 
@@ -179,12 +189,14 @@ public class NotificationStreams {
             }
         }
 
-        /** Sends an entry unless a newer one went out already (replay and live can overlap). */
+        /**
+         * Sends an entry unless it went out already: a replay and the live frames can overlap (the frame of an entry that the replay
+         * read can arrive after it). Ids are not compared: two entries of the same millisecond have no order in their ids.
+         */
         private void sendNotification(String entryId, String json) {
-            if (closed || entryId.compareTo(lastSent) <= 0) {
+            if (closed || !sent.add(entryId)) {
                 return;
             }
-            lastSent = entryId;
             send("notification", entryId, json);
         }
 

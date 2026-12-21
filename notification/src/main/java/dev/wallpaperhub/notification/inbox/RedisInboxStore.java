@@ -134,12 +134,12 @@ public class RedisInboxStore implements InboxStore {
             ids.addAll(ids(key, false, 0, (long) limit - 1L));
             Collections.reverse(ids);
         } else {
-            var tuples = redis.opsForZSet().rangeByScoreWithScores(key, afterScore, Double.POSITIVE_INFINITY, 0, limit);
+            // the entries of the same millisecond have no order in their ids: all of them are sent again, none is lost
+            long fetch = limit + 1L;
+            var tuples = redis.opsForZSet().rangeByScoreWithScores(key, afterScore, Double.POSITIVE_INFINITY, 0, fetch);
             for (var tuple : tuples == null ? List.<ZSetOperations.TypedTuple<String>>of() : tuples) {
                 String id = tuple.getValue();
-                Double score = tuple.getScore();
-                // entries made in the same millisecond are ordered by id, as in the index
-                if (id != null && score != null && (score > afterScore || id.compareTo(afterId) > 0)) {
+                if (id != null && !id.equals(afterId) && ids.size() < limit) {
                     ids.add(id);
                 }
             }
