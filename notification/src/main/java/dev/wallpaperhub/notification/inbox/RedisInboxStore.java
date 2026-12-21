@@ -123,6 +123,19 @@ public class RedisInboxStore implements InboxStore {
         return done != null && done == 1;
     }
 
+    @Override
+    public long deleteAll(String userId) {
+        List<String> ids = ids(inboxKey(userId), true, 0, -1);
+        List<String> keys = new ArrayList<>();
+        for (String id : ids) {
+            keys.add(entryKey(id));
+        }
+        keys.add(inboxKey(userId));
+        keys.add(unreadKey(userId));
+        redis.delete(keys);
+        return ids.size();
+    }
+
     private List<String> ids(String key, boolean ascending, long from, long to) {
         Set<String> ids = ascending
                 ? redis.opsForZSet().range(key, from, to)

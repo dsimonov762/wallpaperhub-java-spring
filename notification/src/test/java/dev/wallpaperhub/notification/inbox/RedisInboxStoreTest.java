@@ -160,4 +160,29 @@ class RedisInboxStoreTest {
         assertThat(redis.opsForZSet().zCard(RedisInboxStore.unreadKey(Fixtures.ALICE)))
                 .isEqualTo(1);
     }
+
+    @Test
+    void deletingAnInboxRemovesTheEntriesAndBothIndexesAndNobodyElses() {
+        for (int n = 1; n <= 3; n++) {
+            store.create(entry(n, Fixtures.ALICE), "{}");
+        }
+        store.create(entry(4, Fixtures.BOB), "{}");
+        store.markRead(Fixtures.ALICE, Fixtures.id(1), Fixtures.NOW);
+
+        long removed = store.deleteAll(Fixtures.ALICE);
+
+        assertThat(removed).isEqualTo(3);
+        assertThat(ids(Fixtures.ALICE, null, true, 0, 20)).isEmpty();
+        assertThat(redis.keys("*" + Fixtures.ALICE + "*")).isEmpty();
+        assertThat(redis.hasKey("notif:" + Fixtures.id(1))).isFalse();
+        assertThat(ids(Fixtures.BOB, null, true, 0, 20)).containsExactly(Fixtures.id(4));
+    }
+
+    @Test
+    void deletingAnInboxTwiceChangesNothing() {
+        store.create(entry(1, Fixtures.ALICE), "{}");
+        store.deleteAll(Fixtures.ALICE);
+
+        assertThat(store.deleteAll(Fixtures.ALICE)).isZero();
+    }
 }

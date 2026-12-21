@@ -41,6 +41,11 @@ public class InboxService {
         }
     }
 
+    /** Removes the whole inbox of a user (the user was deleted); the number of entries that were in it. */
+    public long deleteAllOf(String userId) {
+        return store.deleteAll(userId);
+    }
+
     /** Makes an unread entry for the user, and has it pushed to the user's open streams. */
     public NotificationResponse add(
             String userId, NotificationType type, String title, String body, Map<String, String> data) {

@@ -8,7 +8,13 @@ public class NotificationApplication {
 
     /** Required beside {@link Startup#COMMON_REQUIRED}. */
     private static final String[] REQUIRED = {
-        "REDIS_HOST", "REDIS_PORT", "OIDC_TOKEN_URI", "OIDC_CLIENT_SECRET", "ACCOUNT_GRPC_ADDR"
+        "REDIS_HOST",
+        "REDIS_PORT",
+        "OIDC_TOKEN_URI",
+        "OIDC_CLIENT_SECRET",
+        "ACCOUNT_GRPC_ADDR",
+        "KAFKA_BOOTSTRAP_SERVERS",
+        "SCHEMA_REGISTRY_URL"
     };
 
     public static void main(String[] args) {

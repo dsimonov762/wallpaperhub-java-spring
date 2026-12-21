@@ -43,6 +43,11 @@ class AdminControllerTest {
         }
 
         @Override
+        public long deleteAll(String userId) {
+            return 0;
+        }
+
+        @Override
         public boolean markRead(String userId, String id, Instant now) {
             return false;
         }

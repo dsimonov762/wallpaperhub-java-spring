@@ -6,13 +6,18 @@ import java.util.Map;
 import java.util.Optional;
 
 /** The preferences in memory, with the same rules about versions as the Redis script. */
-class FakePreferencesStore implements PreferencesStore {
+public class FakePreferencesStore implements PreferencesStore {
 
-    final Map<String, Preferences> stored = new HashMap<>();
+    public final Map<String, Preferences> stored = new HashMap<>();
 
     @Override
     public Optional<Preferences> find(String userId) {
         return Optional.ofNullable(stored.get(userId));
+    }
+
+    @Override
+    public boolean delete(String userId) {
+        return stored.remove(userId) != null;
     }
 
     @Override

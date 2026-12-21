@@ -85,4 +85,16 @@ class RedisPreferencesStoreTest {
 
         assertThat(redis.getExpire(RedisPreferencesStore.key(Fixtures.ALICE))).isEqualTo(-1L);
     }
+
+    @Test
+    void deletingRemovesWhatTheUserStoredAndOnlyHis() {
+        store.replace(Fixtures.ALICE, prefs("de", true, true, true), 0L, Fixtures.NOW);
+        store.replace(Fixtures.BOB, prefs("es", true, true, true), 0L, Fixtures.NOW);
+
+        assertThat(store.delete(Fixtures.ALICE)).isTrue();
+
+        assertThat(store.find(Fixtures.ALICE)).isEmpty();
+        assertThat(store.find(Fixtures.BOB)).isPresent();
+        assertThat(store.delete(Fixtures.ALICE)).isFalse();
+    }
 }

@@ -21,3 +21,15 @@ notification:
     client-secret: ${OIDC_CLIENT_SECRET}   # never logged
   account:
     grpc-addr: ${ACCOUNT_GRPC_ADDR}  # host:port of the AccountService (container port 9090)
+  events:                            # the broker and Schema Registry (README 5.6)
+    enabled: true                    # false: notification neither reads nor writes events and does not need Kafka
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    schema-registry-url: ${SCHEMA_REGISTRY_URL}
+    send-timeout: 5s                 # how long the hand-over of an event to a retry or dead-letter topic may take
+    schema-cache-ttl: 60s
+  consumer:                          # account.user.registered/deleted, catalog.wallpaper.published/moderated and media.asset.rejected, with retry topics and a DLQ; notification.events.enabled=false switches it off too
+    enabled: true
+    group-id: notification
+    first-retry-delay: 5s            # .retry.1
+    second-retry-delay: 30s          # .retry.2, then .dlq
+    dedup-ttl: 7d                    # dedup:notification:{eventId}

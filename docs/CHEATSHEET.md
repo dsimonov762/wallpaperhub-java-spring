@@ -604,6 +604,20 @@ docker exec -it wallpaperhub-redis-notification-1 redis-cli SUBSCRIBE inbox:live
 
 The first lookup in account after a cold start can miss the 300 ms deadline: a test notification for another user is then `503 upstream.unavailable` once (repeat it), and the preferences of a user without stored ones answer `en` for that call. With account stopped the preferences still answer `200` with `en` in about 1 s (3 attempts of 300 ms) and a test for another user is `503`, one for yourself still works. With Redis stopped every call here is `503` in about 0.5 s, and the data is there again after the start. An inbox keeps the newest 500: `for i in $(seq 520); do n admin POST /admin/notifications/test -d '{"message":"bulk"}' > /dev/null; done`, then `$R ZCARD inbox:$ADMIN` is 500.
 
+### Notification: the entries from events (WP-S4 N2)
+
+With the stack of the section above and `make run SVC=notification` (it needs Kafka and Schema Registry now). Register a user through account and look at what notification made:
+
+```
+curl -s -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' -d '{"username":"nina","email":"nina@example.test","password":"Correct-horse-1","displayName":"Nina","locale":"de"}' | jq '{id}'
+NINA=<the id>
+$R ZRANGE inbox:$NINA 0 -1                 # one id: the WELCOME entry, in German
+$R HGETALL notif:<that id>                 # title "Willkommen bei Wallpaper Hub"
+$R TTL dedup:notification:<eventId>        # about 7 days (the event id is in the log line "entry ... for user")
+```
+
+The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock: `WALLPAPER_MODERATED` for the author. Retry and DLQ: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), publish a wallpaper or register a user, start Redis again: the event arrives through `<topic>.retry.1` (5 s) or `.retry.2` (30 s). Deleting the user (`DELETE /users/me` with his token) removes `inbox:$NINA`, `inbox:unread:$NINA` and `prefs:$NINA`.
+
 ## The template
 
 | What | Command |

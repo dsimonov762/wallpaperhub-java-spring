@@ -24,6 +24,13 @@ public interface InboxStore {
     Slice page(String userId, Boolean unread, boolean ascending, int page, int size);
 
     /**
+     * Removes the inbox of a user: every entry in it and both indexes. Doing it again changes nothing.
+     *
+     * @return how many entries were in the inbox
+     */
+    long deleteAll(String userId);
+
+    /**
      * Marks an entry of the user as read (again: nothing changes). {@code false} when the user has no such entry.
      */
     boolean markRead(String userId, String id, Instant now);
