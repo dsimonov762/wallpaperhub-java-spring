@@ -6,6 +6,7 @@ import dev.wallpaperhub.platform.security.PublicPaths;
 import java.time.Clock;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,8 +44,9 @@ class StreamConfiguration {
         return container;
     }
 
+    /** Spring Boot makes a container of its own as well (the failed start of the first CI run): the one above is the one used. */
     @Bean
-    LiveChannel liveChannel(RedisMessageListenerContainer container) {
+    LiveChannel liveChannel(@Qualifier("liveListenerContainer") RedisMessageListenerContainer container) {
         return new RedisLiveChannel(container);
     }
 
