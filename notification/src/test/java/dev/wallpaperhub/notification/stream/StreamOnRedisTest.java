@@ -111,7 +111,10 @@ class StreamOnRedisTest {
             return made.stream().anyMatch(entry -> seen.contains(entry.id()));
         });
         List<String> seen = SseEvents.ids(content(result));
-        return made.stream().filter(entry -> seen.contains(entry.id())).findFirst().orElseThrow();
+        return made.stream()
+                .filter(entry -> seen.contains(entry.id()))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
