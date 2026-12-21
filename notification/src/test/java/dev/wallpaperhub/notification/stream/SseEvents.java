@@ -12,9 +12,9 @@ final class SseEvents {
 
     static List<Map<String, String>> parse(String stream) {
         List<Map<String, String>> events = new ArrayList<>();
-        for (String block : stream.split("\n\n")) {
+        for (String block : stream.split("\n\n", -1)) {
             Map<String, String> event = new LinkedHashMap<>();
-            for (String line : block.split("\n")) {
+            for (String line : block.split("\n", -1)) {
                 int colon = line.indexOf(':');
                 if (colon > 0) {
                     String value = line.substring(colon + 1);

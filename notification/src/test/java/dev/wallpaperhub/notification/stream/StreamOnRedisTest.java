@@ -13,6 +13,7 @@ import dev.wallpaperhub.notification.inbox.NotificationType;
 import dev.wallpaperhub.notification.inbox.RedisInboxStore;
 import dev.wallpaperhub.platform.i18n.Messages;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -98,14 +99,19 @@ class StreamOnRedisTest {
         }
     }
 
-    /** Makes entries until the stream has one: the subscription of the container is made on another thread. */
+    /**
+     * Makes entries until the stream has one of them: the subscription of the container is made on another thread, and
+     * a frame needs a moment to arrive, so the entry that was made last is not the one to wait for.
+     */
     private NotificationResponse addUntilSeen(MvcResult result, String title) {
-        NotificationResponse[] last = new NotificationResponse[1];
-        Eventually.until("the entry in the stream", () -> {
-            last[0] = inbox.add(Fixtures.ALICE, NotificationType.TEST, title, "body", Map.of());
-            return SseEvents.ids(content(result)).contains(last[0].id());
+        List<NotificationResponse> made = new ArrayList<>();
+        Eventually.until("an entry in the stream", () -> {
+            made.add(inbox.add(Fixtures.ALICE, NotificationType.TEST, title, "body", Map.of()));
+            List<String> seen = SseEvents.ids(content(result));
+            return made.stream().anyMatch(entry -> seen.contains(entry.id()));
         });
-        return last[0];
+        List<String> seen = SseEvents.ids(content(result));
+        return made.stream().filter(entry -> seen.contains(entry.id())).findFirst().orElseThrow();
     }
 
     @Test
