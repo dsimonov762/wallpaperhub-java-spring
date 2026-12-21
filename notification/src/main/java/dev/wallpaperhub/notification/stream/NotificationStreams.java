@@ -185,7 +185,10 @@ public class NotificationStreams {
                 }
                 sendNotification(entryId, mapper.writeValueAsString(data));
             } catch (RuntimeException e) {
-                LOG.warn("a frame of inbox:live:{} could not be forwarded: {}", userId, e.getClass().getSimpleName());
+                LOG.warn(
+                        "a frame of inbox:live:{} could not be forwarded: {}",
+                        userId,
+                        e.getClass().getSimpleName());
             }
         }
 
@@ -219,7 +222,8 @@ public class NotificationStreams {
                     if (closed) {
                         return;
                     }
-                    String time = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString();
+                    String time =
+                            clock.instant().truncatedTo(ChronoUnit.SECONDS).toString();
                     send("heartbeat", null, mapper.writeValueAsString(Map.of("time", time)));
                 }
                 leases.renew(userId, id, clock.millis(), properties.leaseTtl().toMillis());
@@ -272,7 +276,10 @@ public class NotificationStreams {
                 leases.release(userId, id);
             } catch (RuntimeException e) {
                 // Redis is down: the lease runs out by itself
-                LOG.warn("the place of connection {} was not given back: {}", id, e.getClass().getSimpleName());
+                LOG.warn(
+                        "the place of connection {} was not given back: {}",
+                        id,
+                        e.getClass().getSimpleName());
             }
         }
     }
