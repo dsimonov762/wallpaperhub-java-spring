@@ -73,8 +73,8 @@ class StreamControllerTest {
         StreamProperties properties =
                 new StreamProperties(heartbeat, Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         Messages messages = Messages.load(mapper);
-        streams = new NotificationStreams(
-                properties, leases, live, inbox, mapper, messages, Fixtures.clock(), scheduler);
+        streams =
+                new NotificationStreams(properties, leases, live, inbox, mapper, messages, Fixtures.clock(), scheduler);
         controller = new StreamController(tickets, streams, properties);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -213,9 +213,11 @@ class StreamControllerTest {
 
         leases.down.set(true);
 
-        Eventually.until("the error event", () -> !SseEvents.named(contentOrEmpty(result), "error").isEmpty());
-        JsonNode problem = mapper.readTree(
-                SseEvents.named(content(result), "error").get(0).get("data"));
+        Eventually.until(
+                "the error event",
+                () -> !SseEvents.named(contentOrEmpty(result), "error").isEmpty());
+        JsonNode problem =
+                mapper.readTree(SseEvents.named(content(result), "error").get(0).get("data"));
         assertThat(problem.get("status").asInt()).isEqualTo(503);
         assertThat(problem.get("code").asString()).isEqualTo("upstream.unavailable");
         assertThat(problem.get("type").asString()).endsWith("/upstream-unavailable");
@@ -249,8 +251,7 @@ class StreamControllerTest {
         leases.refuse = true;
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/notifications/stream");
 
-        assertThatThrownBy(
-                        () -> controller.stream(alice, null, null, request, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> controller.stream(alice, null, null, request, new MockHttpServletResponse()))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(429);
                     assertThat(e.code()).isEqualTo("stream.too-many-connections");
@@ -268,8 +269,7 @@ class StreamControllerTest {
 
         assertThat(SseEvents.ids(content(result))).containsExactly(made.id());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/notifications/stream");
-        assertThatThrownBy(() ->
-                        controller.stream(null, ticket, null, request, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> controller.stream(null, ticket, null, request, new MockHttpServletResponse()))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(401);
                     assertThat(e.code()).isEqualTo("stream.ticket-invalid");
@@ -280,8 +280,7 @@ class StreamControllerTest {
     void aTicketThatIsNotKnownIsRefused() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/notifications/stream");
 
-        assertThatThrownBy(() ->
-                        controller.stream(null, "nope", null, request, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> controller.stream(null, "nope", null, request, new MockHttpServletResponse()))
                 .isInstanceOfSatisfying(AppException.class, e -> {
                     assertThat(e.status()).isEqualTo(401);
                     assertThat(e.code()).isEqualTo("stream.ticket-invalid");

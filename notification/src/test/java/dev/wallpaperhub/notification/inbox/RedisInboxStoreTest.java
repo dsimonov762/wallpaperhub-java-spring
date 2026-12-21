@@ -187,7 +187,9 @@ class RedisInboxStoreTest {
     }
 
     private List<String> sinceIds(String userId, String afterId, int limit) {
-        return store.since(userId, afterId, limit).stream().map(Notification::id).toList();
+        return store.since(userId, afterId, limit).stream()
+                .map(Notification::id)
+                .toList();
     }
 
     @Test
@@ -233,15 +235,7 @@ class RedisInboxStoreTest {
         Instant at = Fixtures.NOW;
         for (int n = 1; n <= 3; n++) {
             Notification same = new Notification(
-                    Fixtures.id(n),
-                    Fixtures.ALICE,
-                    NotificationType.TEST,
-                    "t",
-                    "b",
-                    Map.of(),
-                    false,
-                    null,
-                    at);
+                    Fixtures.id(n), Fixtures.ALICE, NotificationType.TEST, "t", "b", Map.of(), false, null, at);
             store.create(same, "{}");
         }
 

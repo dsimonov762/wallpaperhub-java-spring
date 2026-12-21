@@ -82,7 +82,8 @@ class StreamOnRedisTest {
     }
 
     private MvcResult open(String lastEventId) throws Exception {
-        MockHttpServletRequestBuilder request = get("/api/v1/notifications/stream").principal(alice);
+        MockHttpServletRequestBuilder request =
+                get("/api/v1/notifications/stream").principal(alice);
         if (lastEventId != null) {
             request.header("Last-Event-ID", lastEventId);
         }
@@ -137,7 +138,8 @@ class StreamOnRedisTest {
         open(null);
         open(null);
 
-        MockHttpServletRequestBuilder fourth = get("/api/v1/notifications/stream").principal(alice);
+        MockHttpServletRequestBuilder fourth =
+                get("/api/v1/notifications/stream").principal(alice);
         assertThatThrownBy(() -> mvc.perform(fourth)).hasRootCauseMessage("stream.too-many-connections");
         assertThat(streams.openConnections()).isEqualTo(3);
     }
