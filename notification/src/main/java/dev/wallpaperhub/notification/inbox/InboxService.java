@@ -41,6 +41,13 @@ public class InboxService {
         }
     }
 
+    /** What a client missed after the entry {@code lastEventId} (see {@link InboxStore#since}), oldest first, ready to send. */
+    public List<NotificationResponse> since(String userId, String lastEventId, int limit) {
+        return store.since(userId, lastEventId, limit).stream()
+                .map(NotificationResponse::of)
+                .toList();
+    }
+
     /** Removes the whole inbox of a user (the user was deleted); the number of entries that were in it. */
     public long deleteAllOf(String userId) {
         return store.deleteAll(userId);

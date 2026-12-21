@@ -36,6 +36,21 @@ public class FakeInboxStore implements InboxStore {
     }
 
     @Override
+    public List<Notification> since(String userId, String afterId, int limit) {
+        List<Notification> mine = page(userId, null, true, 0, Integer.MAX_VALUE).items();
+        int at = -1;
+        for (int i = 0; i < mine.size(); i++) {
+            if (mine.get(i).id().equals(afterId)) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            return mine.subList(Math.max(0, mine.size() - limit), mine.size());
+        }
+        return mine.subList(at + 1, Math.min(mine.size(), at + 1 + limit));
+    }
+
+    @Override
     public long deleteAll(String userId) {
         int before = entries.size();
         entries.removeIf(n -> n.userId().equals(userId));

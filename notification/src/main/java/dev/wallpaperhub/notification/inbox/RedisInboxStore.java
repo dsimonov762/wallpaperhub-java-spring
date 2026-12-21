@@ -3,12 +3,14 @@ package dev.wallpaperhub.notification.inbox;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -121,6 +123,35 @@ public class RedisInboxStore implements InboxStore {
         Long done = redis.execute(
                 MARK_READ, List.of(entryKey(id), unreadKey(userId)), userId, Long.toString(now.toEpochMilli()), id);
         return done != null && done == 1;
+    }
+
+    @Override
+    public List<Notification> since(String userId, String afterId, int limit) {
+        String key = inboxKey(userId);
+        Double afterScore = redis.opsForZSet().score(key, afterId);
+        List<String> ids = new ArrayList<>();
+        if (afterScore == null) {
+            ids.addAll(ids(key, false, 0, (long) limit - 1L));
+            Collections.reverse(ids);
+        } else {
+            var tuples = redis.opsForZSet().rangeByScoreWithScores(key, afterScore, Double.POSITIVE_INFINITY, 0, limit);
+            for (var tuple : tuples == null ? List.<ZSetOperations.TypedTuple<String>>of() : tuples) {
+                String id = tuple.getValue();
+                Double score = tuple.getScore();
+                // entries made in the same millisecond are ordered by id, as in the index
+                if (id != null && score != null && (score > afterScore || id.compareTo(afterId) > 0)) {
+                    ids.add(id);
+                }
+            }
+        }
+        List<Notification> items = new ArrayList<>();
+        for (String id : ids) {
+            Notification found = load(userId, id);
+            if (found != null) {
+                items.add(found);
+            }
+        }
+        return items;
     }
 
     @Override

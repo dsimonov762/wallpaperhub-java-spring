@@ -634,6 +634,32 @@ docker logs wallpaperhub-notification-1 --since 2m 2>&1 | grep "deleted, " | cut
 
 The deletion is `DELETE /api/v1/users/{id}` of account with the user's own token (`/users/me` is `400`). Retry: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, start Redis again 10 s later: the log says `an event of account.user.registered.v1 goes to account.user.registered.v1.retry.1: Redis did not answer for the dedupe of an event`, then `... retry.1 goes to ... retry.2` 5 s later (the Redis was still starting), and 30 s after that `event ...: entry ... (WELCOME) for user ...`; nothing reaches `.dlq`. The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock, `WALLPAPER_MODERATED` for the author; it has not been run by hand with the real notification yet.
 
+### Notification: the push stream (WP-S4 N3a)
+
+Server-Sent Events, with the same stack as above. Two terminals: one holds the stream open, the other makes entries. `-N` switches off the buffering of `curl`.
+
+```
+T=$(.template/scripts/token.sh admin)
+# terminal 1: a non-browser client sends the token itself
+curl -N -H "authorization: Bearer $T" localhost:8104/api/v1/notifications/stream
+# or as a browser does: a one-time ticket (30 s), then ?ticket=
+TICKET=$(curl -s -X POST localhost:8104/api/v1/notifications/stream-tickets -H "authorization: Bearer $T" | jq -r .ticket)
+curl -N "localhost:8104/api/v1/notifications/stream?ticket=$TICKET"      # the same ticket again: 401 stream.ticket-invalid
+# terminal 2: every test notification shows up in terminal 1 as   id: ntf_...  event: notification  data: {...}
+curl -s -X POST localhost:8104/api/v1/admin/notifications/test -H "authorization: Bearer $T" -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"message":"pushed"}' | jq -r .id
+```
+
+A `heartbeat` event (no id, `{"time": ...}`) arrives every 15 s. Replay: note the id of the last entry the client got, close it, make two more entries, reconnect with `curl -N -H "authorization: Bearer $T" -H 'Last-Event-ID: <that id>' ...`: the two come first, oldest first. An id the inbox does not know replays the newest 100.
+
+The limit and the leases, in Redis (the notification instance):
+
+```
+$R ZRANGE conn:$ADMIN 0 -1 WITHSCORES      # one member per open stream, the score is the end of its lease in ms; the key expires after 60 s without a heartbeat
+# a fourth `curl -N` with the token of admin while three are open: 429 stream.too-many-connections
+```
+
+Redis down: `docker stop wallpaperhub-redis-notification-1` while a stream is open: at the next heartbeat (at most 15 s) the client gets `event: error` with a `503 upstream.unavailable` problem and the stream ends; after `docker start` a reconnect with `Last-Event-ID` replays what was missed. The WebSocket (`/notifications/ws`) comes with N3b.
+
 ## The template
 
 | What | Command |

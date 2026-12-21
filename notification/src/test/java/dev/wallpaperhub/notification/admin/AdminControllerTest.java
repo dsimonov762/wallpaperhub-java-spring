@@ -43,6 +43,11 @@ class AdminControllerTest {
         }
 
         @Override
+        public List<Notification> since(String userId, String afterId, int limit) {
+            return List.of();
+        }
+
+        @Override
         public long deleteAll(String userId) {
             return 0;
         }
