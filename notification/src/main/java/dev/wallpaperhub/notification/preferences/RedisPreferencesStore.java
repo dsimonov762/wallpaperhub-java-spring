@@ -48,6 +48,11 @@ public class RedisPreferencesStore implements PreferencesStore {
     }
 
     @Override
+    public boolean delete(String userId) {
+        return Boolean.TRUE.equals(redis.delete(key(userId)));
+    }
+
+    @Override
     public Optional<Preferences> replace(String userId, Preferences p, Long expectedVersion, Instant now) {
         Long version = redis.execute(
                 REPLACE,

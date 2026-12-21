@@ -9,6 +9,9 @@ public interface PreferencesStore {
     /** What the user has stored, or empty while he has never changed anything. */
     Optional<Preferences> find(String userId);
 
+    /** Removes what the user has stored (the user was deleted); {@code true} when there was something. */
+    boolean delete(String userId);
+
     /**
      * Replaces the preferences, and counts the version up.
      *

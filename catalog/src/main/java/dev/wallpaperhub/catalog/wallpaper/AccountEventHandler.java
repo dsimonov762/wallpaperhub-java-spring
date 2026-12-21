@@ -1,12 +1,13 @@
 package dev.wallpaperhub.catalog.wallpaper;
 
-import static dev.wallpaperhub.catalog.wallpaper.EventReader.optionalText;
-import static dev.wallpaperhub.catalog.wallpaper.EventReader.text;
+import static dev.wallpaperhub.platform.kafka.consumer.EventReader.optionalText;
+import static dev.wallpaperhub.platform.kafka.consumer.EventReader.text;
 
 import dev.wallpaperhub.catalog.account.Author;
 import dev.wallpaperhub.platform.kafka.SchemaById;
 import dev.wallpaperhub.platform.kafka.consumer.ConsumedEvents;
 import dev.wallpaperhub.platform.kafka.consumer.EventHandler;
+import dev.wallpaperhub.platform.kafka.consumer.EventReader;
 import dev.wallpaperhub.platform.kafka.consumer.PermanentException;
 import dev.wallpaperhub.platform.kafka.consumer.RetryableException;
 import java.util.function.ToLongFunction;

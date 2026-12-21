@@ -7,10 +7,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /** The inboxes in memory, for the tests of what is built on {@link InboxStore}. */
-class FakeInboxStore implements InboxStore {
+public class FakeInboxStore implements InboxStore {
 
-    final List<Notification> entries = new ArrayList<>();
-    final List<String> frames = new ArrayList<>();
+    public final List<Notification> entries = new ArrayList<>();
+    public final List<String> frames = new ArrayList<>();
 
     @Override
     public void create(Notification notification, String liveFrame) {
@@ -33,6 +33,13 @@ class FakeInboxStore implements InboxStore {
         int from = (int) Math.min((long) page * size, mine.size());
         int to = Math.min(from + size, mine.size());
         return new Slice(List.copyOf(mine.subList(from, to)), mine.size());
+    }
+
+    @Override
+    public long deleteAll(String userId) {
+        int before = entries.size();
+        entries.removeIf(n -> n.userId().equals(userId));
+        return (long) before - entries.size();
     }
 
     @Override
