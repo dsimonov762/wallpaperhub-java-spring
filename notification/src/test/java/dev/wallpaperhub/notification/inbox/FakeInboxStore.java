@@ -39,7 +39,7 @@ public class FakeInboxStore implements InboxStore {
     public long deleteAll(String userId) {
         int before = entries.size();
         entries.removeIf(n -> n.userId().equals(userId));
-        return before - entries.size();
+        return (long) before - entries.size();
     }
 
     @Override

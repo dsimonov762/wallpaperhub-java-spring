@@ -606,17 +606,33 @@ The first lookup in account after a cold start can miss the 300 ms deadline: a t
 
 ### Notification: the entries from events (WP-S4 N2)
 
-With the stack of the section above and `make run SVC=notification` (it needs Kafka and Schema Registry now). Register a user through account and look at what notification made:
+With the stack of the section above and media and catalog as well (`make run` for `SVC=account`, `media`, `catalog` and `notification`; notification needs Kafka and Schema Registry now). One step per event: registration, publication, moderation, rejection, deletion. The helpers are the `n` of the section above, here through a general `api`:
 
 ```
-curl -s -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' -d '{"username":"nina","email":"nina@example.test","password":"Correct-horse-1","displayName":"Nina","locale":"de"}' | jq '{id}'
-NINA=<the id>
-$R ZRANGE inbox:$NINA 0 -1                 # one id: the WELCOME entry, in German
-$R HGETALL notif:<that id>                 # title "Willkommen bei Wallpaper Hub"
-$R TTL dedup:notification:<eventId>        # about 7 days (the event id is in the log line "entry ... for user")
+tok() { if [ "$1" = nina ]; then PASSWORD=Correct-horse-1 .template/scripts/token.sh nina; else .template/scripts/token.sh "$1"; fi; }
+api() { local port=$1 u=$2 m=$3 p=$4; shift 4; curl -s -X "$m" "localhost:$port/api/v1$p" -H "authorization: Bearer $(tok "$u")" "$@"; echo; }
+n() { local u=$1 m=$2 p=$3; shift 3; api 8104 "$u" "$m" "$p" -H 'content-type: application/json' "$@"; }
+inbox() { n "$1" GET '/notifications?size=10' | jq -r '.items[] | "\(.createdAt[0:19])  \(.type)  read=\(.read)  \(.title) | \(.body)"'; }
+REG=$(curl -s -X POST localhost:8101/api/v1/registrations -H 'content-type: application/json' -d '{"username":"nina","email":"nina@example.test","password":"Correct-horse-1","displayName":"Nina","locale":"de"}'); NINA=$(echo "$REG" | jq -r .id)
+sleep 5; inbox nina                                    # WELCOME in German ("Willkommen bei Wallpaper Hub")
+EV=$(docker logs wallpaperhub-notification-1 --since 2m 2>&1 | grep "for user $NINA" | grep -o 'event [0-9a-f-]*' | head -1 | cut -d' ' -f2)
+$R TTL dedup:notification:$EV                          # about 604800 (7 days)
+python3 .template/e2e/fixtures/make_fixtures.py unique /tmp/nina1.png
+AID=$(api 8102 nina POST /media -F purpose=WALLPAPER -F 'file=@/tmp/nina1.png;type=image/png' | jq -r .assetId)   # wait for READY: api 8102 nina GET /media/$AID | jq -r .status
+WID=$(api 8103 nina POST /wallpapers -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d "{\"assetId\":\"$AID\",\"title\":\"Nina Sunrise\",\"tags\":[\"nina\"],\"category\":\"NATURE\"}" | jq -r .id)
+sleep 8; inbox nina                                    # + WALLPAPER_PUBLISHED (data.wallpaperId)
+api 8103 mod POST /wallpapers/$WID/moderation -H 'content-type: application/json' -d '{"decision":"REMOVED","reason":"copyright complaint"}' | jq -r .status
+sleep 6; inbox nina                                    # + WALLPAPER_MODERATED (data: decision REMOVED, wallpaperId)
+cp .template/e2e/fixtures/tiny-100x100.png /tmp/tiny1.png
+api 8102 nina POST /media -F purpose=WALLPAPER -F 'file=@/tmp/tiny1.png;type=image/png' | jq -r .assetId
+sleep 6; inbox nina                                    # + ASSET_REJECTED with the text of the reason TOO_SMALL (a second rejection needs another file: echo 2 >> /tmp/tiny2.png)
+n nina PUT /notification-preferences -H 'If-Match: "0"' -d '{"locale":"es","channels":{"email":true,"inApp":true},"digest":{"enabled":true}}' -o /dev/null -w '%{http_code}\n'   # what the user stored wins: the next entry is Spanish
+n nina PUT /notification-preferences -H 'If-Match: "1"' -d '{"locale":"es","channels":{"email":true,"inApp":false},"digest":{"enabled":true}}' -o /dev/null -w '%{http_code}\n'  # inApp off: no entry; the log says "switched the in-app channel off, no entry"
+api 8101 nina DELETE /users/$NINA -o /dev/null -w '%{http_code}\n'    # 204; about 8 s later $R EXISTS inbox:$NINA inbox:unread:$NINA prefs:$NINA is 0
+docker logs wallpaperhub-notification-1 --since 2m 2>&1 | grep "deleted, " | cut -c1-230   # "event ...: user ... deleted, 5 entries removed, preferences: true"
 ```
 
-The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock: `WALLPAPER_MODERATED` for the author. Retry and DLQ: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), publish a wallpaper or register a user, start Redis again: the event arrives through `<topic>.retry.1` (5 s) or `.retry.2` (30 s). Deleting the user (`DELETE /users/me` with his token) removes `inbox:$NINA`, `inbox:unread:$NINA` and `prefs:$NINA`.
+The deletion is `DELETE /api/v1/users/{id}` of account with the user's own token (`/users/me` is `400`). Retry: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, start Redis again 10 s later: the log says `an event of account.user.registered.v1 goes to account.user.registered.v1.retry.1: Redis did not answer for the dedupe of an event`, then `... retry.1 goes to ... retry.2` 5 s later (the Redis was still starting), and 30 s after that `event ...: entry ... (WELCOME) for user ...`; nothing reaches `.dlq`. The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock, `WALLPAPER_MODERATED` for the author; it has not been run by hand with the real notification yet.
 
 ## The template
 
