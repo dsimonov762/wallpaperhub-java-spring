@@ -105,7 +105,13 @@ public class NotificationStreams {
         return connection.emitter;
     }
 
-    /** Ends every connection of this instance (the application stops); the clients reconnect to another instance. */
+    /** The application stops: ends every connection and the scheduler of the heartbeats. */
+    public void close() {
+        closeAll();
+        scheduler.shutdownNow();
+    }
+
+    /** Ends every connection of this instance; the clients reconnect to another instance. */
     public void closeAll() {
         for (Connection connection : List.copyOf(open.values())) {
             connection.emitter.complete();

@@ -50,17 +50,11 @@ class StreamConfiguration {
         return new RedisLiveChannel(container);
     }
 
-    /** Heartbeats of all connections; the daemon threads do not keep the JVM alive. */
-    @Bean(destroyMethod = "shutdownNow")
-    ScheduledExecutorService heartbeatScheduler() {
-        return Executors.newScheduledThreadPool(2, runnable -> {
-            Thread thread = new Thread(runnable, "stream-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
-    }
-
-    @Bean(destroyMethod = "closeAll")
+    /**
+     * The scheduler of the heartbeats is not a bean on purpose: a bean of type {@code Executor} makes Spring Boot leave out its own
+     * {@code applicationTaskExecutor}. It has two daemon threads and ends with the streams.
+     */
+    @Bean(destroyMethod = "close")
     NotificationStreams notificationStreams(
             StreamProperties properties,
             ConnectionLeases leases,
@@ -68,8 +62,12 @@ class StreamConfiguration {
             InboxService inbox,
             JsonMapper mapper,
             Messages messages,
-            Clock clock,
-            ScheduledExecutorService scheduler) {
+            Clock clock) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2, runnable -> {
+            Thread thread = new Thread(runnable, "stream-heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
         return new NotificationStreams(properties, leases, live, inbox, mapper, messages, clock, scheduler);
     }
 }
