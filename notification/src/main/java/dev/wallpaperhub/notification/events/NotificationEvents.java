@@ -151,25 +151,33 @@ final class NotificationEvents implements EventHandler {
 
     private Entry entry(String topic, GenericRecord event) {
         return switch (topic) {
-            case REGISTERED -> new Entry(
-                    text(event, "userId"),
-                    NotificationType.WELCOME,
-                    "welcome",
-                    text(event, "locale"),
-                    null,
-                    null,
-                    Map.of());
-            case PUBLISHED -> new Entry(
-                    text(event, "authorId"),
-                    NotificationType.WALLPAPER_PUBLISHED,
-                    "wallpaper-published",
-                    null,
-                    text(event, "title"),
-                    null,
-                    Map.of("wallpaperId", text(event, "wallpaperId")));
+            case REGISTERED -> welcome(event);
+            case PUBLISHED -> published(event);
             case MODERATED -> moderated(event);
             default -> rejected(event);
         };
+    }
+
+    private Entry welcome(GenericRecord event) {
+        return new Entry(
+                text(event, "userId"),
+                NotificationType.WELCOME,
+                "welcome",
+                text(event, "locale"),
+                null,
+                null,
+                Map.of());
+    }
+
+    private Entry published(GenericRecord event) {
+        return new Entry(
+                text(event, "authorId"),
+                NotificationType.WALLPAPER_PUBLISHED,
+                "wallpaper-published",
+                null,
+                text(event, "title"),
+                null,
+                Map.of("wallpaperId", text(event, "wallpaperId")));
     }
 
     private Entry moderated(GenericRecord event) {
