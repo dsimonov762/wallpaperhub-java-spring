@@ -24,6 +24,14 @@ public interface InboxStore {
     Slice page(String userId, Boolean unread, boolean ascending, int page, int size);
 
     /**
+     * What the user got after the entry {@code afterId}, oldest first, at most {@code limit}: what an SSE client that reconnects
+     * with {@code Last-Event-ID} missed. Entries of the same millisecond as {@code afterId} have no order in their ids, so they
+     * are all included (one of them may have been delivered before: a client ignores an id it has). An id that the inbox does not know (expired, trimmed, or never there) gives the newest
+     * {@code limit} entries instead, because a gap of unknown size is worse than a few that are sent twice.
+     */
+    List<Notification> since(String userId, String afterId, int limit);
+
+    /**
      * Removes the inbox of a user: every entry in it and both indexes. Doing it again changes nothing.
      *
      * @return how many entries were in the inbox

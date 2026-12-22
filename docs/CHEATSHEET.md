@@ -634,6 +634,79 @@ docker logs wallpaperhub-notification-1 --since 2m 2>&1 | grep "deleted, " | cut
 
 The deletion is `DELETE /api/v1/users/{id}` of account with the user's own token (`/users/me` is `400`). Retry: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, start Redis again 10 s later: the log says `an event of account.user.registered.v1 goes to account.user.registered.v1.retry.1: Redis did not answer for the dedupe of an event`, then `... retry.1 goes to ... retry.2` 5 s later (the Redis was still starting), and 30 s after that `event ...: entry ... (WELCOME) for user ...`; nothing reaches `.dlq`. The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock, `WALLPAPER_MODERATED` for the author; it has not been run by hand with the real notification yet.
 
+### Notification: the push stream (WP-S4 N3a)
+
+Server-Sent Events, with the same stack as above (`BASE`, `R` and `ADMIN` from the block of this section "Notification", and two helpers: a token lives 5 minutes, so every call asks for a new one). Two terminals: one holds the stream open, the other makes entries and checks Redis. `-N` switches off the buffering of `curl`. Paste this in both:
+
+```
+auth() { echo "authorization: Bearer $(.template/scripts/token.sh admin)"; }
+send() { curl -s -X POST $BASE/admin/notifications/test -H "$(auth)" -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d "{\"message\":\"$1\"}" | jq -r .id; }
+```
+
+Tickets and refusals:
+
+```
+curl -i $BASE/notifications/stream                           # 401 unauthorized, WWW-Authenticate: Bearer
+curl -i -X POST $BASE/notifications/stream-tickets           # 401 (a ticket is asked for with the token)
+TICKET=$(curl -s -X POST $BASE/notifications/stream-tickets -H "$(auth)" | jq -r .ticket)   # 201 {ticket, expiresInSeconds: 30}
+curl -i -N --max-time 20 "$BASE/notifications/stream?ticket=$TICKET"   # 200 text/event-stream, Cache-Control: no-cache, X-Accel-Buffering: no; `:connected` at once, a heartbeat after 15 s
+curl -i "$BASE/notifications/stream?ticket=$TICKET"          # 401 stream.ticket-invalid (used)
+OLD=$(curl -s -X POST $BASE/notifications/stream-tickets -H "$(auth)" | jq -r .ticket)
+sleep 31; curl -i "$BASE/notifications/stream?ticket=$OLD"   # 401 stream.ticket-invalid (expired)
+```
+
+Live push, for the right user only (terminal 1 holds the stream, terminal 2 makes entries):
+
+```
+curl -N -H "$(auth)" $BASE/notifications/stream              # terminal 1: a heartbeat (no id, {"time": ...}) every 15 s
+LAST=$(send seen); echo $LAST                                # terminal 2: terminal 1 shows   id: ntf_...  event: notification  data: {...}
+curl -s -X POST $BASE/admin/notifications/test -H "$(auth)" -H 'content-type: application/json' -d "{\"userId\":\"$ALICE\",\"message\":\"for alice\"}" | jq .id   # 201, and nothing shows in terminal 1 (a 503 once is account's cold start: repeat)
+```
+
+The `createdAt` of an entry is the same on the live frame and in a replay (milliseconds). Replay: close terminal 1 (Ctrl-C), make two more entries, ask for what came after `$LAST`:
+
+```
+send missed-1; send missed-2
+curl -N --max-time 5 -H "$(auth)" -H "Last-Event-ID: $LAST" $BASE/notifications/stream   # missed-1, then missed-2, oldest first
+curl -N --max-time 5 -H "$(auth)" -H "Last-Event-ID: nope"  $BASE/notifications/stream   # an id the inbox does not know: the newest 100 entries (here all of them), oldest first
+```
+
+The limit and the leases (the notification Redis). Empty `conn:` first, because a stream that a client has left keeps its place for a while (see "a client that has gone"):
+
+```
+$R DEL conn:$ADMIN
+for i in 1 2 3; do curl -sN -H "$(auth)" $BASE/notifications/stream > /tmp/sse$i.log & done; sleep 2
+curl -i --max-time 5 -H "$(auth)" $BASE/notifications/stream    # 429 stream.too-many-connections
+send fan-out; sleep 1; grep -c fan-out /tmp/sse[123].log        # 1 in each file
+$R ZRANGE conn:$ADMIN 0 -1 WITHSCORES; sleep 16
+$R ZRANGE conn:$ADMIN 0 -1 WITHSCORES                           # one member per open stream, the score is the end of its lease in ms: each is about 15000 higher
+```
+
+A client that has gone (the three streams from above are still open): the place must be given back and not taken again. The server notices only when a write fails, which can take up to a minute on Docker Desktop, so watch `MONITOR` (90 s) instead of counting after a fixed wait:
+
+```
+kill $(jobs -p)
+timeout 90 docker exec wallpaperhub-redis-notification-1 redis-cli MONITOR | grep --line-buffered "conn:$ADMIN"
+# every 15 s a ZADD and a PEXPIRE per stream while the writes still succeed, then a ZREM per stream and NOTHING after it
+$R ZCARD conn:$ADMIN                                           # 0 (a ZADD after a ZREM for the same id was the bug of the first version)
+docker logs wallpaperhub-notification-1 2>&1 | grep -cE '"level":"error"|Failure in @ExceptionHandler'   # 0: a client that goes away is no error
+```
+
+Redis down: open a stream, `docker stop wallpaperhub-redis-notification-1`: at the next heartbeat (at most 15 s) the client gets `event: error` with a `503 upstream.unavailable` problem and the stream ends; after `docker start` a new stream works at once and a reconnect with `Last-Event-ID` replays what was missed. A stream that is open while Redis is down only between two heartbeats (stop, `sleep 5`, start) stays open, and an entry made 10 s later arrives on it (the listener container resubscribes by itself).
+
+Shutdown with a stream open: the streams are ended when the context closes, so the container stops at once and gives the places back:
+
+```
+curl -N -H "$(auth)" $BASE/notifications/stream                # terminal 1: ends by itself, back at the prompt
+$R ZCARD conn:$ADMIN                                           # terminal 2: 1
+time docker stop wallpaperhub-notification-1                   # about 1-2 s (not the 10 s of Docker's stop timeout)
+docker inspect -f '{{.State.ExitCode}}' wallpaperhub-notification-1   # 143 (137 means it was killed)
+$R ZCARD conn:$ADMIN                                           # 0
+docker start wallpaperhub-notification-1
+```
+
+The WebSocket (`/notifications/ws`) comes with N3b. Not tried by hand yet: a browser `EventSource` (it cannot send a token, hence the ticket) and the stream through the gateway.
+
 ## The template
 
 | What | Command |

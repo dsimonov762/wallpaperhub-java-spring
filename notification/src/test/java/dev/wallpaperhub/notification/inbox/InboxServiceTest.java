@@ -54,6 +54,21 @@ class InboxServiceTest {
     }
 
     @Test
+    void anEntryIsStampedInMillisecondsSoThatAReplayAndTheLiveFrameAgree() {
+        Instant precise = Fixtures.NOW.plusNanos(123_456_789);
+        InboxService exact = new InboxService(store, JSON, Clock.fixed(precise, ZoneOffset.UTC));
+
+        NotificationResponse added = exact.add(Fixtures.ALICE, NotificationType.TEST, "t", "b", Map.of());
+
+        assertThat(added.createdAt()).isEqualTo(Fixtures.NOW.plusMillis(123));
+        assertThat(JSON.readTree(store.frames.get(0))
+                        .get("data")
+                        .get("createdAt")
+                        .asString())
+                .isEqualTo("2026-12-01T10:00:00.123Z");
+    }
+
+    @Test
     void theStreamsGetAFrameWithTheEntryAsItsData() {
         NotificationResponse added = service.add(Fixtures.ALICE, NotificationType.TEST, "t", "b", Map.of());
 

@@ -27,6 +27,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -216,6 +217,16 @@ public class ProblemExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Map<String, Object>> denied(AccessDeniedException e, HttpServletRequest request) {
         return respond(request, 403, "forbidden", null, Map.of(), List.of());
+    }
+
+    /**
+     * The client went away while an asynchronous response was open (a closed tab on an event stream): nothing can be
+     * written to it any more, and it is no error of the service.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    ResponseEntity<Void> clientGone(AsyncRequestNotUsableException e, HttpServletRequest request) {
+        LOG.debug("{} {}: the client is gone", request.getMethod(), request.getRequestURI());
+        return null;
     }
 
     /**

@@ -185,4 +185,68 @@ class RedisInboxStoreTest {
 
         assertThat(store.deleteAll(Fixtures.ALICE)).isZero();
     }
+
+    private List<String> sinceIds(String userId, String afterId, int limit) {
+        return store.since(userId, afterId, limit).stream()
+                .map(Notification::id)
+                .toList();
+    }
+
+    @Test
+    void sinceGivesWhatCameAfterTheEntryOldestFirst() {
+        for (int n = 1; n <= 4; n++) {
+            store.create(entry(n, Fixtures.ALICE), "{}");
+        }
+
+        List<String> missed = sinceIds(Fixtures.ALICE, Fixtures.id(2), 10);
+
+        assertThat(missed).containsExactly(Fixtures.id(3), Fixtures.id(4));
+    }
+
+    @Test
+    void sinceTheNewestEntryIsNothing() {
+        store.create(entry(1, Fixtures.ALICE), "{}");
+
+        assertThat(sinceIds(Fixtures.ALICE, Fixtures.id(1), 10)).isEmpty();
+    }
+
+    @Test
+    void sinceIsCutAtTheLimit() {
+        for (int n = 1; n <= 4; n++) {
+            store.create(entry(n, Fixtures.ALICE), "{}");
+        }
+
+        assertThat(sinceIds(Fixtures.ALICE, Fixtures.id(1), 2)).containsExactly(Fixtures.id(2), Fixtures.id(3));
+    }
+
+    @Test
+    void sinceAnIdThatIsNotThereGivesTheNewestOnesOldestFirst() {
+        for (int n = 1; n <= 4; n++) {
+            store.create(entry(n, Fixtures.ALICE), "{}");
+        }
+
+        List<String> newest = sinceIds(Fixtures.ALICE, "ntf_gone", 3);
+
+        assertThat(newest).containsExactly(Fixtures.id(2), Fixtures.id(3), Fixtures.id(4));
+    }
+
+    @Test
+    void sinceSendsEveryEntryOfTheSameMillisecondAgainButNotTheOneItIsAfter() {
+        Instant at = Fixtures.NOW;
+        for (int n = 1; n <= 3; n++) {
+            Notification same = new Notification(
+                    Fixtures.id(n), Fixtures.ALICE, NotificationType.TEST, "t", "b", Map.of(), false, null, at);
+            store.create(same, "{}");
+        }
+
+        assertThat(sinceIds(Fixtures.ALICE, Fixtures.id(2), 10)).containsExactly(Fixtures.id(1), Fixtures.id(3));
+    }
+
+    @Test
+    void sinceNeverShowsTheEntriesOfAnotherUser() {
+        store.create(entry(1, Fixtures.ALICE), "{}");
+        store.create(entry(2, Fixtures.BOB), "{}");
+
+        assertThat(sinceIds(Fixtures.ALICE, "ntf_gone", 10)).containsExactly(Fixtures.id(1));
+    }
 }
