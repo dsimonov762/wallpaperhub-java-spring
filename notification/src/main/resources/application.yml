@@ -33,6 +33,22 @@ notification:
     first-retry-delay: 5s            # .retry.1
     second-retry-delay: 30s          # .retry.2, then .dlq
     dedup-ttl: 7d                    # dedup:notification:{eventId}
+  mail:                              # the e-mail channel: a Redis queue and a worker that hands the mails to an SMTP server (Mailpit locally)
+    enabled: true                    # false: no mail is made or sent; the inbox is not affected
+    provider: ${MAIL_PROVIDER}       # smtp (an HTTP API of a provider and the failover come with N4b)
+    from: ${MAIL_FROM}
+    smtp:
+      host: ${SMTP_HOST}
+      port: ${SMTP_PORT}
+      username: ${SMTP_USERNAME:}    # empty: no login (Mailpit accepts any); else login with STARTTLS
+      password: ${SMTP_PASSWORD:}    # never logged
+      connect-timeout: 2s
+      timeout: 5s
+    poll-interval: 500ms             # how often the worker looks for due jobs
+    batch: 10
+    lease: 60s                       # a taken job comes back after this if its worker died
+    max-attempts: 5                  # then queue:email:dead
+    retry-delay: 10s                 # before the second try; doubles with each one
   stream:                            # the push channel: SSE (README 4.4)
     heartbeat: 15s                   # a heartbeat event, and the renewal of the lease in conn:{user}
     lease-ttl: 45s                   # a connection that is not renewed stops counting for the limit
