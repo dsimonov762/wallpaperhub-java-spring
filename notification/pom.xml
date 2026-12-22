@@ -26,6 +26,13 @@
       <artifactId>spring-boot-starter-data-redis</artifactId>
     </dependency>
 
+    <!-- the WebSocket flavor of the push channel (/notifications/ws): Spring's own handler API on the Tomcat that spring-boot-starter-webmvc brings;
+         the version is managed by Spring Boot -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-websocket</artifactId>
+    </dependency>
+
     <!-- the gRPC client of contracts/proto/account (AccountService.GetUser): the same as in catalog, the stubs are generated in this module; Spring Boot
          manages the versions (grpc-java and protobuf-java) -->
     <dependency>

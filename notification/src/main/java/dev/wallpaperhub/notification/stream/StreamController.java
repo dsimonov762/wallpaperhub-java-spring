@@ -4,10 +4,8 @@ import dev.wallpaperhub.notification.security.Caller;
 import dev.wallpaperhub.platform.problem.AppException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,13 +65,6 @@ class StreamController {
     }
 
     private String caller(Authentication authentication, String ticket) {
-        if (authentication != null && !(authentication instanceof AnonymousAuthenticationToken)) {
-            return Caller.id(authentication);
-        }
-        if (ticket == null) {
-            throw new AppException(401, "unauthorized", null, Map.of());
-        }
-        return tickets.redeem(ticket)
-                .orElseThrow(() -> new AppException(401, "unauthorized", "stream.ticket-invalid", Map.of()));
+        return StreamCaller.resolve(tickets, authentication, ticket);
     }
 }

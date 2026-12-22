@@ -705,7 +705,28 @@ $R ZCARD conn:$ADMIN                                           # 0
 docker start wallpaperhub-notification-1
 ```
 
-The WebSocket (`/notifications/ws`) comes with N3b. Not tried by hand yet: a browser `EventSource` (it cannot send a token, hence the ticket) and the stream through the gateway.
+### WebSocket (N3b)
+
+Same ticket, same limit of three (SSE and WebSocket count together), same frames as JSON text. `websocat` is the simplest client (`cargo install websocat`, or the release binary); with Node, `npx wscat` does the same.
+
+```
+TICKET=$(curl -s -X POST -H "$(auth)" $BASE/notifications/stream-tickets | jq -r .ticket)
+websocat "ws://$BASE/notifications/ws?ticket=$TICKET"         # terminal 1: a heartbeat frame every 15 s
+websocat -H "$(auth)" "ws://$BASE/notifications/ws"           # the same with the access token instead of a ticket
+curl -s -X POST -H "$(auth)" -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" $BASE/admin/notifications/test -d '{"message":"Hello"}'   # terminal 2: a frame {"event":"notification","id":...,"data":{...}} in terminal 1
+$R ZCARD conn:$ADMIN                                           # one place per open socket
+```
+
+Refusals come as an HTTP answer before the upgrade (so `curl` shows them, not `websocat`'s close code):
+
+```
+curl -si -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/notifications/ws"                   # 401 + WWW-Authenticate
+curl -si -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/notifications/ws?ticket=nope"      # 401 stream.ticket-invalid
+```
+
+A fourth connection (any mix of SSE and WebSocket) is `429 stream.too-many-connections`. Redis down: at the next heartbeat the client gets an `error` frame (`503 upstream.unavailable`) and the close code 1011; `docker stop wallpaperhub-notification-1` closes the sockets with 1001 at once and `ZCARD conn:$ADMIN` goes to 0. There is no replay: after a reconnect call `GET /notifications`.
+
+Not tried by hand yet: a browser `EventSource` (it cannot send a token, hence the ticket), a browser `WebSocket`, and the stream or the socket through the gateway.
 
 ## The template
 
