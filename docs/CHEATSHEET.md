@@ -748,9 +748,21 @@ $R LLEN queue:email:dead                                        # 0
 
 Moderation with a reason (`POST /wallpapers/{id}/moderation`, `{"decision":"REJECTED","reason":"not a wallpaper"}`): the mail has the line `Reason: not a wallpaper` before the signature, the inbox entry has not.
 
-Mailpit down: `docker stop wallpaperhub-mailpit-1`, make an event (register or publish), `$R ZCARD queue:email:due` shows the job, the log of notification has `mail eml_... failed (attempt 1: ...), again in 10 s`, then 20 s, 40 s, 80 s; `docker start wallpaperhub-mailpit-1` before the fifth and the mail arrives once. After the fifth failure the job is in `$R LRANGE queue:email:dead 0 -1` (with the address and text: it is the primary database) and the log has `is given up`.
+Mailpit down: `docker stop wallpaperhub-mailpit-1`, make an event (register or publish), `$R ZCARD queue:email:due` shows the job between two tries (during a try it is in `queue:email:processing`), the log of notification has `mail eml_... failed (attempt 1: ...), again in 10 s`, then 20 s, 40 s, 80 s; `docker start wallpaperhub-mailpit-1` before the fifth and the mail arrives once. After the fifth failure the job is in `$R LRANGE queue:email:dead 0 -1` (with the address and text: it is the primary database) and the log has `is given up`.
 
 An address that is no address (set one in account by hand, for example in Postgres) is dead-lettered at once with `the mail cannot be built`.
+
+A recipient that the server refuses (given up at the first attempt): swap Mailpit for one in chaos mode under the same name, and switch back afterwards. Wait 35 s after the swap, the JVM caches the address of `mailpit`.
+
+```bash
+NET=$(docker inspect wallpaperhub-mailpit-1 -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')
+docker stop wallpaperhub-mailpit-1
+docker run -d --rm --name mailpit-chaos --network $NET --network-alias mailpit -p 127.0.0.1:8025:8025 -e MP_ENABLE_CHAOS=true axllent/mailpit:v1.33.1
+sleep 35
+curl -s -X PUT localhost:8025/api/v1/chaos -H 'content-type: application/json' -d '{"Recipient":{"ErrorCode":550,"Probability":100}}'
+# make an event (register a user): the log has "is given up (attempt 1: ...)", $R LLEN queue:email:dead grows by one
+docker stop mailpit-chaos; docker start wallpaperhub-mailpit-1
+```
 
 Not tried by hand yet: the three languages in a mail client (Mailpit shows the text), a login to a real SMTP server (`SMTP_USERNAME`, `SMTP_PASSWORD`), and several instances taking jobs from the same queue.
 
