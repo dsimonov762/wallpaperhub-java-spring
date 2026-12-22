@@ -1,8 +1,8 @@
 package dev.wallpaperhub.notification.stream;
 
 import dev.wallpaperhub.platform.problem.AppException;
-import dev.wallpaperhub.platform.problem.Language;
 import dev.wallpaperhub.platform.problem.Problems;
+import dev.wallpaperhub.platform.web.Language;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
