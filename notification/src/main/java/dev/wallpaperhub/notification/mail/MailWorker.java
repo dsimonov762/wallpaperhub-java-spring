@@ -61,8 +61,10 @@ public final class MailWorker implements AutoCloseable {
         try {
             queue.done(job);
         } catch (RuntimeException e) {
-            // sent, but not marked: after the lease the job is taken again and the mail goes out twice; better than lost
-            LOG.warn("mail {} was sent but could not be marked: {}", job.id(), e.getClass().getSimpleName());
+            // sent, but not marked: after the lease the job is taken again and the mail goes out twice
+            // (better than lost)
+            String kind = e.getClass().getSimpleName();
+            LOG.warn("mail {} was sent but could not be marked: {}", job.id(), kind);
             return;
         }
         LOG.info("mail {} sent for user {} (attempt {})", job.id(), job.userId(), job.attempt());
@@ -81,7 +83,8 @@ public final class MailWorker implements AutoCloseable {
                 LOG.error("mail {} for user {} is given up (attempt {}: {})", id, job.userId(), attempt, why);
             }
         } catch (RuntimeException e) {
-            LOG.warn("the verdict on mail {} could not be stored: {}", job.id(), e.getClass().getSimpleName());
+            String kind = e.getClass().getSimpleName();
+            LOG.warn("the verdict on mail {} could not be stored: {}", job.id(), kind);
         }
     }
 

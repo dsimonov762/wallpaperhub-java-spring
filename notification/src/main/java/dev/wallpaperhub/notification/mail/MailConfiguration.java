@@ -49,9 +49,11 @@ class MailConfiguration {
         sender.setProtocol("smtp");
         sender.setDefaultEncoding("UTF-8");
         Properties mail = sender.getJavaMailProperties();
-        mail.setProperty("mail.smtp.connectiontimeout", Long.toString(smtp.connectTimeout().toMillis()));
-        mail.setProperty("mail.smtp.timeout", Long.toString(smtp.timeout().toMillis()));
-        mail.setProperty("mail.smtp.writetimeout", Long.toString(smtp.timeout().toMillis()));
+        long connect = smtp.connectTimeout().toMillis();
+        long timeout = smtp.timeout().toMillis();
+        mail.setProperty("mail.smtp.connectiontimeout", Long.toString(connect));
+        mail.setProperty("mail.smtp.timeout", Long.toString(timeout));
+        mail.setProperty("mail.smtp.writetimeout", Long.toString(timeout));
         if (!smtp.username().isBlank()) {
             sender.setUsername(smtp.username());
             sender.setPassword(smtp.password());

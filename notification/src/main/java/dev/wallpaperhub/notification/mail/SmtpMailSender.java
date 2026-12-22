@@ -38,8 +38,8 @@ public final class SmtpMailSender implements MailSender {
         try {
             sender.send(message);
         } catch (MailException e) {
-            String why = "the SMTP server did not take the mail: " + e.getClass().getSimpleName();
-            throw new MailFailure(why, !refused(e), e);
+            String kind = e.getClass().getSimpleName();
+            throw new MailFailure("the SMTP server did not take the mail: " + kind, !refused(e), e);
         }
     }
 

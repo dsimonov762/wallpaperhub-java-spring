@@ -135,8 +135,8 @@ final class NotificationEvents implements EventHandler {
             LOG.info("event {}: account does not know user {}, no entry", eventId, entry.userId());
             return;
         }
-        // The mail first: its job id comes from the event, so a retry of the event (the inbox failed) queues no second one;
-        // the entry is the last thing that can fail, and a retry that finds it missing makes it.
+        // The mail first: its job id comes from the event, so a retry of the event (the inbox failed)
+        // queues no second one; the entry is the last thing that can fail, and a retry makes it.
         if (recipient.email()) {
             enqueueMail(eventId, entry, recipient);
         }

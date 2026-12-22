@@ -130,8 +130,8 @@ class RedisMailQueueTest {
         List<String> dead = redis.opsForList().range(RedisMailQueue.DEAD, 0, -1);
         assertThat(dead).hasSize(1);
         assertThat(dead.get(0)).contains("eml_1").contains("refused");
-        Long ttl = redis.getExpire(RedisMailQueue.DEAD);
-        assertThat(ttl).isBetween(Duration.ofDays(29).toSeconds(), Duration.ofDays(30).toSeconds());
+        long month = 30L * 24 * 3600;
+        assertThat(redis.getExpire(RedisMailQueue.DEAD)).isBetween(month - 100, month);
     }
 
     @Test
@@ -158,7 +158,9 @@ class RedisMailQueueTest {
     void theJobAndTheMarkerExpireAfterSevenDays() {
         queue.enqueue(job("eml_1"));
 
-        assertThat(redis.getExpire(RedisMailQueue.JOB + "eml_1")).isBetween(604_000L, 604_800L);
-        assertThat(redis.getExpire(RedisMailQueue.SEEN + "eml_1")).isBetween(604_000L, 604_800L);
+        Long job = redis.getExpire(RedisMailQueue.JOB + "eml_1");
+        Long seen = redis.getExpire(RedisMailQueue.SEEN + "eml_1");
+        assertThat(job).isBetween(604_000L, 604_800L);
+        assertThat(seen).isBetween(604_000L, 604_800L);
     }
 }

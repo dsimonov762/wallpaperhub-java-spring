@@ -13,8 +13,8 @@ class MailComposerTest {
     private final Messages messages = Messages.load(JsonMapper.builder().build());
     private final MailComposer composer = new MailComposer(messages);
 
-    private MailJob compose(String locale, String key, Map<String, Object> args, String reasonLine) {
-        return composer.compose("eml_1", "u1", "alice@example.org", locale, key, args, "Alice", reasonLine);
+    private MailJob compose(String locale, String key, Map<String, Object> args, String reason) {
+        return composer.compose("eml_1", "u1", "alice@example.org", locale, key, args, "Alice", reason);
     }
 
     private String text(String locale, String key, Map<String, Object> args) {
@@ -39,7 +39,9 @@ class MailComposerTest {
     void theSubjectCanUseTheNameOfTheUser() {
         MailJob job = compose("en", "welcome", Map.of(), null);
 
-        assertThat(job.subject()).isEqualTo(text("en", "notification.welcome.email-subject", Map.of("name", "Alice")));
+        Map<String, Object> args = Map.of("name", "Alice");
+        String expected = text("en", "notification.welcome.email-subject", args);
+        assertThat(job.subject()).isEqualTo(expected);
         assertThat(job.subject()).contains("Alice");
     }
 
@@ -47,29 +49,34 @@ class MailComposerTest {
     void theLanguageOfTheRecipientIsUsed() {
         MailJob job = compose("de", "wallpaper-published", Map.of("title", "Misty Peaks"), null);
 
+        String key = "notification.wallpaper-published.email-subject";
         Map<String, Object> args = Map.of("title", "Misty Peaks");
-        assertThat(job.subject()).isEqualTo(text("de", "notification.wallpaper-published.email-subject", args));
-        assertThat(job.subject()).isNotEqualTo(text("en", "notification.wallpaper-published.email-subject", args));
+        assertThat(job.subject()).isEqualTo(text("de", key, args));
+        assertThat(job.subject()).isNotEqualTo(text("en", key, args));
         assertThat(job.body()).contains("Misty Peaks");
     }
 
     @Test
     void aModerationReasonIsAddedAfterTheBodyAndBeforeTheSignature() {
-        MailJob job = compose("en", "wallpaper-moderated.REJECTED", Map.of("title", "Misty Peaks"), "not a wallpaper");
+        Map<String, Object> args = Map.of("title", "Misty Peaks");
+        MailJob job = compose("en", "wallpaper-moderated.REJECTED", args, "not a wallpaper");
 
-        String line = text("en", "notification.wallpaper-moderated.reason-line", Map.of("reason", "not a wallpaper"));
+        String reasonKey = "notification.wallpaper-moderated.reason-line";
+        String line = text("en", reasonKey, Map.of("reason", "not a wallpaper"));
+        String signature = text("en", "email.signature", Map.of());
         assertThat(line).contains("not a wallpaper");
-        assertThat(job.body()).contains("\n\n" + line + "\n\n" + text("en", "email.signature", Map.of()));
+        assertThat(job.body()).contains("\n\n" + line + "\n\n" + signature);
     }
 
     @Test
     void noReasonAndABlankReasonMakeNoLine() {
         String line = text("en", "notification.wallpaper-moderated.reason-line", Map.of("reason", ""));
+        Map<String, Object> args = Map.of("title", "T");
 
-        assertThat(compose("en", "wallpaper-moderated.APPROVED", Map.of("title", "T"), null).body())
-                .doesNotContain(line);
-        assertThat(compose("en", "wallpaper-moderated.APPROVED", Map.of("title", "T"), "  ").body())
-                .doesNotContain(line);
+        String withNull = compose("en", "wallpaper-moderated.APPROVED", args, null).body();
+        String withBlank = compose("en", "wallpaper-moderated.APPROVED", args, "  ").body();
+        assertThat(withNull).doesNotContain(line);
+        assertThat(withBlank).doesNotContain(line);
     }
 
     @Test
@@ -84,7 +91,8 @@ class MailComposerTest {
 
     @Test
     void aWordThatLooksLikeAPlaceholderInATitleIsLeftAlone() {
-        MailJob job = compose("en", "wallpaper-published", Map.of("title", "{name} {{x}}"), null);
+        Map<String, Object> args = Map.of("title", "{name} {{x}}");
+        MailJob job = compose("en", "wallpaper-published", args, null);
 
         assertThat(job.subject()).contains("{name} {{x}}");
     }

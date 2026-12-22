@@ -26,6 +26,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 class SmtpMailSenderTest {
 
     private static final String FROM = "no-reply@wallpaperhub.local";
+    private static final String SUBJECT = "Your wallpaper “Misty” is published";
+    private static final String BODY = "Hi Alice,\n\nBody ü";
 
     private JavaMailSender javaMail;
     private SmtpMailSender sender;
@@ -33,12 +35,22 @@ class SmtpMailSenderTest {
     @BeforeEach
     void setUp() {
         javaMail = mock(JavaMailSender.class);
-        when(javaMail.createMimeMessage()).thenAnswer(call -> new MimeMessage(Session.getInstance(new Properties())));
+        Session session = Session.getInstance(new Properties());
+        when(javaMail.createMimeMessage()).thenAnswer(call -> new MimeMessage(session));
         sender = new SmtpMailSender(javaMail, FROM);
     }
 
     private static MailJob job(String to) {
-        return new MailJob("eml_1", "u1", to, "Your wallpaper “Misty” is published", "Hi Alice,\n\nBody ü", 1);
+        return new MailJob("eml_1", "u1", to, SUBJECT, BODY, 1);
+    }
+
+    private void sendFails(RuntimeException failure) {
+        doThrow(failure).when(javaMail).send(any(MimeMessage.class));
+    }
+
+    private static boolean retryableFailure(Throwable thrown) {
+        assertThat(thrown).isInstanceOf(MailFailure.class);
+        return ((MailFailure) thrown).retryable();
     }
 
     @Test
@@ -48,54 +60,62 @@ class SmtpMailSenderTest {
         ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
         verify(javaMail).send(sent.capture());
         MimeMessage message = sent.getValue();
+        Address[] recipients = message.getAllRecipients();
         assertThat(message.getFrom()).extracting(Address::toString).containsExactly(FROM);
-        assertThat(message.getAllRecipients()).extracting(Address::toString).containsExactly("alice@example.org");
-        assertThat(message.getSubject()).isEqualTo("Your wallpaper “Misty” is published");
-        assertThat(message.getContent()).isEqualTo("Hi Alice,\n\nBody ü");
+        assertThat(recipients).extracting(Address::toString).containsExactly("alice@example.org");
+        assertThat(message.getSubject()).isEqualTo(SUBJECT);
+        assertThat(message.getContent()).isEqualTo(BODY);
         assertThat(message.getContentType()).startsWith("text/plain");
         assertThat(message.getHeader("Auto-Submitted")).containsExactly("auto-generated");
     }
 
     @Test
     void anAddressThatIsNoAddressIsRefusedForGoodAndNothingIsSent() {
-        assertThatThrownBy(() -> sender.send(job("alice smith@example.org")))
-                .isInstanceOfSatisfying(MailFailure.class, e -> assertThat(e.retryable()).isFalse());
+        Throwable thrown = catchFailure(job("alice smith@example.org"));
 
+        assertThat(retryableFailure(thrown)).isFalse();
         verify(javaMail, never()).send(any(MimeMessage.class));
     }
 
     @Test
     void aServerThatDoesNotAnswerIsWorthATryLater() {
-        doThrow(new MailSendException("connection refused")).when(javaMail).send(any(MimeMessage.class));
+        sendFails(new MailSendException("connection refused"));
 
-        assertThatThrownBy(() -> sender.send(job("alice@example.org")))
-                .isInstanceOfSatisfying(MailFailure.class, e -> assertThat(e.retryable()).isTrue());
+        assertThat(retryableFailure(catchFailure(job("alice@example.org")))).isTrue();
     }
 
     @Test
     void aLoginThatFailsIsWorthATryLater() {
-        doThrow(new MailAuthenticationException("535")).when(javaMail).send(any(MimeMessage.class));
+        sendFails(new MailAuthenticationException("535"));
 
-        assertThatThrownBy(() -> sender.send(job("alice@example.org")))
-                .isInstanceOfSatisfying(MailFailure.class, e -> assertThat(e.retryable()).isTrue());
+        assertThat(retryableFailure(catchFailure(job("alice@example.org")))).isTrue();
     }
 
     @Test
     void aRecipientTheServerRefusesIsRefusedForGood() throws Exception {
+        Address[] none = new Address[0];
         Address[] invalid = {new InternetAddress("alice@example.org")};
-        Exception refused = new SendFailedException("550", null, new Address[0], new Address[0], invalid);
-        doThrow(new MailSendException("refused", refused)).when(javaMail).send(any(MimeMessage.class));
+        Exception refused = new SendFailedException("550", null, none, none, invalid);
+        sendFails(new MailSendException("refused", refused));
 
-        assertThatThrownBy(() -> sender.send(job("alice@example.org")))
-                .isInstanceOfSatisfying(MailFailure.class, e -> assertThat(e.retryable()).isFalse());
+        assertThat(retryableFailure(catchFailure(job("alice@example.org")))).isFalse();
     }
 
     @Test
     void theMessageOfAFailureHasNeitherTheAddressNorTheText() {
-        doThrow(new MailSendException("alice@example.org said no")).when(javaMail).send(any(MimeMessage.class));
+        sendFails(new MailSendException("alice@example.org said no"));
 
         assertThatThrownBy(() -> sender.send(job("alice@example.org")))
                 .hasMessageNotContaining("alice@example.org")
                 .hasMessageNotContaining("Body");
+    }
+
+    private Throwable catchFailure(MailJob job) {
+        try {
+            sender.send(job);
+        } catch (MailFailure failure) {
+            return failure;
+        }
+        throw new AssertionError("the mail was sent");
     }
 }
