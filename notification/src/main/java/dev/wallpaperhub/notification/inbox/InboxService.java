@@ -4,6 +4,7 @@ import dev.wallpaperhub.platform.id.Ulid;
 import dev.wallpaperhub.platform.problem.AppException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -56,7 +57,8 @@ public class InboxService {
     /** Makes an unread entry for the user, and has it pushed to the user's open streams. */
     public NotificationResponse add(
             String userId, NotificationType type, String title, String body, Map<String, String> data) {
-        Instant now = clock.instant();
+        // milliseconds, as Redis keeps them: the live frame and a replay of the entry must say the same time
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
         Notification entry = new Notification(
                 "ntf_" + Ulid.next(now), userId, type, title, body, Map.copyOf(data), false, null, now);
         NotificationResponse response = NotificationResponse.of(entry);

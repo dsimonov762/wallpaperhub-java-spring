@@ -142,6 +142,14 @@ class StreamControllerTest {
     }
 
     @Test
+    void theResponseStartsAtOnceWithAComment() throws Exception {
+        MvcResult result = open(alice, null, null);
+
+        assertThat(content(result)).startsWith(":").contains("connected");
+        assertThat(SseEvents.parse(content(result))).isEmpty();
+    }
+
+    @Test
     void whatIsMeantForAnotherUserDoesNotArrive() throws Exception {
         MvcResult result = open(alice, null, null);
 

@@ -14,6 +14,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,6 +35,14 @@ class ProblemExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(500);
         assertThat(response.getBody().toString()).doesNotContain("secret");
+    }
+
+    @Test
+    void aClientThatIsGoneIsNotAnError() {
+        var response = new ProblemExceptionHandler(problems)
+                .clientGone(new AsyncRequestNotUsableException("the client is gone"), request);
+
+        assertThat(response).isNull();
     }
 
     @Test

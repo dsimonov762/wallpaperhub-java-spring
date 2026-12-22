@@ -150,6 +150,7 @@ public class NotificationStreams {
             emitter.onError(e -> close());
             open.put(id, this);
             subscription = live.subscribe(userId, this::onFrame);
+            greet();
             if (lastEventId != null) {
                 for (NotificationResponse missed : inbox.since(userId, lastEventId, properties.replayLimit())) {
                     synchronized (this) {
@@ -166,6 +167,17 @@ public class NotificationStreams {
             }
             long period = properties.heartbeat().toMillis();
             heartbeat = scheduler.scheduleAtFixedRate(this::beat, period, period, TimeUnit.MILLISECONDS);
+        }
+
+        /** A comment: the response starts with the first write, and a client waits for it to see the stream open. */
+        private void greet() {
+            synchronized (this) {
+                try {
+                    emitter.send(SseEmitter.event().comment("connected"));
+                } catch (IOException | IllegalStateException e) {
+                    close();
+                }
+            }
         }
 
         /** A frame of {@code inbox:live:{user}}, on a thread of the listener container. */
@@ -231,8 +243,13 @@ public class NotificationStreams {
                     String time =
                             clock.instant().truncatedTo(ChronoUnit.SECONDS).toString();
                     send("heartbeat", null, mapper.writeValueAsString(Map.of("time", time)));
+                    if (closed) {
+                        // the write failed and close() gave the place back: renewing would take it again
+                        return;
+                    }
+                    leases.renew(
+                            userId, id, clock.millis(), properties.leaseTtl().toMillis());
                 }
-                leases.renew(userId, id, clock.millis(), properties.leaseTtl().toMillis());
             } catch (RuntimeException e) {
                 fail();
             }

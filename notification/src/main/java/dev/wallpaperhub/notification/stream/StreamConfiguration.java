@@ -8,8 +8,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
@@ -48,6 +50,15 @@ class StreamConfiguration {
     @Bean
     LiveChannel liveChannel(@Qualifier("liveListenerContainer") RedisMessageListenerContainer container) {
         return new RedisLiveChannel(container);
+    }
+
+    /**
+     * Graceful shutdown waits for open requests, and a stream never ends by itself: the streams are completed when the context
+     * starts to close (before that wait), else the container is killed after Docker's grace period with the leases still held.
+     */
+    @Bean
+    ApplicationListener<ContextClosedEvent> endStreamsOnShutdown(NotificationStreams streams) {
+        return event -> streams.closeAll();
     }
 
     /**
