@@ -1,7 +1,6 @@
 package dev.wallpaperhub.notification.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -207,10 +206,15 @@ class NotificationSocketsTest {
     void aFourthPlaceIsRefusedWithTooManyConnections() {
         leases.refuse = true;
 
-        assertThatThrownBy(() -> sockets.reserve(Fixtures.ALICE))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(429);
-                    assertThat(e.code()).isEqualTo("stream.too-many-connections");
-                });
+        AppException refused = null;
+        try {
+            sockets.reserve(Fixtures.ALICE);
+        } catch (AppException e) {
+            refused = e;
+        }
+
+        assertThat(refused).isNotNull();
+        assertThat(refused.status()).isEqualTo(429);
+        assertThat(refused.code()).isEqualTo("stream.too-many-connections");
     }
 }

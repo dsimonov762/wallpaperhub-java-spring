@@ -100,7 +100,8 @@ public class NotificationSockets extends TextWebSocketHandler {
             leases.release(userId, connectionId);
         } catch (RuntimeException e) {
             // Redis is down: the lease runs out by itself
-            LOG.warn("the place of connection {} was not given back: {}", connectionId, e.getClass().getSimpleName());
+            String why = e.getClass().getSimpleName();
+            LOG.warn("the place of connection {} was not given back: {}", connectionId, why);
         }
     }
 
@@ -132,7 +133,8 @@ public class NotificationSockets extends TextWebSocketHandler {
         try {
             connection.start();
         } catch (RuntimeException e) {
-            LOG.warn("socket {} could not be started: {}", connectionId, e.getClass().getSimpleName());
+            String why = e.getClass().getSimpleName();
+            LOG.warn("socket {} could not be started: {}", connectionId, why);
             connection.close(CloseStatus.SERVER_ERROR);
         }
     }
@@ -144,7 +146,8 @@ public class NotificationSockets extends TextWebSocketHandler {
 
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {
-        LOG.debug("socket {}: transport error {}", session.getId(), exception.getClass().getSimpleName());
+        String why = exception.getClass().getSimpleName();
+        LOG.debug("socket {}: transport error {}", session.getId(), why);
         Connection connection = open.get(session.getId());
         if (connection != null) {
             connection.close(null);
