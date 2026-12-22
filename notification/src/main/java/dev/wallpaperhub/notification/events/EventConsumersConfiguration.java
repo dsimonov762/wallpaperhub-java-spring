@@ -2,6 +2,8 @@ package dev.wallpaperhub.notification.events;
 
 import dev.wallpaperhub.notification.account.UserDirectory;
 import dev.wallpaperhub.notification.inbox.InboxService;
+import dev.wallpaperhub.notification.mail.MailComposer;
+import dev.wallpaperhub.notification.mail.MailQueue;
 import dev.wallpaperhub.notification.preferences.PreferencesStore;
 import dev.wallpaperhub.platform.i18n.Messages;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
@@ -39,9 +41,11 @@ class EventConsumersConfiguration {
             PreferencesStore preferences,
             UserDirectory users,
             InboxService inbox,
-            Messages messages) {
+            Messages messages,
+            MailQueue mail,
+            MailComposer composer) {
         Recipients recipients = new Recipients(preferences, users);
-        return new NotificationEvents(schemas, consumed, recipients, inbox, preferences, messages);
+        return new NotificationEvents(schemas, consumed, recipients, inbox, preferences, messages, mail, composer);
     }
 
     /** There are no metrics yet (N5): the lag is not reported anywhere. */

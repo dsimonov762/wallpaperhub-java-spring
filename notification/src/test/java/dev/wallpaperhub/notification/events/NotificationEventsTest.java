@@ -10,10 +10,14 @@ import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.notification.Fixtures;
 import dev.wallpaperhub.notification.account.FakeUserDirectory;
+import dev.wallpaperhub.notification.account.UserInfo;
 import dev.wallpaperhub.notification.inbox.FakeInboxStore;
 import dev.wallpaperhub.notification.inbox.InboxService;
 import dev.wallpaperhub.notification.inbox.Notification;
 import dev.wallpaperhub.notification.inbox.NotificationType;
+import dev.wallpaperhub.notification.mail.FakeMailQueue;
+import dev.wallpaperhub.notification.mail.MailComposer;
+import dev.wallpaperhub.notification.mail.MailJob;
 import dev.wallpaperhub.notification.preferences.FakePreferencesStore;
 import dev.wallpaperhub.notification.preferences.Preferences;
 import dev.wallpaperhub.platform.i18n.Messages;
@@ -50,6 +54,7 @@ class NotificationEventsTest {
     private FakeInboxStore inbox;
     private FakePreferencesStore preferences;
     private FakeUserDirectory users;
+    private FakeMailQueue mail;
     private NotificationEvents handler;
 
     private static int schemaId(String topic) {
@@ -67,13 +72,15 @@ class NotificationEventsTest {
         inbox = new FakeInboxStore();
         preferences = new FakePreferencesStore();
         users = new FakeUserDirectory().with(Fixtures.ALICE, "en");
+        mail = new FakeMailQueue();
         handler = handlerWith(registry());
     }
 
     private NotificationEvents handlerWith(SchemaById schemas) {
         InboxService service = new InboxService(inbox, JsonMapper.builder().build(), Fixtures.clock());
         Recipients recipients = new Recipients(preferences, users);
-        return new NotificationEvents(schemas, consumed, recipients, service, preferences, messages);
+        MailComposer composer = new MailComposer(messages);
+        return new NotificationEvents(schemas, consumed, recipients, service, preferences, messages, mail, composer);
     }
 
     private static byte[] encode(String topic, Map<String, Object> payload) {
@@ -289,7 +296,8 @@ class NotificationEventsTest {
     }
 
     @Test
-    void anAccountThatIsDownDoesNotMatterWhenTheEventNamesTheLanguage() {
+    void anAccountThatIsDownDoesNotMatterWhenTheEventNamesTheLanguageAndNoMailIsWanted() {
+        preferences.stored.put(Fixtures.ALICE, new Preferences("en", false, true, true, 1));
         users.down = true;
 
         handler.handle(NotificationEvents.REGISTERED, registered("en"), null);
@@ -368,5 +376,144 @@ class NotificationEventsTest {
     void aTopicThatNotificationDoesNotConsumeIsPermanent() {
         assertThatThrownBy(() -> handler.handle("account.user.profile-updated.v1", new byte[0], null))
                 .isInstanceOf(PermanentException.class);
+    }
+
+    private MailJob onlyMail() {
+        assertThat(mail.waiting).hasSize(1);
+        return mail.waiting.values().iterator().next();
+    }
+
+    private String nameOfAlice() {
+        return users.users.get(Fixtures.ALICE).displayName();
+    }
+
+    @Test
+    void aRegistrationQueuesAWelcomeMailInTheLanguageOfTheEvent() {
+        handler.handle(NotificationEvents.REGISTERED, registered("de"), null);
+
+        MailJob job = onlyMail();
+        Map<String, Object> args = Map.of("name", nameOfAlice());
+        assertThat(job.id()).isEqualTo("eml_" + EVENT);
+        assertThat(job.userId()).isEqualTo(Fixtures.ALICE);
+        assertThat(job.to()).isEqualTo(users.users.get(Fixtures.ALICE).email());
+        assertThat(job.subject()).isEqualTo(text("de", "notification.welcome.email-subject", args));
+        assertThat(job.body()).startsWith(text("de", "email.greeting", args));
+        assertThat(job.attempt()).isEqualTo(1);
+    }
+
+    @Test
+    void thePublishedMailIsForTheAuthorWithTheTitle() {
+        handler.handle(NotificationEvents.PUBLISHED, published(), null);
+
+        MailJob job = onlyMail();
+        Map<String, Object> args = Map.of("title", "Misty Peaks");
+        assertThat(job.subject()).isEqualTo(text("en", "notification.wallpaper-published.email-subject", args));
+        assertThat(job.body()).contains(text("en", "notification.wallpaper-published.email-body", args));
+    }
+
+    @Test
+    void aModerationMailCarriesTheReasonAndTheEntryDoesNot() {
+        handler.handle(NotificationEvents.MODERATED, moderated("REJECTED"), null);
+
+        String line = text("en", "notification.wallpaper-moderated.reason-line", Map.of("reason", "not a wallpaper"));
+        assertThat(onlyMail().body()).contains(line);
+        assertThat(only().body()).doesNotContain("not a wallpaper");
+    }
+
+    @Test
+    void aRejectedAssetMailHasTheReasonInTheLanguageOfTheUser() {
+        users.with(Fixtures.ALICE, "es");
+
+        handler.handle(NotificationEvents.REJECTED, rejected("TOO_SMALL"), null);
+
+        assertThat(onlyMail().body()).contains(text("es", "media.reject-reason.TOO_SMALL", Map.of()));
+        assertThat(onlyMail().body()).doesNotContain("internal detail");
+    }
+
+    @Test
+    void aUserWhoSwitchedTheMailOffGetsTheEntryAndNoMail() {
+        preferences.stored.put(Fixtures.ALICE, new Preferences("en", false, true, true, 1));
+
+        handler.handle(NotificationEvents.PUBLISHED, published(), null);
+
+        assertThat(mail.waiting).isEmpty();
+        assertThat(inbox.entries).hasSize(1);
+    }
+
+    @Test
+    void aUserWhoSwitchedTheInboxOffGetsTheMailAndNoEntry() {
+        preferences.stored.put(Fixtures.ALICE, new Preferences("en", true, false, true, 1));
+
+        handler.handle(NotificationEvents.PUBLISHED, published(), null);
+
+        assertThat(mail.waiting).hasSize(1);
+        assertThat(inbox.entries).isEmpty();
+    }
+
+    @Test
+    void aUserWhoSwitchedBothOffCostsNoCallToAccount() {
+        preferences.stored.put(Fixtures.ALICE, new Preferences("en", false, false, true, 1));
+        users.down = true;
+
+        handler.handle(NotificationEvents.PUBLISHED, published(), null);
+
+        assertThat(mail.waiting).isEmpty();
+        assertThat(inbox.entries).isEmpty();
+    }
+
+    @Test
+    void theLanguageOfTheMailIsTheOneTheUserChose() {
+        preferences.stored.put(Fixtures.ALICE, new Preferences("es", true, true, true, 1));
+
+        handler.handle(NotificationEvents.REGISTERED, registered("de"), null);
+
+        Map<String, Object> args = Map.of("name", nameOfAlice());
+        assertThat(onlyMail().subject()).isEqualTo(text("es", "notification.welcome.email-subject", args));
+    }
+
+    @Test
+    void aUserWithoutAnAddressGetsTheEntryAndNoMail() {
+        users.users.put(Fixtures.ALICE, new UserInfo(Fixtures.ALICE, "Alice", "", "en"));
+
+        handler.handle(NotificationEvents.PUBLISHED, published(), null);
+
+        assertThat(mail.waiting).isEmpty();
+        assertThat(inbox.entries).hasSize(1);
+    }
+
+    @Test
+    void theJobIdFollowsTheEventIdSoARepeatedEventMakesOneMail() {
+        handler.handle(NotificationEvents.PUBLISHED, published(), "evt-7");
+        handler.handle(NotificationEvents.PUBLISHED, published(), "evt-7");
+
+        assertThat(mail.waiting).containsOnlyKeys("eml_evt-7");
+    }
+
+    @Test
+    void aMailQueueThatDoesNotAnswerIsRetryableAndNoEntryIsMade() {
+        mail.down = true;
+
+        assertThatThrownBy(() -> handler.handle(NotificationEvents.PUBLISHED, published(), null))
+                .isInstanceOf(RetryableException.class);
+
+        verify(consumed).release(EVENT);
+        assertThat(inbox.entries).isEmpty();
+    }
+
+    @Test
+    void anAccountThatIsDownStopsTheWelcomeMailAndIsRetryable() {
+        users.down = true;
+
+        assertThatThrownBy(() -> handler.handle(NotificationEvents.REGISTERED, registered("en"), null))
+                .isInstanceOf(RetryableException.class);
+
+        assertThat(mail.waiting).isEmpty();
+    }
+
+    @Test
+    void aDeletedUserMakesNoMail() {
+        handler.handle(NotificationEvents.DELETED, deleted(Fixtures.ALICE), null);
+
+        assertThat(mail.waiting).isEmpty();
     }
 }

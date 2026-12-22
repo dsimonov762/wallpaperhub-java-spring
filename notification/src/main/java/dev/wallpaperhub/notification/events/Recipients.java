@@ -1,6 +1,7 @@
 package dev.wallpaperhub.notification.events;
 
 import dev.wallpaperhub.notification.account.UserDirectory;
+import dev.wallpaperhub.notification.account.UserInfo;
 import dev.wallpaperhub.notification.preferences.Preferences;
 import dev.wallpaperhub.notification.preferences.PreferencesStore;
 import dev.wallpaperhub.platform.i18n.Messages;
@@ -9,14 +10,19 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * What an event needs to know of its recipient: the language of the text and whether the inbox wants it at all. What the user stored
- * in {@code prefs:{user}} wins; before that the language of the event (the registration carries one), and for an event without one
- * the profile in account.
+ * What an event needs to know of its recipient: the language of the text, whether the inbox wants it and whether the e-mail channel
+ * does. What the user stored in {@code prefs:{user}} wins; before that the language of the event (the registration carries one), and
+ * for an event without one the profile in account. Account is asked only when something needs it: the language, or the address and
+ * the name for an e-mail (a user who switched the e-mail channel off and has a language costs no call).
  */
 class Recipients {
 
-    /** {@code locale} is one of {@link Messages#LANGUAGES}. */
-    record Recipient(String locale, boolean inApp) {}
+    /**
+     * @param locale one of {@link Messages#LANGUAGES}
+     * @param email true when a mail is wanted: the channel is on and {@code user} is known
+     * @param user the profile in account, {@code null} when it was not needed
+     */
+    record Recipient(String locale, boolean inApp, boolean email, UserInfo user) {}
 
     private final PreferencesStore preferences;
     private final UserDirectory users;
@@ -33,14 +39,25 @@ class Recipients {
      */
     Recipient of(String userId, String eventLocale) {
         Optional<Preferences> stored = preferences.find(userId);
-        if (stored.isPresent()) {
-            return new Recipient(language(stored.get().locale()), stored.get().inApp());
+        boolean inApp = stored.map(Preferences::inApp).orElse(true);
+        boolean wantsEmail = stored.map(Preferences::email).orElse(true);
+        String locale = stored.map(Preferences::locale).orElse(eventLocale);
+        UserInfo user = null;
+        if (wantsEmail || locale == null) {
+            user = find(userId);
+            if (user == null) {
+                return null;
+            }
         }
-        if (eventLocale != null) {
-            return new Recipient(language(eventLocale), true);
+        if (locale == null) {
+            locale = user.locale();
         }
+        return new Recipient(language(locale), inApp, wantsEmail, user);
+    }
+
+    private UserInfo find(String userId) {
         try {
-            return new Recipient(language(users.find(userId).locale()), true);
+            return users.find(userId);
         } catch (AppException e) {
             if (e.status() == 404) {
                 return null;

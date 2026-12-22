@@ -1,9 +1,14 @@
 package dev.wallpaperhub.notification.events;
 
+import static dev.wallpaperhub.platform.kafka.consumer.EventReader.optionalText;
 import static dev.wallpaperhub.platform.kafka.consumer.EventReader.text;
 
+import dev.wallpaperhub.notification.account.UserInfo;
 import dev.wallpaperhub.notification.inbox.InboxService;
 import dev.wallpaperhub.notification.inbox.NotificationType;
+import dev.wallpaperhub.notification.mail.MailComposer;
+import dev.wallpaperhub.notification.mail.MailJob;
+import dev.wallpaperhub.notification.mail.MailQueue;
 import dev.wallpaperhub.notification.preferences.PreferencesStore;
 import dev.wallpaperhub.platform.i18n.Messages;
 import dev.wallpaperhub.platform.kafka.SchemaById;
@@ -30,6 +35,9 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code media.asset.rejected.v1}: to the owner, with the reason that belongs to the code.
  * </ul>
  *
+ * Where the recipient wants it, the same event also queues an e-mail ({@link MailQueue}; the job id is {@code eml_} and the event id,
+ * so a retried event makes one mail). The mail is queued before the entry is made: the entry is the last step that can fail.
+ *
  * The fields are read before the event id is claimed, so that a broken event is dead-lettered without a claim that would make its
  * replay a no-op. A user who switched the in-app channel off gets no entry; a user that account does not know any more gets none
  * either. Failures are sorted for the consumer: {@link RetryableException} (the registry, Redis or account failed) and {@link
@@ -51,7 +59,8 @@ final class NotificationEvents implements EventHandler {
 
     /**
      * What an event comes to, read from it: who gets what. {@code eventLocale} is {@code null} when the event names none, {@code
-     * reasonCode} when it has none (it is turned into a text in the language of the recipient).
+     * reasonCode} when it has none (it is turned into a text in the language of the recipient). {@code reasonLine} is the free text
+     * of a moderation decision, which only the e-mail shows (contracts/i18n/README.md), or {@code null}.
      */
     private record Entry(
             String userId,
@@ -60,6 +69,7 @@ final class NotificationEvents implements EventHandler {
             String eventLocale,
             String title,
             String reasonCode,
+            String reasonLine,
             Map<String, String> data) {}
 
     private final EventReader reader;
@@ -67,6 +77,8 @@ final class NotificationEvents implements EventHandler {
     private final InboxService inbox;
     private final PreferencesStore preferences;
     private final Messages messages;
+    private final MailQueue mail;
+    private final MailComposer composer;
 
     NotificationEvents(
             SchemaById schemas,
@@ -74,12 +86,16 @@ final class NotificationEvents implements EventHandler {
             Recipients recipients,
             InboxService inbox,
             PreferencesStore preferences,
-            Messages messages) {
+            Messages messages,
+            MailQueue mail,
+            MailComposer composer) {
         this.reader = new EventReader(schemas, consumed);
         this.recipients = recipients;
         this.inbox = inbox;
         this.preferences = preferences;
         this.messages = messages;
+        this.mail = mail;
+        this.composer = composer;
     }
 
     @Override
@@ -119,22 +135,52 @@ final class NotificationEvents implements EventHandler {
             LOG.info("event {}: account does not know user {}, no entry", eventId, entry.userId());
             return;
         }
+        // The mail first: its job id comes from the event, so a retry of the event (the inbox failed) queues no second one;
+        // the entry is the last thing that can fail, and a retry that finds it missing makes it.
+        if (recipient.email()) {
+            enqueueMail(eventId, entry, recipient);
+        }
         if (!recipient.inApp()) {
             LOG.info("event {}: user {} switched the in-app channel off, no entry", eventId, entry.userId());
             return;
         }
+        Map<String, Object> args = args(entry, recipient.locale());
         String prefix = "notification." + entry.key() + ".inbox-";
+        String title = messages.text(recipient.locale(), prefix + "title", args);
+        String body = messages.text(recipient.locale(), prefix + "body", args);
+        var added = inbox.add(entry.userId(), entry.type(), title, body, entry.data());
+        LOG.info("event {}: entry {} ({}) for user {}", eventId, added.id(), entry.type(), entry.userId());
+    }
+
+    private Map<String, Object> args(Entry entry, String locale) {
         Map<String, Object> args = new LinkedHashMap<>();
         if (entry.title() != null) {
             args.put("title", entry.title());
         }
         if (entry.reasonCode() != null) {
-            args.put("reason", reason(recipient.locale(), entry.reasonCode()));
+            args.put("reason", reason(locale, entry.reasonCode()));
         }
-        String title = messages.text(recipient.locale(), prefix + "title", args);
-        String body = messages.text(recipient.locale(), prefix + "body", args);
-        var added = inbox.add(entry.userId(), entry.type(), title, body, entry.data());
-        LOG.info("event {}: entry {} ({}) for user {}", eventId, added.id(), entry.type(), entry.userId());
+        return args;
+    }
+
+    private void enqueueMail(String eventId, Entry entry, Recipients.Recipient recipient) {
+        UserInfo user = recipient.user();
+        if (user.email() == null || user.email().isBlank()) {
+            LOG.warn("event {}: user {} has no e-mail address, no mail", eventId, entry.userId());
+            return;
+        }
+        MailJob job = composer.compose(
+                "eml_" + eventId,
+                entry.userId(),
+                user.email(),
+                recipient.locale(),
+                entry.key(),
+                args(entry, recipient.locale()),
+                user.displayName(),
+                entry.reasonLine());
+        boolean queued = mail.enqueue(job);
+        String what = queued ? "queued" : "was queued before";
+        LOG.info("event {}: mail {} for user {} {}", eventId, job.id(), entry.userId(), what);
     }
 
     /** The text of {@code media.reject-reason.<code>}; the one of {@code OTHER} for a code that has none. */
@@ -166,6 +212,7 @@ final class NotificationEvents implements EventHandler {
                 text(event, "locale"),
                 null,
                 null,
+                null,
                 Map.of());
     }
 
@@ -176,6 +223,7 @@ final class NotificationEvents implements EventHandler {
                 "wallpaper-published",
                 null,
                 text(event, "title"),
+                null,
                 null,
                 Map.of("wallpaperId", text(event, "wallpaperId")));
     }
@@ -196,6 +244,7 @@ final class NotificationEvents implements EventHandler {
                 null,
                 text(event, "title"),
                 null,
+                optionalText(event, "reason"),
                 data);
     }
 
@@ -207,6 +256,7 @@ final class NotificationEvents implements EventHandler {
                 null,
                 null,
                 text(event, "reasonCode"),
+                null,
                 Map.of("assetId", text(event, "assetId")));
     }
 }

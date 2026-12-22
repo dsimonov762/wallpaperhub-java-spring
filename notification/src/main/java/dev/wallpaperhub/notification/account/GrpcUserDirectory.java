@@ -60,7 +60,8 @@ public class GrpcUserDirectory implements UserDirectory {
                 var timed = stub.withDeadlineAfter(deadlineMillis, TimeUnit.MILLISECONDS);
                 User user = timed.withInterceptors(attach).getUser(request);
                 breaker.success();
-                return new UserInfo(user.getId(), user.getDisplayName(), user.getEmail(), user.getLocale());
+                String name = user.getDisplayName().isBlank() ? user.getUsername() : user.getDisplayName();
+                return new UserInfo(user.getId(), name, user.getEmail(), user.getLocale());
             } catch (StatusRuntimeException e) {
                 last = e;
                 Status.Code code = e.getStatus().getCode();
