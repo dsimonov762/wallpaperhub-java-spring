@@ -724,7 +724,7 @@ curl -si -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Vers
 curl -si -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/notifications/ws?ticket=nope"      # 401 stream.ticket-invalid
 ```
 
-A fourth connection (any mix of SSE and WebSocket) is `429 stream.too-many-connections`. Redis down: at the next heartbeat the client gets an `error` frame (`503 upstream.unavailable`) and the close code 1011; `docker stop wallpaperhub-notification-1` closes the sockets with 1001 at once and `ZCARD conn:$ADMIN` goes to 0. There is no replay: after a reconnect call `GET /notifications`.
+A fourth connection (any mix of SSE and WebSocket) is `429 stream.too-many-connections`. Redis down: at the next heartbeat the client gets an `error` frame (`503 upstream.unavailable`) and the close code 1011; `docker stop wallpaperhub-notification-1` closes the sockets with 1001 at once and `ZCARD conn:$ADMIN` goes to 0. Wait a minute after a Redis outage before that check: places that could not be given back stay until their lease ends. There is no replay: after a reconnect call `GET /notifications`.
 
 Not tried by hand yet: a browser `EventSource` (it cannot send a token, hence the ticket), a browser `WebSocket`, and the stream or the socket through the gateway.
 
