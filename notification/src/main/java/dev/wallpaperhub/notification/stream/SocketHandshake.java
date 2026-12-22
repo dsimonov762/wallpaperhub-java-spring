@@ -62,8 +62,7 @@ public class SocketHandshake implements HandshakeInterceptor {
             return true;
         }
         try {
-            Authentication authentication =
-                    in.getPrincipal() instanceof Authentication known ? known : null;
+            Authentication authentication = in.getPrincipal() instanceof Authentication known ? known : null;
             String userId = StreamCaller.resolve(tickets, authentication, http.getParameter("ticket"));
             String connectionId = sockets.reserve(userId);
             attributes.put(NotificationSockets.USER, userId);
