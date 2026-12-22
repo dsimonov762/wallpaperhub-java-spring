@@ -30,6 +30,8 @@ public record MailProperties(
         @DefaultValue("10s") Duration retryDelay) {
 
     /**
+     * The SMTP server and how long to wait for it.
+     *
      * @param host the server; no default, a missing one fails the start
      * @param username empty: no login (Mailpit); else the login with STARTTLS
      * @param password never logged

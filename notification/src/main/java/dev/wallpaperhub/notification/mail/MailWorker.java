@@ -33,7 +33,8 @@ public final class MailWorker implements AutoCloseable {
     /** Starts the polling; the first look is after one interval. */
     public void start() {
         long every = properties.pollInterval().toMillis();
-        scheduler.scheduleWithFixedDelay(this::tick, every, every, TimeUnit.MILLISECONDS);
+        // tick() never throws, and close() ends the polling: there is nothing to read from the future
+        var _ = scheduler.scheduleWithFixedDelay(this::tick, every, every, TimeUnit.MILLISECONDS);
     }
 
     /** One look at the queue; never throws (a thread of the scheduler that threw would stop for good). */

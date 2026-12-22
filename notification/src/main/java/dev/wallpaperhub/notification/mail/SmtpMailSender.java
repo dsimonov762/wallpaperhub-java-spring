@@ -4,6 +4,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
@@ -43,16 +44,19 @@ public final class SmtpMailSender implements MailSender {
         }
     }
 
-    /** True when the server named an address that it will not accept: trying again cannot change that. */
-    private static boolean refused(Throwable failure) {
-        for (Throwable t = failure; t != null; t = t.getCause()) {
-            if (t instanceof SendFailedException sent && sent.getInvalidAddresses() != null) {
-                if (sent.getInvalidAddresses().length > 0) {
+    /**
+     * True when the server named an address that it will not accept: trying again cannot change that.
+     * {@link JavaMailSender} puts the exception of a mail into {@link MailSendException#getMessageExceptions()},
+     * not into the cause.
+     */
+    private static boolean refused(MailException failure) {
+        if (failure instanceof MailSendException send) {
+            for (Exception each : send.getMessageExceptions()) {
+                if (each instanceof SendFailedException sent
+                        && sent.getInvalidAddresses() != null
+                        && sent.getInvalidAddresses().length > 0) {
                     return true;
                 }
-            }
-            if (t.getCause() == t) {
-                return false;
             }
         }
         return false;

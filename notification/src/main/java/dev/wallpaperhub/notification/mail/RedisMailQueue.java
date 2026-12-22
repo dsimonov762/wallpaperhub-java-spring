@@ -84,7 +84,7 @@ public class RedisMailQueue implements MailQueue {
         if (ids == null || ids.isEmpty()) {
             return jobs;
         }
-        for (String id : ids.split(",")) {
+        for (String id : ids.split(",", -1)) {
             MailJob job = read(id);
             if (job == null) {
                 // the job is gone (it expired, or nobody wrote it): nothing to send, and it must not stay leased

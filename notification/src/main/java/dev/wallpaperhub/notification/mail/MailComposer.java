@@ -22,6 +22,8 @@ public final class MailComposer {
     }
 
     /**
+     * Makes the job for one mail.
+     *
      * @param key the event, as in {@code notification.<key>.email-subject}
      * @param args the arguments of the texts of the event ({@code title}, {@code reason}, ...)
      * @param name how the greeting addresses the user

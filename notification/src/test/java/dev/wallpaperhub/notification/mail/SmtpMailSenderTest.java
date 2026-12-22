@@ -14,6 +14,7 @@ import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,7 +97,8 @@ class SmtpMailSenderTest {
         Address[] none = new Address[0];
         Address[] invalid = {new InternetAddress("alice@example.org")};
         Exception refused = new SendFailedException("550", null, none, none, invalid);
-        sendFails(new MailSendException("refused", refused));
+        // the shape of JavaMailSenderImpl: no cause, the exception of the mail in the map
+        sendFails(new MailSendException(Map.of("mail", refused)));
 
         assertThat(retryableFailure(catchFailure(job("alice@example.org")))).isFalse();
     }
