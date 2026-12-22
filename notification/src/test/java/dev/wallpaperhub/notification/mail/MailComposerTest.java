@@ -73,10 +73,10 @@ class MailComposerTest {
         String line = text("en", "notification.wallpaper-moderated.reason-line", Map.of("reason", ""));
         Map<String, Object> args = Map.of("title", "T");
 
-        String withNull = compose("en", "wallpaper-moderated.APPROVED", args, null).body();
-        String withBlank = compose("en", "wallpaper-moderated.APPROVED", args, "  ").body();
-        assertThat(withNull).doesNotContain(line);
-        assertThat(withBlank).doesNotContain(line);
+        MailJob none = compose("en", "wallpaper-moderated.APPROVED", args, null);
+        MailJob blank = compose("en", "wallpaper-moderated.APPROVED", args, "  ");
+        assertThat(none.body()).doesNotContain(line);
+        assertThat(blank.body()).doesNotContain(line);
     }
 
     @Test
