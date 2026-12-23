@@ -35,7 +35,8 @@ notification:
     dedup-ttl: 7d                    # dedup:notification:{eventId}
   mail:                              # the e-mail channel: a Redis queue and a worker that hands the mails to an SMTP server (Mailpit locally)
     enabled: true                    # false: no mail is made or sent; the inbox is not affected
-    provider: ${MAIL_PROVIDER}       # smtp (an HTTP API of a provider and the failover come with N4b)
+    provider: ${MAIL_PROVIDER}       # the first provider: smtp or http
+    failover-provider: ${MAIL_FAILOVER_PROVIDER:}   # the other one takes over when the first fails; empty: none
     from: ${MAIL_FROM}
     smtp:
       host: ${SMTP_HOST}
@@ -44,6 +45,13 @@ notification:
       password: ${SMTP_PASSWORD:}    # never logged
       connect-timeout: 2s
       timeout: 5s
+    http:                            # the HTTP API of a provider, SendGrid v3 format
+      url: ${MAIL_HTTP_URL:https://api.sendgrid.com/v3/mail/send}
+      api-key: ${MAIL_HTTP_API_KEY:}   # never logged; required when http is used
+      connect-timeout: 2s
+      timeout: 5s
+    breaker-threshold: 5             # failures in a row that stop a provider (when there is a failover)
+    breaker-open-for: 30s
     poll-interval: 500ms             # how often the worker looks for due jobs
     batch: 10
     lease: 60s                       # a taken job comes back after this if its worker died

@@ -766,6 +766,56 @@ docker stop mailpit-chaos; docker start wallpaperhub-mailpit-1
 
 Not tried by hand yet: the three languages in a mail client (Mailpit shows the text), a login to a real SMTP server (`SMTP_USERNAME`, `SMTP_PASSWORD`), and several instances taking jobs from the same queue.
 
+#### E-mail failover (N4b)
+
+There is no real provider, so a small container on the Compose network plays the HTTP API (it prints what it gets and answers `202`, or what the last `PUT /status/<code>` said). The service gets `http` first and Mailpit as the failover from a Compose override; `make run SVC=notification` afterwards restores SMTP only.
+
+```bash
+cat > /tmp/n4b.yml <<'YML'
+services:
+  notification:
+    environment:
+      MAIL_PROVIDER: http
+      MAIL_FAILOVER_PROVIDER: smtp
+      MAIL_HTTP_URL: http://mail-sink:9999/v3/mail/send
+      MAIL_HTTP_API_KEY: test-key
+YML
+C="docker compose --project-directory .template/infra -f .template/infra/docker-compose.yml -f /tmp/n4b.yml --profile infra --profile apps"
+make run SVC=notification COMPOSE="$C"
+
+cat > /tmp/sink.py <<'PY'
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+status = 202
+class H(BaseHTTPRequestHandler):
+    def do_PUT(self):
+        global status
+        status = int(self.path.rsplit('/', 1)[1])
+        self.send_response(204)
+        self.end_headers()
+    def do_POST(self):
+        mail = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        print(status, self.headers['Authorization'], mail['personalizations'][0]['to'][0]['email'], '|', mail['subject'], flush=True)
+        self.send_response(status)
+        if status == 429:
+            self.send_header('Retry-After', '20')
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+HTTPServer(('0.0.0.0', 9999), H).serve_forever()
+PY
+NET=$(docker inspect wallpaperhub-mailpit-1 -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')
+docker run -d --name mail-sink --network $NET --network-alias mail-sink -p 127.0.0.1:9999:9999 python:3.13-alpine python3 -u -c "$(cat /tmp/sink.py)"
+# answer of the fake API: curl -X PUT localhost:9999/status/500   what it got: docker logs mail-sink
+```
+
+1. Register a user: the sink has `202 Bearer test-key <address> | <subject>`, Mailpit has nothing.
+2. Status `500`, register six users: five calls reach the sink, all six mails are in Mailpit, the log has `went out through the fallback provider smtp` and for the sixth `provider http is passed over`. Status `202`, wait 31 s, register: the sink takes it.
+3. Status `429`, `docker stop wallpaperhub-mailpit-1`, register: `again in 20 s`. Status `202`, start Mailpit: `sent ... (attempt 2)` through the sink.
+4. Status `422`, register: given up at attempt 1, `$R LLEN queue:email:dead` grows by one, Mailpit has nothing.
+5. `timeout 90 $C run --rm --no-deps -e MAIL_HTTP_API_KEY= notification` fails with `the http mail provider needs MAIL_HTTP_API_KEY`.
+6. Clean up: `make run SVC=notification; docker rm -f mail-sink`.
+
 ## The template
 
 | What | Command |

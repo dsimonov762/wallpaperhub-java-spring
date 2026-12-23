@@ -9,7 +9,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Takes due jobs from the {@link MailQueue} and hands them to a {@link MailSender}. A mail that fails for a reason that can pass is
- * tried again after {@code retryDelay}, doubled each time, up to {@code maxAttempts}; a mail that fails for good (or the last attempt)
+ * tried again after {@code retryDelay}, doubled each time (or the {@code Retry-After} of the provider, when that is longer), up to
+ * {@code maxAttempts}; a mail that fails for good (or the last attempt)
  * goes to the dead-letter list. Only the id of the job, the attempt and the class of the failure are logged: the address and the text
  * are not.
  */
@@ -53,10 +54,10 @@ public final class MailWorker implements AutoCloseable {
         try {
             sender.send(job);
         } catch (MailFailure failure) {
-            failed(job, failure.retryable(), failure.getMessage());
+            failed(job, failure.retryable(), failure.getMessage(), failure.retryAfter());
             return;
         } catch (RuntimeException e) {
-            failed(job, true, "unexpected " + e.getClass().getSimpleName());
+            failed(job, true, "unexpected " + e.getClass().getSimpleName(), Duration.ZERO);
             return;
         }
         try {
@@ -71,12 +72,13 @@ public final class MailWorker implements AutoCloseable {
         LOG.info("mail {} sent for user {} (attempt {})", job.id(), job.userId(), job.attempt());
     }
 
-    private void failed(MailJob job, boolean retryable, String why) {
+    private void failed(MailJob job, boolean retryable, String why, Duration asked) {
         try {
             String id = job.id();
             int attempt = job.attempt();
             if (retryable && attempt < properties.maxAttempts()) {
                 Duration delay = delay(attempt);
+                delay = asked.compareTo(delay) > 0 ? asked : delay;
                 queue.retry(job, delay);
                 LOG.warn("mail {} failed (attempt {}: {}), again in {} s", id, attempt, why, delay.toSeconds());
             } else {
