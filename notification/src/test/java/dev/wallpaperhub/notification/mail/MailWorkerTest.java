@@ -16,13 +16,17 @@ class MailWorkerTest {
     private static final MailProperties PROPERTIES = new MailProperties(
             true,
             "smtp",
+            "",
             "no-reply@wallpaperhub.local",
             new MailProperties.Smtp("localhost", 1025, "", "", Duration.ofSeconds(2), Duration.ofSeconds(5)),
+            new MailProperties.Http("http://localhost/mail", "key", Duration.ofSeconds(2), Duration.ofSeconds(5)),
             Duration.ofMillis(500),
             10,
             Duration.ofSeconds(60),
             3,
-            Duration.ofSeconds(10));
+            Duration.ofSeconds(10),
+            5,
+            Duration.ofSeconds(30));
 
     private final FakeMailQueue queue = new FakeMailQueue();
     private final List<MailJob> sent = new ArrayList<>();
@@ -65,6 +69,26 @@ class MailWorkerTest {
         assertThat(queue.waiting.get("eml_1").attempt()).isEqualTo(2);
         assertThat(queue.delays.get("eml_1")).isEqualTo(Duration.ofSeconds(10));
         assertThat(queue.dead).isEmpty();
+    }
+
+    @Test
+    void aWaitThatTheProviderAsksForWinsWhenItIsLonger() {
+        queue.enqueue(job("eml_1"));
+        failure = new MailFailure("busy", true, Duration.ofSeconds(90), null);
+
+        worker.tick();
+
+        assertThat(queue.delays.get("eml_1")).isEqualTo(Duration.ofSeconds(90));
+    }
+
+    @Test
+    void aWaitThatTheProviderAsksForLosesWhenTheBackoffIsLonger() {
+        queue.enqueue(job("eml_1"));
+        failure = new MailFailure("busy", true, Duration.ofSeconds(3), null);
+
+        worker.tick();
+
+        assertThat(queue.delays.get("eml_1")).isEqualTo(Duration.ofSeconds(10));
     }
 
     @Test

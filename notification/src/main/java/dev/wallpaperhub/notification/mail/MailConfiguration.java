@@ -1,7 +1,12 @@
 package dev.wallpaperhub.notification.mail;
 
 import dev.wallpaperhub.platform.i18n.Messages;
+import dev.wallpaperhub.platform.resilience.CircuitBreaker;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,13 +40,55 @@ class MailConfiguration {
         return new DisabledMailQueue();
     }
 
-    /** The sender is built here and is no bean: a {@code JavaMailSender} bean would bring Spring Boot's mail health check and settings with it. */
+    /**
+     * The first provider, and the second one behind a circuit breaker each when {@code failover-provider} is set. The providers are
+     * built here and are no beans: a {@code JavaMailSender} bean would bring Spring Boot's mail health check and settings with it.
+     */
     @Bean
     @ConditionalOnProperty(prefix = "notification.mail", name = "enabled", havingValue = "true", matchIfMissing = true)
-    MailSender smtpMailSender(MailProperties properties) {
-        if (!"smtp".equals(properties.provider())) {
-            throw new IllegalStateException("MAIL_PROVIDER must be smtp, not " + properties.provider());
+    MailSender emailSender(MailProperties properties, JsonMapper mapper) {
+        String first = properties.provider();
+        String second = properties.failoverProvider();
+        MailSender primary = provider(first, properties, mapper);
+        if (second.isBlank()) {
+            return primary;
         }
+        if (second.equals(first)) {
+            throw new IllegalStateException("MAIL_FAILOVER_PROVIDER is the same as MAIL_PROVIDER: " + first);
+        }
+        MailSender fallback = provider(second, properties, mapper);
+        FailoverMailSender.Provider one = guarded(first, primary, properties);
+        FailoverMailSender.Provider two = guarded(second, fallback, properties);
+        return new FailoverMailSender(List.of(one, two));
+    }
+
+    private static FailoverMailSender.Provider guarded(String name, MailSender sender, MailProperties properties) {
+        int threshold = properties.breakerThreshold();
+        Duration openFor = properties.breakerOpenFor();
+        CircuitBreaker breaker = new CircuitBreaker(threshold, openFor, System::nanoTime);
+        return new FailoverMailSender.Provider(name, sender, breaker);
+    }
+
+    private static MailSender provider(String name, MailProperties properties, JsonMapper mapper) {
+        return switch (name) {
+            case "smtp" -> smtp(properties);
+            case "http" -> http(properties, mapper);
+            default -> throw new IllegalStateException("a mail provider is smtp or http, not " + name);
+        };
+    }
+
+    private static MailSender http(MailProperties properties, JsonMapper mapper) {
+        MailProperties.Http http = properties.http();
+        if (http.apiKey().isBlank()) {
+            throw new IllegalStateException("the http mail provider needs MAIL_HTTP_API_KEY");
+        }
+        Duration connect = http.connectTimeout();
+        HttpClient client = HttpClient.newBuilder().connectTimeout(connect).build();
+        URI url = URI.create(http.url());
+        return new HttpMailSender(client, url, http.apiKey(), properties.from(), http.timeout(), mapper);
+    }
+
+    private static MailSender smtp(MailProperties properties) {
         MailProperties.Smtp smtp = properties.smtp();
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(smtp.host());
