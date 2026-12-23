@@ -768,32 +768,53 @@ Not tried by hand yet: the three languages in a mail client (Mailpit shows the t
 
 #### E-mail failover (N4b)
 
-There is no real provider, so a small sink on the host plays the HTTP API (it prints what it gets and answers `202`, or whatever `STATUS` says). Run the service in host mode (`make host SVC=notification` prints the environment; the notification container must be stopped) with two more variables, the SMTP side stays Mailpit:
+There is no real provider, so a small container on the Compose network plays the HTTP API (it prints what it gets and answers `202`, or what the last `PUT /status/<code>` said). The service gets `http` first and Mailpit as the failover from a Compose override; `make run SVC=notification` afterwards restores SMTP only.
 
-```
+```bash
+cat > /tmp/n4b.yml <<'YML'
+services:
+  notification:
+    environment:
+      MAIL_PROVIDER: http
+      MAIL_FAILOVER_PROVIDER: smtp
+      MAIL_HTTP_URL: http://mail-sink:9999/v3/mail/send
+      MAIL_HTTP_API_KEY: test-key
+YML
+C="docker compose --project-directory .template/infra -f .template/infra/docker-compose.yml -f /tmp/n4b.yml --profile infra --profile apps"
+make run SVC=notification COMPOSE="$C"
+
 cat > /tmp/sink.py <<'PY'
-import json, os, sys
+import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
+status = 202
 class H(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        status = int(open("/tmp/sink.status").read().strip() or 202) if os.path.exists("/tmp/sink.status") else 202
-        print(status, self.headers.get("Authorization"), body["personalizations"][0]["to"][0]["email"], body["subject"], flush=True)
-        self.send_response(status)
-        if status == 429: self.send_header("Retry-After", "20")
+    def do_PUT(self):
+        global status
+        status = int(self.path.rsplit('/', 1)[1])
+        self.send_response(204)
         self.end_headers()
-HTTPServer(("0.0.0.0", 9999), H).serve_forever()
+    def do_POST(self):
+        mail = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        print(status, self.headers['Authorization'], mail['personalizations'][0]['to'][0]['email'], '|', mail['subject'], flush=True)
+        self.send_response(status)
+        if status == 429:
+            self.send_header('Retry-After', '20')
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+HTTPServer(('0.0.0.0', 9999), H).serve_forever()
 PY
-python3 /tmp/sink.py                                            # terminal 1
-# terminal 2: the service in host mode, with the HTTP provider as the first and SMTP as the failover
-MAIL_PROVIDER=http MAIL_FAILOVER_PROVIDER=smtp MAIL_HTTP_URL=http://localhost:9999/v3/mail/send MAIL_HTTP_API_KEY=test-key <start as `make host` prints>
+NET=$(docker inspect wallpaperhub-mailpit-1 -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')
+docker run -d --name mail-sink --network $NET --network-alias mail-sink -p 127.0.0.1:9999:9999 python:3.13-alpine python3 -u -c "$(cat /tmp/sink.py)"
+# answer of the fake API: curl -X PUT localhost:9999/status/500   what it got: docker logs mail-sink
 ```
 
-1. Make an event (register a user, publish a wallpaper): the sink prints `202 Bearer test-key <address> <subject>` and Mailpit has nothing. The log of notification has no failover line.
-2. `echo 500 > /tmp/sink.status`, make an event: the sink prints `500`, the log has `provider http failed: the mail API answered 500` and `mail eml_... went out through the fallback provider smtp`, the mail is in Mailpit once. After five events the breaker is open: the log says `provider http is passed over (its breaker is open)` and the sink prints nothing for 30 s, then one trial.
-3. `echo 429 > /tmp/sink.status` and stop Mailpit (`docker stop wallpaperhub-mailpit-1`), make an event: both fail, the job waits at least 20 s (`Retry-After`; the log says `again in 20 s`, or longer when the backoff is longer). `echo 202 > /tmp/sink.status` and start Mailpit: the mail goes out through the sink once.
-4. `echo 422 > /tmp/sink.status`: the job is in `$R LRANGE queue:email:dead 0 -1` at once (`the mail API answered 422`), Mailpit has nothing (a refusal for good is not passed on).
-5. Start without `MAIL_HTTP_API_KEY` (and `MAIL_PROVIDER=http`): the service does not start and says `the http mail provider needs MAIL_HTTP_API_KEY`.
+1. Register a user: the sink has `202 Bearer test-key <address> | <subject>`, Mailpit has nothing.
+2. Status `500`, register six users: five calls reach the sink, all six mails are in Mailpit, the log has `went out through the fallback provider smtp` and for the sixth `provider http is passed over`. Status `202`, wait 31 s, register: the sink takes it.
+3. Status `429`, `docker stop wallpaperhub-mailpit-1`, register: `again in 20 s`. Status `202`, start Mailpit: `sent ... (attempt 2)` through the sink.
+4. Status `422`, register: given up at attempt 1, `$R LLEN queue:email:dead` grows by one, Mailpit has nothing.
+5. `timeout 90 $C run --rm --no-deps -e MAIL_HTTP_API_KEY= notification` fails with `the http mail provider needs MAIL_HTTP_API_KEY`.
+6. Clean up: `make run SVC=notification; docker rm -f mail-sink`.
 
 ## The template
 
