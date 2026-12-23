@@ -200,7 +200,7 @@ class HttpMailSenderTest {
 
     @Test
     void retryAfterIsReadInSecondsAndCut() {
-        assertThat(HttpMailSender.retryAfter("120")).isEqualTo(Duration.ofSeconds(120));
+        assertThat(HttpMailSender.retryAfter("120")).isEqualTo(Duration.ofMinutes(2));
         assertThat(HttpMailSender.retryAfter(" 5 ")).isEqualTo(Duration.ofSeconds(5));
         assertThat(HttpMailSender.retryAfter("999999")).isEqualTo(HttpMailSender.LONGEST_WAIT);
         assertThat(HttpMailSender.retryAfter("-3")).isEqualTo(Duration.ZERO);
