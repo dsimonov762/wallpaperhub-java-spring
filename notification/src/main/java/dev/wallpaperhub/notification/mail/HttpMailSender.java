@@ -32,8 +32,7 @@ public final class HttpMailSender implements MailSender {
     private final Duration timeout;
     private final JsonMapper mapper;
 
-    public HttpMailSender(
-            HttpClient client, URI url, String apiKey, String from, Duration timeout, JsonMapper mapper) {
+    public HttpMailSender(HttpClient client, URI url, String apiKey, String from, Duration timeout, JsonMapper mapper) {
         this.client = client;
         this.url = url;
         this.apiKey = apiKey;

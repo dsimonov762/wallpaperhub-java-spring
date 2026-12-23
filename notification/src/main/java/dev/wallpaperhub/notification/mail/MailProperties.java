@@ -55,11 +55,11 @@ public record MailProperties(
     /**
      * The HTTP API of a provider (the format of SendGrid v3).
      *
-     * @param url the endpoint that takes {@code POST} with the mail as JSON
+     * @param url the endpoint that takes {@code POST} with the mail as JSON (application.yml: SendGrid unless {@code MAIL_HTTP_URL})
      * @param apiKey the bearer key, from the environment; never logged; required when this provider is used
      */
     public record Http(
-            @DefaultValue("https://api.sendgrid.com/v3/mail/send") String url,
+            String url,
             @DefaultValue("") String apiKey,
             @DefaultValue("2s") Duration connectTimeout,
             @DefaultValue("5s") Duration timeout) {}
