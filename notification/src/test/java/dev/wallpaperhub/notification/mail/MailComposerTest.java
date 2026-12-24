@@ -3,6 +3,7 @@ package dev.wallpaperhub.notification.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wallpaperhub.platform.i18n.Messages;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -11,7 +12,8 @@ import tools.jackson.databind.json.JsonMapper;
 class MailComposerTest {
 
     private final Messages messages = Messages.load(JsonMapper.builder().build());
-    private final MailComposer composer = new MailComposer(messages);
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-12-01T10:00:00Z"));
+    private final MailComposer composer = new MailComposer(messages, clock);
 
     private MailJob compose(String locale, String key, Map<String, Object> args, String reason) {
         return composer.compose("eml_1", "u1", "alice@example.org", locale, key, args, "Alice", reason);
@@ -95,5 +97,14 @@ class MailComposerTest {
         MailJob job = compose("en", "wallpaper-published", args, null);
 
         assertThat(job.subject()).contains("{name} {{x}}");
+    }
+
+    @Test
+    void theJobKnowsTheEventAndWhenItWasMade() {
+        MailJob job = compose("en", "wallpaper-moderated.REJECTED", Map.of("title", "T"), "x");
+
+        assertThat(job.template()).isEqualTo("wallpaper-moderated.REJECTED");
+        assertThat(job.createdAt()).isEqualTo(Instant.parse("2026-12-01T10:00:00Z").toEpochMilli());
+        assertThat(job.attempt()).isEqualTo(1);
     }
 }

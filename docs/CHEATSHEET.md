@@ -816,6 +816,31 @@ docker run -d --name mail-sink --network $NET --network-alias mail-sink -p 127.0
 5. `timeout 90 $C run --rm --no-deps -e MAIL_HTTP_API_KEY= notification` fails with `the http mail provider needs MAIL_HTTP_API_KEY`.
 6. Clean up: `make run SVC=notification; docker rm -f mail-sink`.
 
+### E-mail durability and metrics (N5a)
+
+A mail is tried until it is 24 h old (`notification.mail.give-up-after`); the wait doubles from 10 s up to 15 min (`max-retry-delay`). After that, or at once for a refusal for good, it is on `queue:email:dead` with the reason (`gave up after 24 h: ...`).
+
+```bash
+R="docker exec wallpaperhub-redis-notification-1 redis-cli"
+$R LLEN queue:email:dead
+$R LRANGE queue:email:dead 0 0 | head -c 600; echo               # the newest entry: {job, reason, at}; it holds the address and the text
+# put the oldest 100 back (attempt 1, a new 24 h): fix the cause first
+docker exec -i wallpaperhub-redis-notification-1 redis-cli --eval /dev/stdin queue:email:dead queue:email:due , $(date +%s%3N) 100 < notification/ops/requeue-dead-mail.lua
+$R LLEN queue:email:dead                                         # smaller by the number the script printed
+```
+
+To see a give-up without waiting a day: start with `NOTIFICATION_MAIL_GIVE_UP_AFTER=2m` and `NOTIFICATION_MAIL_MAX_RETRY_DELAY=20s` (Compose override, as in "E-mail failover"), stop Mailpit, register a user: the log has `again in 10 s`, `20 s`, `20 s` and after two minutes `is given up (attempt N: gave up after 2 min: ...)`, and `$R LLEN queue:email:dead` is 1. Start Mailpit, run the script: the mail arrives at attempt 1.
+
+Metrics, in Grafana Explore (Prometheus) after `make up-obs` (they need up to 15 s):
+
+```
+emails_sent_total{job="notification-service"}                    # by template and status (sent, failed): one count per try
+email_queue_depth{job="notification-service"}                    # state="pending" (waiting or being sent) and "dead"
+sse_connections_active{job="notification-service"}               # SSE streams and WebSockets together; open one with the stream steps above, then close it
+circuit_breaker_state{job="notification-service"}                # name="smtp" and "http" with a failover provider (0 closed, 1 half open, 2 open)
+kafka_consumer_lag{job="notification-service"}                   # group="notification", per topic
+```
+
 ## The template
 
 | What | Command |

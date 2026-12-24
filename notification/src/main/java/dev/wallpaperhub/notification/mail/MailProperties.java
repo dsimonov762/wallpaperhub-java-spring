@@ -16,8 +16,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param pollInterval how often the worker looks for due jobs
  * @param batch the most jobs that the worker takes at once
  * @param lease how long a taken job is the worker's; after that another worker may take it (a crashed instance)
- * @param maxAttempts how many times a mail is tried before it goes to the dead-letter list
+ * @param giveUpAfter how old a mail may become while it is still tried; after that it goes to the dead-letter list (a provider that is down
+ *     for hours delays the mails, it does not lose them)
  * @param retryDelay the wait before the second try; it doubles with every further one (a longer {@code Retry-After} wins)
+ * @param maxRetryDelay the longest wait between two tries, whatever the doubling gives
  * @param breakerThreshold how many failures in a row stop a provider (with a failover configured)
  * @param breakerOpenFor how long a stopped provider is passed over before one trial
  */
@@ -32,8 +34,9 @@ public record MailProperties(
         @DefaultValue("500ms") Duration pollInterval,
         @DefaultValue("10") int batch,
         @DefaultValue("60s") Duration lease,
-        @DefaultValue("5") int maxAttempts,
+        @DefaultValue("24h") Duration giveUpAfter,
         @DefaultValue("10s") Duration retryDelay,
+        @DefaultValue("15m") Duration maxRetryDelay,
         @DefaultValue("5") int breakerThreshold,
         @DefaultValue("30s") Duration breakerOpenFor) {
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,13 +24,16 @@ class MailWorkerTest {
             Duration.ofMillis(500),
             10,
             Duration.ofSeconds(60),
-            3,
+            Duration.ofHours(24),
             Duration.ofSeconds(10),
+            Duration.ofMinutes(15),
             5,
             Duration.ofSeconds(30));
 
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-12-01T10:00:00Z"));
     private final FakeMailQueue queue = new FakeMailQueue();
     private final List<MailJob> sent = new ArrayList<>();
+    private final List<String> tries = new ArrayList<>();
     private RuntimeException failure;
     private MailWorker worker;
 
@@ -41,11 +45,21 @@ class MailWorkerTest {
             }
             sent.add(job);
         };
-        worker = new MailWorker(queue, sender, PROPERTIES, mock(ScheduledExecutorService.class));
+        worker = worker(queue, sender, (template, ok) -> tries.add(template + ":" + (ok ? "sent" : "failed")));
     }
 
-    private static MailJob job(String id) {
-        return new MailJob(id, "u1", "alice@example.org", "Subject", "Body", 1);
+    private MailWorker worker(MailQueue from, MailSender sender, MailObserver observer) {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        return new MailWorker(from, sender, PROPERTIES, scheduler, clock, observer);
+    }
+
+    private MailJob job(String id) {
+        return new MailJob(id, "u1", "alice@example.org", "Subject", "Body", 1, "welcome", clock.millis());
+    }
+
+    private MailJob jobMadeAgo(String id, int attempt, Duration age) {
+        long made = clock.millis() - age.toMillis();
+        return new MailJob(id, "u1", "alice@example.org", "Subject", "Body", attempt, "welcome", made);
     }
 
     @Test
@@ -99,14 +113,73 @@ class MailWorkerTest {
     }
 
     @Test
-    void theLastAttemptGoesToTheDeadLetterList() {
-        queue.enqueue(new MailJob("eml_1", "u1", "a@example.org", "S", "B", 3));
+    void theWaitIsNeverLongerThanTheLimit() {
+        assertThat(worker.delay(7)).isEqualTo(Duration.ofSeconds(640));
+        assertThat(worker.delay(8)).isEqualTo(Duration.ofMinutes(15));
+        assertThat(worker.delay(40)).isEqualTo(Duration.ofMinutes(15));
+    }
+
+    @Test
+    void aMailThatFailedManyTimesIsStillTriedWhileItIsYoungerThanTheLimit() {
+        queue.enqueue(jobMadeAgo("eml_1", 80, Duration.ofHours(23)));
+        failure = new MailFailure("down", true, null);
+
+        worker.tick();
+
+        assertThat(queue.waiting.get("eml_1").attempt()).isEqualTo(81);
+        assertThat(queue.delays.get("eml_1")).isEqualTo(Duration.ofMinutes(15));
+        assertThat(queue.dead).isEmpty();
+    }
+
+    @Test
+    void aMailThatIsTooOldGoesToTheDeadLetterListWithTheAge() {
+        queue.enqueue(jobMadeAgo("eml_1", 90, Duration.ofHours(24)));
         failure = new MailFailure("down", true, null);
 
         worker.tick();
 
         assertThat(queue.dead).containsOnlyKeys("eml_1");
+        assertThat(queue.dead.get("eml_1")).startsWith("gave up after 24 h").contains("down");
         assertThat(queue.waiting).isEmpty();
+    }
+
+    @Test
+    void aMailFromBeforeTheCreationTimeWasKeptIsTreatedAsNew() {
+        queue.enqueue(new MailJob("eml_1", "u1", "alice@example.org", "Subject", "Body", 2, null, 0));
+        failure = new MailFailure("down", true, null);
+
+        worker.tick();
+
+        assertThat(queue.waiting.get("eml_1").attempt()).isEqualTo(3);
+        assertThat(queue.dead).isEmpty();
+        assertThat(tries).containsExactly("unknown:failed");
+    }
+
+    @Test
+    void everyTryIsToldToTheObserverWithTheTemplate() {
+        queue.enqueue(job("eml_1"));
+        failure = new MailFailure("down", true, null);
+        worker.tick();
+        failure = null;
+        clock.advance(Duration.ofMinutes(1));
+        queue.delays.clear();
+
+        worker.tick();
+
+        assertThat(tries).containsExactly("welcome:failed", "welcome:sent");
+    }
+
+    @Test
+    void anObserverThatThrowsChangesNothingForTheMail() {
+        MailObserver broken = (template, ok) -> {
+            throw new IllegalStateException("metrics are down");
+        };
+        MailWorker other = worker(queue, sent::add, broken);
+        queue.enqueue(job("eml_1"));
+
+        other.tick();
+
+        assertThat(queue.done).extracting(MailJob::id).containsExactly("eml_1");
     }
 
     @Test
@@ -148,7 +221,7 @@ class MailWorkerTest {
             }
         };
         flaky.enqueue(job("eml_2"));
-        MailWorker other = new MailWorker(flaky, sent::add, PROPERTIES, mock(ScheduledExecutorService.class));
+        MailWorker other = worker(flaky, sent::add, MailObserver.NONE);
 
         other.tick();
 

@@ -30,13 +30,14 @@ class SocketConfiguration {
             LiveChannel live,
             JsonMapper mapper,
             Messages messages,
-            Clock clock) {
+            Clock clock,
+            ConnectionGauge gauge) {
         ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1, runnable -> {
             Thread thread = new Thread(runnable, "socket-heartbeat");
             thread.setDaemon(true);
             return thread;
         });
-        return new NotificationSockets(properties, leases, live, mapper, messages, clock, scheduler);
+        return new NotificationSockets(properties, leases, live, mapper, messages, clock, scheduler, gauge);
     }
 
     @Bean

@@ -1,5 +1,6 @@
 package dev.wallpaperhub.notification.mail;
 
+import dev.wallpaperhub.notification.metrics.NotificationMetrics;
 import dev.wallpaperhub.platform.i18n.Messages;
 import dev.wallpaperhub.platform.resilience.CircuitBreaker;
 import java.net.URI;
@@ -24,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 class MailConfiguration {
 
     @Bean
-    MailComposer mailComposer(Messages messages) {
-        return new MailComposer(messages);
+    MailComposer mailComposer(Messages messages, Clock clock) {
+        return new MailComposer(messages, clock);
     }
 
     @Bean
@@ -46,7 +47,7 @@ class MailConfiguration {
      */
     @Bean
     @ConditionalOnProperty(prefix = "notification.mail", name = "enabled", havingValue = "true", matchIfMissing = true)
-    MailSender emailSender(MailProperties properties, JsonMapper mapper) {
+    MailSender emailSender(MailProperties properties, JsonMapper mapper, NotificationMetrics metrics) {
         String first = properties.provider();
         String second = properties.failoverProvider();
         MailSender primary = provider(first, properties, mapper);
@@ -57,15 +58,17 @@ class MailConfiguration {
             throw new IllegalStateException("MAIL_FAILOVER_PROVIDER is the same as MAIL_PROVIDER: " + first);
         }
         MailSender fallback = provider(second, properties, mapper);
-        FailoverMailSender.Provider one = guarded(first, primary, properties);
-        FailoverMailSender.Provider two = guarded(second, fallback, properties);
+        FailoverMailSender.Provider one = guarded(first, primary, properties, metrics);
+        FailoverMailSender.Provider two = guarded(second, fallback, properties, metrics);
         return new FailoverMailSender(List.of(one, two));
     }
 
-    private static FailoverMailSender.Provider guarded(String name, MailSender sender, MailProperties properties) {
+    private static FailoverMailSender.Provider guarded(
+            String name, MailSender sender, MailProperties properties, NotificationMetrics metrics) {
         int threshold = properties.breakerThreshold();
         Duration openFor = properties.breakerOpenFor();
         CircuitBreaker breaker = new CircuitBreaker(threshold, openFor, System::nanoTime);
+        metrics.watchBreaker(name, breaker::state);
         return new FailoverMailSender.Provider(name, sender, breaker);
     }
 
@@ -116,12 +119,13 @@ class MailConfiguration {
      */
     @Bean(initMethod = "start", destroyMethod = "close")
     @ConditionalOnProperty(prefix = "notification.mail", name = "enabled", havingValue = "true", matchIfMissing = true)
-    MailWorker mailWorker(MailQueue queue, MailSender sender, MailProperties properties) {
+    MailWorker mailWorker(
+            MailQueue queue, MailSender sender, MailProperties properties, Clock clock, NotificationMetrics metrics) {
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "mail-worker");
             thread.setDaemon(true);
             return thread;
         });
-        return new MailWorker(queue, sender, properties, scheduler);
+        return new MailWorker(queue, sender, properties, scheduler, clock, metrics);
     }
 }

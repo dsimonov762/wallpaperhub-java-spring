@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /** The order of the providers, the breakers and what a failure of each kind does. */
 class FailoverMailSenderTest {
 
-    private static final MailJob JOB = new MailJob("eml_1", "u1", "alice@example.org", "S", "B", 1);
+    private static final MailJob JOB = new MailJob("eml_1", "u1", "alice@example.org", "S", "B", 1, "welcome", 0);
 
     /** A provider that a test controls: what it does next, and how often it was asked. */
     private static final class Fake implements MailSender {

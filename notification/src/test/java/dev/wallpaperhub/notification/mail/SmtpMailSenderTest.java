@@ -42,7 +42,7 @@ class SmtpMailSenderTest {
     }
 
     private static MailJob job(String to) {
-        return new MailJob("eml_1", "u1", to, SUBJECT, BODY, 1);
+        return new MailJob("eml_1", "u1", to, SUBJECT, BODY, 1, "welcome", 0);
     }
 
     private void sendFails(RuntimeException failure) {

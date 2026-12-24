@@ -29,4 +29,9 @@ final class DisabledMailQueue implements MailQueue {
     public long depth() {
         return 0;
     }
+
+    @Override
+    public long deadLetters() {
+        return 0;
+    }
 }

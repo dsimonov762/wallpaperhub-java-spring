@@ -73,12 +73,13 @@ class StreamConfiguration {
             InboxService inbox,
             JsonMapper mapper,
             Messages messages,
-            Clock clock) {
+            Clock clock,
+            ConnectionGauge gauge) {
         ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2, runnable -> {
             Thread thread = new Thread(runnable, "stream-heartbeat");
             thread.setDaemon(true);
             return thread;
         });
-        return new NotificationStreams(properties, leases, live, inbox, mapper, messages, clock, scheduler);
+        return new NotificationStreams(properties, leases, live, inbox, mapper, messages, clock, scheduler, gauge);
     }
 }

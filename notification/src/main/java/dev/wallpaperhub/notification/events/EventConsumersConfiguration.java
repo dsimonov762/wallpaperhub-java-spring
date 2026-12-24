@@ -4,6 +4,7 @@ import dev.wallpaperhub.notification.account.UserDirectory;
 import dev.wallpaperhub.notification.inbox.InboxService;
 import dev.wallpaperhub.notification.mail.MailComposer;
 import dev.wallpaperhub.notification.mail.MailQueue;
+import dev.wallpaperhub.notification.metrics.NotificationMetrics;
 import dev.wallpaperhub.notification.preferences.PreferencesStore;
 import dev.wallpaperhub.platform.i18n.Messages;
 import dev.wallpaperhub.platform.kafka.EventPublisher;
@@ -48,14 +49,15 @@ class EventConsumersConfiguration {
         return new NotificationEvents(schemas, consumed, recipients, inbox, preferences, messages, mail, composer);
     }
 
-    /** There are no metrics yet (N5): the lag is not reported anywhere. */
+    /** The lag of the consumer is reported to {@link NotificationMetrics} ({@code kafka_consumer_lag}). */
     @Bean
     RetryingConsumer notificationEventsConsumer(
             ConsumerProperties properties,
             EventsProperties events,
             NotificationEvents handler,
             EventPublisher publisher,
-            Clock clock) {
+            Clock clock,
+            NotificationMetrics metrics) {
         ConsumerSettings settings = new ConsumerSettings(
                 events.bootstrapServers(),
                 properties.groupId(),
@@ -64,6 +66,6 @@ class EventConsumersConfiguration {
                 properties.firstRetryDelay(),
                 properties.secondRetryDelay(),
                 events.sendTimeout());
-        return new RetryingConsumer(settings, handler, publisher, clock, (group, topic, messages) -> {});
+        return new RetryingConsumer(settings, handler, publisher, clock, metrics::consumerLag);
     }
 }

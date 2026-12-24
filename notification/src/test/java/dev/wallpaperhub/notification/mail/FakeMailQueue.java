@@ -69,6 +69,13 @@ public class FakeMailQueue implements MailQueue {
 
     @Override
     public long depth() {
+        check();
         return waiting.size();
+    }
+
+    @Override
+    public long deadLetters() {
+        check();
+        return dead.size();
     }
 }

@@ -30,4 +30,7 @@ public interface MailQueue {
 
     /** The number of jobs that are waiting or leased. */
     long depth();
+
+    /** The number of jobs on the dead-letter list (they wait for a person: see notification/ops/requeue-dead-mail.lua). */
+    long deadLetters();
 }
