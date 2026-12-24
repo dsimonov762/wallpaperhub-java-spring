@@ -26,7 +26,8 @@ public class RedisDigestRecipients implements DigestRecipients {
 
     @Override
     public void forEach(Consumer<String> action) {
-        ScanOptions inboxes = ScanOptions.scanOptions().match(INBOX + "*").count(BATCH).build();
+        ScanOptions inboxes =
+                ScanOptions.scanOptions().match(INBOX + "*").count(BATCH).build();
         try (Cursor<String> keys = redis.scan(inboxes)) {
             while (keys.hasNext()) {
                 String user = user(keys.next(), INBOX);
@@ -35,7 +36,8 @@ public class RedisDigestRecipients implements DigestRecipients {
                 }
             }
         }
-        ScanOptions preferences = ScanOptions.scanOptions().match(PREFS + "*").count(BATCH).build();
+        ScanOptions preferences =
+                ScanOptions.scanOptions().match(PREFS + "*").count(BATCH).build();
         try (Cursor<String> keys = redis.scan(preferences)) {
             while (keys.hasNext()) {
                 String user = user(keys.next(), PREFS);

@@ -79,7 +79,7 @@ public class HttpTrendingWallpapers implements TrendingWallpapers {
             breaker.success();
             return parse(response.body(), count);
         }
-        // 5xx and 429, but also 401 and 403: the token of this service was refused, which is not a reason to tell the users
+        // 5xx and 429, but also 401 and 403: the token of this service was refused (not a reason to tell the users)
         if (status == 401) {
             credentials.invalidate();
         }

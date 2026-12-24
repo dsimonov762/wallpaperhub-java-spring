@@ -79,7 +79,8 @@ class HttpTrendingWallpapersTest {
         Duration open = Duration.ofSeconds(10);
         CatalogProperties properties = new CatalogProperties(baseUrl, connect, request, 2, 3, open);
         CircuitBreaker breaker = new CircuitBreaker(3, open, System::nanoTime);
-        return new HttpTrendingWallpapers(properties, tokens.credentials(), JsonMapper.builder().build(), breaker);
+        return new HttpTrendingWallpapers(
+                properties, tokens.credentials(), JsonMapper.builder().build(), breaker);
     }
 
     private HttpTrendingWallpapers client() {
