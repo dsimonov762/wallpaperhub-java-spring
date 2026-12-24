@@ -841,6 +841,30 @@ circuit_breaker_state{job="notification-service"}                # name="smtp" a
 kafka_consumer_lag{job="notification-service"}                   # group="notification", per topic
 ```
 
+### Weekly digest (N5b)
+
+The digest runs by `notification.digest.cron` (Monday 09:00 UTC); for a test, let it run every minute and look at Mailpit. It needs `make seed` and `make run SVC=catalog` (the seed has published wallpapers) and users that notification knows: alice, admin and the others of the "Inbox, preferences" seed have an inbox or stored preferences; the `n` helper of that section is used below.
+
+```bash
+cat > /tmp/n5b.yml <<'YML'
+services:
+  notification:
+    environment:
+      DIGEST_CRON: "0 * * * * *"
+YML
+C="docker compose --project-directory .template/infra -f .template/infra/docker-compose.yml -f /tmp/n5b.yml --profile infra --profile apps"
+make run SVC=notification COMPOSE="$C"
+R="docker exec wallpaperhub-redis-notification-1 redis-cli"
+$R TTL lock:digest                                               # about 3600 after the first minute: the run happened
+docker logs wallpaperhub-notification-1 2>&1 | grep 'digest 20' | tail -2   # digest 2026-W52: N users, M mails queued, ...
+curl -s localhost:8025/api/v1/messages | python3 -c "import sys,json; [print(m['Subject'], m['To'][0]['Address']) for m in json.load(sys.stdin)['messages']]"
+```
+
+- The mail lists up to 5 wallpapers, most favorited first, in the language of the user: erin gets Spanish, grace German, set another with `n erin PUT /notification-preferences ... '{"locale":"de",...}'` as above.
+- Only one run per week: the lock lasts an hour and the mail ids carry the week. To run again now: `$R DEL lock:digest` and, to get the same mails again, `$R --scan --pattern 'queue:email:seen:eml_digest_*' | xargs $R DEL`.
+- Turn the digest off for a user (`"digest":{"enabled":false}` in the preferences, as in the example above), or the e-mail channel (`"email":false`): he gets no mail at the next run (the report in the log counts him under "turned off").
+- Stop catalog (`docker stop wallpaperhub-catalog-1`) and wait for the next minute: the log has `the digest is skipped: catalog-service does not answer`, no mail, and `circuit_breaker_state{name="catalog"}` shows the breaker after five failed runs.
+
 ## The template
 
 | What | Command |

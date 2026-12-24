@@ -58,6 +58,14 @@ notification:
     give-up-after: 24h               # a mail that is older than this and failed again goes to queue:email:dead (a long outage delays mails, it does not lose them)
     retry-delay: 10s                 # before the second try; doubles with each one
     max-retry-delay: 15m             # ... but never to more than this (a longer Retry-After of the provider still wins)
+  catalog:                           # the REST client for the digest (README 8: 1 s, 2 retries, a circuit breaker; no catalog means no digest)
+    base-url: ${CATALOG_BASE_URL:http://catalog:8080}
+  digest:                            # the weekly mail of the most wanted wallpapers; needs notification.mail.enabled
+    enabled: true                    # false: nothing is scheduled
+    cron: ${DIGEST_CRON:0 0 9 * * MON}   # six fields, in the zone below
+    zone: UTC
+    items: 5                         # wallpapers in one digest
+    lock-for: 1h                     # lock:digest, not released: one run per week in the whole service
   stream:                            # the push channel: SSE (README 4.4)
     heartbeat: 15s                   # a heartbeat event, and the renewal of the lease in conn:{user}
     lease-ttl: 45s                   # a connection that is not renewed stops counting for the limit

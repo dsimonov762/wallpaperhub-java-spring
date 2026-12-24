@@ -15,7 +15,7 @@ import java.util.Optional;
  * for an event without one the profile in account. Account is asked only when something needs it: the language, or the address and
  * the name for an e-mail (a user who switched the e-mail channel off and has a language costs no call).
  */
-class Recipients {
+public class Recipients {
 
     /**
      * @param locale one of {@link Messages#LANGUAGES}
@@ -67,7 +67,7 @@ class Recipients {
     }
 
     /** {@code de-DE} and {@code DE} are {@code de}; a language that has no bundle is {@code en}. */
-    static String language(String locale) {
+    public static String language(String locale) {
         if (locale == null) {
             return Messages.FALLBACK;
         }
