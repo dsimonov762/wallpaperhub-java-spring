@@ -104,7 +104,8 @@ class MailComposerTest {
         MailJob job = compose("en", "wallpaper-moderated.REJECTED", Map.of("title", "T"), "x");
 
         assertThat(job.template()).isEqualTo("wallpaper-moderated.REJECTED");
-        assertThat(job.createdAt()).isEqualTo(Instant.parse("2026-12-01T10:00:00Z").toEpochMilli());
+        long expected = Instant.parse("2026-12-01T10:00:00Z").toEpochMilli();
+        assertThat(job.createdAt()).isEqualTo(expected);
         assertThat(job.attempt()).isEqualTo(1);
     }
 }

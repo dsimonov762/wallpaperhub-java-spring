@@ -76,14 +76,7 @@ class NotificationSocketsTest {
         StreamProperties properties =
                 new StreamProperties(heartbeat, Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         sockets = new NotificationSockets(
-                properties,
-                leases,
-                live,
-                mapper,
-                Messages.load(mapper),
-                Fixtures.clock(),
-                scheduler,
-                gauge);
+                properties, leases, live, mapper, Messages.load(mapper), Fixtures.clock(), scheduler, gauge);
     }
 
     private void connect(String userId) {
