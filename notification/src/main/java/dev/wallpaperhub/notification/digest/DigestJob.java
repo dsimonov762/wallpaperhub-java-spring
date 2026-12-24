@@ -44,9 +44,17 @@ public class DigestJob {
      * @param unknown account does not know the user any more, or he has no address
      * @param failed account or Redis failed for this user
      */
-    public record Report(int considered, int queued, int repeated, int off, int unknown, int failed) {
+    public record Report(int considered, int queued, int repeated, int off, int unknown, int failed, boolean skipped) {
 
-        static final Report NONE = new Report(0, 0, 0, 0, 0, 0);
+        static final Report NONE = new Report(0, 0, 0, 0, 0, 0, false);
+
+        /** Catalog did not answer: nobody was visited. */
+        static final Report SKIPPED = new Report(0, 0, 0, 0, 0, 0, true);
+
+        /** True when somebody may still be waiting for the mail, so that another run is worth it. */
+        public boolean incomplete() {
+            return skipped || failed > 0;
+        }
     }
 
     private static final class Tally {
@@ -59,7 +67,7 @@ public class DigestJob {
         String lastFailure = "";
 
         Report report() {
-            return new Report(considered, queued, repeated, off, unknown, failed);
+            return new Report(considered, queued, repeated, off, unknown, failed, false);
         }
     }
 
@@ -101,7 +109,7 @@ public class DigestJob {
             items = trending.top(properties.items());
         } catch (AppException e) {
             LOG.warn("the digest is skipped: catalog-service does not answer ({})", e.status());
-            return Report.NONE;
+            return Report.SKIPPED;
         }
         if (items.isEmpty()) {
             LOG.info("the digest is skipped: there are no wallpapers to show");

@@ -863,6 +863,7 @@ curl -s localhost:8025/api/v1/messages | python3 -c "import sys,json; [print(m['
 - The mail lists up to 5 wallpapers, most favorited first, in the language of the user: erin gets Spanish, grace German, set another with `n erin PUT /notification-preferences ... '{"locale":"de",...}'` as above.
 - Only one run per week: the lock lasts an hour and the mail ids carry the week. To run again now: `$R DEL lock:digest` and, to get the same mails again, `$R --scan --pattern 'queue:email:seen:eml_digest_*' | xargs $R DEL`.
 - Turn the digest off for a user (`"digest":{"enabled":false}` in the preferences, as in the example above), or the e-mail channel (`"email":false`): he gets no mail at the next run (the report in the log counts him under "turned off").
+- A run with `failed` users or without catalog logs `the job digest is incomplete: again in 60 s` and is tried again after 1, 5 and 15 minutes.
 - Stop catalog (`docker stop wallpaperhub-catalog-1`) and wait for the next minute: the log has `the digest is skipped: catalog-service does not answer`, no mail, and `circuit_breaker_state{name="catalog"}` shows the breaker after five failed runs.
 
 ## The template

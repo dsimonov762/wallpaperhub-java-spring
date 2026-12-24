@@ -10,6 +10,8 @@ import dev.wallpaperhub.platform.lock.RedisLock;
 import dev.wallpaperhub.platform.resilience.CircuitBreaker;
 import dev.wallpaperhub.platform.security.ClientCredentials;
 import java.time.Clock;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -66,8 +68,14 @@ class DigestConfiguration {
         return new RedisLock(redis);
     }
 
-    @Bean
+    @Bean(destroyMethod = "close")
     DigestSchedule digestSchedule(RedisLock lock, DigestJob job, DigestProperties properties) {
-        return new DigestSchedule(lock, job, properties);
+        // not a bean: a ScheduledExecutorService bean would replace the scheduler of @Scheduled
+        ScheduledExecutorService retries = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "digest-retry");
+            thread.setDaemon(true);
+            return thread;
+        });
+        return new DigestSchedule(lock, job, properties, retries);
     }
 }

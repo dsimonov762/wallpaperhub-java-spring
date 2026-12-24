@@ -145,6 +145,7 @@ class DigestJobTest {
         DigestJob.Report report = job.run();
 
         assertThat(report.failed()).isEqualTo(2);
+        assertThat(report.incomplete()).isTrue();
         assertThat(report.considered()).isEqualTo(2);
         assertThat(queue.waiting).isEmpty();
     }
@@ -178,6 +179,7 @@ class DigestJobTest {
         DigestJob.Report report = job.run();
 
         assertThat(report.considered()).isZero();
+        assertThat(report.incomplete()).isTrue();
         assertThat(visited).isEmpty();
         assertThat(queue.waiting).isEmpty();
     }
@@ -190,6 +192,7 @@ class DigestJobTest {
         DigestJob.Report report = job.run();
 
         assertThat(report.considered()).isZero();
+        assertThat(report.incomplete()).isFalse();
         assertThat(queue.waiting).isEmpty();
     }
 }
