@@ -49,7 +49,14 @@ class SocketHandshakeTest {
         StreamProperties properties =
                 new StreamProperties(Duration.ofSeconds(15), Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         sockets = new NotificationSockets(
-                properties, leases, new FakeStreamParts.Live(), mapper, messages, Fixtures.clock(), scheduler);
+                properties,
+                leases,
+                new FakeStreamParts.Live(),
+                mapper,
+                messages,
+                Fixtures.clock(),
+                scheduler,
+                ConnectionGauge.NONE);
         handshake = new SocketHandshake(tickets, sockets, new Problems(messages), mapper);
         http = new MockHttpServletRequest("GET", "/api/v1/notifications/ws");
         http.addHeader("Upgrade", "websocket");

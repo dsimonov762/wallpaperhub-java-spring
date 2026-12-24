@@ -68,7 +68,8 @@ class StreamOnRedisTest {
                 mapper,
                 Messages.load(mapper),
                 Fixtures.clock(),
-                scheduler);
+                scheduler,
+                ConnectionGauge.NONE);
         TicketStore tickets = new RedisTicketStore(redis, Duration.ofSeconds(30));
         StreamController controller = new StreamController(tickets, streams, properties);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();

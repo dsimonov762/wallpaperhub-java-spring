@@ -79,7 +79,7 @@ class NotificationEventsTest {
     private NotificationEvents handlerWith(SchemaById schemas) {
         InboxService service = new InboxService(inbox, JsonMapper.builder().build(), Fixtures.clock());
         Recipients recipients = new Recipients(preferences, users);
-        MailComposer composer = new MailComposer(messages);
+        MailComposer composer = new MailComposer(messages, Fixtures.clock());
         return new NotificationEvents(schemas, consumed, recipients, service, preferences, messages, mail, composer);
     }
 

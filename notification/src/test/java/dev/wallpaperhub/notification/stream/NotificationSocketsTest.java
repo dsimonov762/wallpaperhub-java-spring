@@ -35,6 +35,7 @@ class NotificationSocketsTest {
             "{\"event\":\"notification\",\"id\":\"ntf_1\",\"data\":{\"id\":\"ntf_1\",\"title\":\"Hello\"}}";
 
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final CountingGauge gauge = new CountingGauge();
 
     private FakeStreamParts.Leases leases;
     private FakeStreamParts.Live live;
@@ -75,7 +76,7 @@ class NotificationSocketsTest {
         StreamProperties properties =
                 new StreamProperties(heartbeat, Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         sockets = new NotificationSockets(
-                properties, leases, live, mapper, Messages.load(mapper), Fixtures.clock(), scheduler);
+                properties, leases, live, mapper, Messages.load(mapper), Fixtures.clock(), scheduler, gauge);
     }
 
     private void connect(String userId) {
@@ -149,6 +150,37 @@ class NotificationSocketsTest {
         assertThat(leases.held).isEmpty();
         assertThat(live.subscribers(Fixtures.ALICE)).isZero();
         assertThat(sockets.openConnections()).isZero();
+    }
+
+    @Test
+    void theGaugeCountsEveryConnectionOnceWhenItOpensAndOnceWhenItEnds() {
+        connect(Fixtures.ALICE);
+        assertThat(gauge.open()).isEqualTo(1);
+
+        sockets.afterConnectionClosed(session, CloseStatus.NORMAL);
+        // a second report of the same end (a close after an error) must not count twice
+        sockets.afterConnectionClosed(session, CloseStatus.NORMAL);
+
+        assertThat(gauge.opened).hasValue(1);
+        assertThat(gauge.closed).hasValue(1);
+    }
+
+    @Test
+    void theGaugeCountsAConnectionThatClosingAllEnds() {
+        connect(Fixtures.ALICE);
+
+        sockets.closeAll();
+
+        assertThat(gauge.open()).isZero();
+        assertThat(gauge.closed).hasValue(1);
+    }
+
+    @Test
+    void aSessionThatIsRefusedAtOnceIsNotCounted() {
+        sockets.afterConnectionEstablished(session);
+
+        assertThat(gauge.opened).hasValue(0);
+        assertThat(gauge.closed).hasValue(0);
     }
 
     @Test

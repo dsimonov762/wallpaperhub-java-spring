@@ -43,6 +43,7 @@ class StreamControllerTest {
     private FakeInboxStore store;
     private InboxService inbox;
     private NotificationStreams streams;
+    private final CountingGauge gauge = new CountingGauge();
     private StreamController controller;
     private MockMvc mvc;
     private ScheduledExecutorService scheduler;
@@ -73,8 +74,8 @@ class StreamControllerTest {
         StreamProperties properties =
                 new StreamProperties(heartbeat, Duration.ofSeconds(45), Duration.ofSeconds(30), 3, 100);
         Messages messages = Messages.load(mapper);
-        streams =
-                new NotificationStreams(properties, leases, live, inbox, mapper, messages, Fixtures.clock(), scheduler);
+        streams = new NotificationStreams(
+                properties, leases, live, inbox, mapper, messages, Fixtures.clock(), scheduler, gauge);
         controller = new StreamController(tickets, streams, properties);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -252,6 +253,18 @@ class StreamControllerTest {
         assertThat(leases.held).isEmpty();
         assertThat(live.subscribers(Fixtures.ALICE)).isZero();
         assertThat(streams.openConnections()).isZero();
+    }
+
+    @Test
+    void theGaugeCountsAStreamWhenItOpensAndWhenItEnds() throws Exception {
+        open(alice, null, null);
+        open(alice, null, null);
+        assertThat(gauge.open()).isEqualTo(2);
+
+        streams.closeAll();
+
+        assertThat(gauge.opened).hasValue(2);
+        assertThat(gauge.closed).hasValue(2);
     }
 
     @Test

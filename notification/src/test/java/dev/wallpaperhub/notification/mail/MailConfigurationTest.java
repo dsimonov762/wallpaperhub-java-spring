@@ -3,6 +3,7 @@ package dev.wallpaperhub.notification.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.wallpaperhub.notification.metrics.NotificationMetrics;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -14,6 +15,7 @@ class MailConfigurationTest {
 
     private final MailConfiguration configuration = new MailConfiguration();
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final NotificationMetrics metrics = new NotificationMetrics(new FakeMailQueue());
 
     private MailProperties properties(String provider, String failover, String apiKey) {
         MailProperties.Smtp smtp =
@@ -30,14 +32,15 @@ class MailConfigurationTest {
                 Duration.ofMillis(500),
                 10,
                 Duration.ofSeconds(60),
-                5,
+                Duration.ofHours(24),
                 Duration.ofSeconds(10),
+                Duration.ofMinutes(15),
                 5,
                 Duration.ofSeconds(30));
     }
 
     private MailSender sender(String provider, String failover, String apiKey) {
-        return configuration.emailSender(properties(provider, failover, apiKey), mapper);
+        return configuration.emailSender(properties(provider, failover, apiKey), mapper, metrics);
     }
 
     @Test

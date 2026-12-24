@@ -55,8 +55,9 @@ notification:
     poll-interval: 500ms             # how often the worker looks for due jobs
     batch: 10
     lease: 60s                       # a taken job comes back after this if its worker died
-    max-attempts: 5                  # then queue:email:dead
+    give-up-after: 24h               # a mail that is older than this and failed again goes to queue:email:dead (a long outage delays mails, it does not lose them)
     retry-delay: 10s                 # before the second try; doubles with each one
+    max-retry-delay: 15m             # ... but never to more than this (a longer Retry-After of the provider still wins)
   stream:                            # the push channel: SSE (README 4.4)
     heartbeat: 15s                   # a heartbeat event, and the renewal of the lease in conn:{user}
     lease-ttl: 45s                   # a connection that is not renewed stops counting for the limit

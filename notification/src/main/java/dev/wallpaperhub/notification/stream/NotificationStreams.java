@@ -55,6 +55,7 @@ public class NotificationStreams {
     private final Messages messages;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
+    private final ConnectionGauge gauge;
     private final Map<String, Connection> open = new ConcurrentHashMap<>();
 
     public NotificationStreams(
@@ -65,7 +66,9 @@ public class NotificationStreams {
             JsonMapper mapper,
             Messages messages,
             Clock clock,
-            ScheduledExecutorService scheduler) {
+            ScheduledExecutorService scheduler,
+            ConnectionGauge gauge) {
+        this.gauge = gauge;
         this.properties = properties;
         this.leases = leases;
         this.live = live;
@@ -149,6 +152,7 @@ public class NotificationStreams {
             emitter.onTimeout(emitter::complete);
             emitter.onError(e -> close());
             open.put(id, this);
+            gauge.opened();
             subscription = live.subscribe(userId, this::onFrame);
             greet();
             if (lastEventId != null) {
@@ -288,7 +292,9 @@ public class NotificationStreams {
                 }
                 closed = true;
             }
-            open.remove(id);
+            if (open.remove(id) != null) {
+                gauge.closed();
+            }
             if (heartbeat != null) {
                 heartbeat.cancel(false);
             }

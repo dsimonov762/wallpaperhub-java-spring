@@ -146,4 +146,10 @@ public class RedisMailQueue implements MailQueue {
         Long leased = redis.opsForZSet().zCard(PROCESSING);
         return (due == null ? 0 : due) + (leased == null ? 0 : leased);
     }
+
+    @Override
+    public long deadLetters() {
+        Long dead = redis.opsForList().size(DEAD);
+        return dead == null ? 0 : dead;
+    }
 }

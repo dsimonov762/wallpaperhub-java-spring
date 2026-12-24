@@ -54,6 +54,7 @@ public class NotificationSockets extends TextWebSocketHandler {
     private final Messages messages;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
+    private final ConnectionGauge gauge;
     private final Map<String, Connection> open = new ConcurrentHashMap<>();
 
     public NotificationSockets(
@@ -63,7 +64,9 @@ public class NotificationSockets extends TextWebSocketHandler {
             JsonMapper mapper,
             Messages messages,
             Clock clock,
-            ScheduledExecutorService scheduler) {
+            ScheduledExecutorService scheduler,
+            ConnectionGauge gauge) {
+        this.gauge = gauge;
         this.properties = properties;
         this.leases = leases;
         this.live = live;
@@ -130,6 +133,7 @@ public class NotificationSockets extends TextWebSocketHandler {
         var safe = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, SEND_BUFFER_LIMIT);
         Connection connection = new Connection(connectionId, userId, session.getId(), safe);
         open.put(session.getId(), connection);
+        gauge.opened();
         try {
             connection.start();
         } catch (RuntimeException e) {
@@ -271,7 +275,9 @@ public class NotificationSockets extends TextWebSocketHandler {
                 }
                 closed = true;
             }
-            open.remove(sessionId);
+            if (open.remove(sessionId) != null) {
+                gauge.closed();
+            }
             if (heartbeat != null) {
                 heartbeat.cancel(false);
             }

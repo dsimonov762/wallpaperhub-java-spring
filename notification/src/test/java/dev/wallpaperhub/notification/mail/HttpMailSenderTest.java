@@ -74,7 +74,8 @@ class HttpMailSenderTest {
     }
 
     private static MailJob job() {
-        return new MailJob("eml_1", "u1", "alice@example.org", "Your “Misty” is up", "Hi Alice,\n\nBody ü", 1);
+        return new MailJob(
+                "eml_1", "u1", "alice@example.org", "Your “Misty” is up", "Hi Alice,\n\nBody ü", 1, "welcome", 0);
     }
 
     private MailFailure failure() {

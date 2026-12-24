@@ -3,6 +3,9 @@ package dev.wallpaperhub.notification.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.wallpaperhub.notification.RedisSupport;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -10,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import tools.jackson.databind.json.JsonMapper;
 
 /** {@code queue:email:*} on a real Redis: the scripts, the leases that run out, the retries and the dead-letter list. */
@@ -30,7 +34,7 @@ class RedisMailQueueTest {
     }
 
     private static MailJob job(String id) {
-        return new MailJob(id, "u1", "alice@example.org", "Subject “q”", "Body ü\n\nmore", 1);
+        return new MailJob(id, "u1", "alice@example.org", "Subject “q”", "Body ü\n\nmore", 1, "welcome", 1_000L);
     }
 
     private List<String> ids(List<MailJob> jobs) {
@@ -162,5 +166,73 @@ class RedisMailQueueTest {
         Long seen = redis.getExpire(RedisMailQueue.SEEN + "eml_1");
         assertThat(job).isBetween(604_000L, 604_800L);
         assertThat(seen).isBetween(604_000L, 604_800L);
+    }
+
+    @Test
+    void theDeadLettersAreCounted() {
+        assertThat(queue.deadLetters()).isZero();
+
+        queue.deadLetter(job("eml_1"), "x");
+        queue.deadLetter(job("eml_2"), "y");
+
+        assertThat(queue.deadLetters()).isEqualTo(2);
+    }
+
+    private long requeue(int max) throws IOException {
+        // the file that a person runs (notification/ops); the working directory of the tests is the module
+        String text = Files.readString(Path.of("ops/requeue-dead-mail.lua"));
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>(text, Long.class);
+        Long moved = redis.execute(
+                script,
+                List.of(RedisMailQueue.DEAD, RedisMailQueue.DUE),
+                Long.toString(clock.millis()),
+                Integer.toString(max));
+        return moved == null ? -1 : moved;
+    }
+
+    @Test
+    void theRequeueScriptGivesADeadMailAFreshStart() throws IOException {
+        queue.enqueue(job("eml_1"));
+        MailJob taken = queue.claim(10, LEASE).get(0);
+        queue.retry(taken, Duration.ZERO);
+        MailJob lastTry = queue.claim(10, LEASE).get(0);
+        queue.deadLetter(lastTry, "gave up after 24 h: down");
+        clock.advance(Duration.ofDays(2));
+
+        assertThat(requeue(100)).isEqualTo(1);
+
+        assertThat(queue.deadLetters()).isZero();
+        List<MailJob> again = queue.claim(10, LEASE);
+        assertThat(again).hasSize(1);
+        MailJob job = again.get(0);
+        assertThat(job.id()).isEqualTo("eml_1");
+        assertThat(job.attempt()).isEqualTo(1);
+        assertThat(job.createdAt()).isEqualTo(clock.millis());
+        assertThat(job.template()).isEqualTo("welcome");
+        assertThat(job.to()).isEqualTo("alice@example.org");
+        assertThat(job.body()).isEqualTo(taken.body());
+    }
+
+    @Test
+    void theRequeueScriptTakesTheOldestFirstAndNoMoreThanAsked() throws IOException {
+        queue.deadLetter(job("eml_old"), "x");
+        queue.deadLetter(job("eml_mid"), "x");
+        queue.deadLetter(job("eml_new"), "x");
+
+        assertThat(requeue(2)).isEqualTo(2);
+
+        assertThat(ids(queue.claim(10, LEASE))).containsExactlyInAnyOrder("eml_old", "eml_mid");
+        assertThat(queue.deadLetters()).isEqualTo(1);
+        assertThat(redis.opsForList().index(RedisMailQueue.DEAD, 0)).contains("eml_new");
+    }
+
+    @Test
+    void theRequeueScriptLeavesAnEntryItCannotReadOnTheList() throws IOException {
+        redis.opsForList().leftPush(RedisMailQueue.DEAD, "not json at all");
+        queue.deadLetter(job("eml_1"), "x");
+
+        assertThat(requeue(100)).isEqualTo(1);
+
+        assertThat(redis.opsForList().range(RedisMailQueue.DEAD, 0, -1)).containsExactly("not json at all");
     }
 }

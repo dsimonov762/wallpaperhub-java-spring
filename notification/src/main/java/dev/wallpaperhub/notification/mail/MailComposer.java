@@ -1,6 +1,7 @@
 package dev.wallpaperhub.notification.mail;
 
 import dev.wallpaperhub.platform.i18n.Messages;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,9 +17,11 @@ public final class MailComposer {
     private static final String REASON_LINE = "notification.wallpaper-moderated.reason-line";
 
     private final Messages messages;
+    private final Clock clock;
 
-    public MailComposer(Messages messages) {
+    public MailComposer(Messages messages, Clock clock) {
         this.messages = messages;
+        this.clock = clock;
     }
 
     /**
@@ -52,6 +55,6 @@ public final class MailComposer {
         }
         parts.add(messages.text(locale, "email.signature", Map.of()));
         parts.add(messages.text(locale, "email.footer", Map.of()));
-        return new MailJob(jobId, userId, to, subject, String.join("\n\n", parts), 1);
+        return new MailJob(jobId, userId, to, subject, String.join("\n\n", parts), 1, key, clock.millis());
     }
 }
