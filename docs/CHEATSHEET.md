@@ -39,8 +39,8 @@ Telemetry: Grafana at <http://localhost:3000> (Explore: Tempo, Loki, Prometheus)
 
 ```
 make up-obs && make seed                   # infrastructure and the development users, if not running yet
-make up-chaos                              # the real account, media and catalog and the gateway behind Toxiproxy, a Prism mock for notification
-make chaos-run S=redis-down                # also: postgres-down, keycloak-down, account-down, account-slow, elasticsearch-down, mongo-down, ... (make chaos-list; the scenarios of notification need its service)
+make up-chaos                              # the real account, media, catalog and notification and the gateway behind Toxiproxy
+make chaos-run S=redis-down                # also: postgres-down, keycloak-down, account-down, account-slow, elasticsearch-down, mongo-down, ... (make chaos-list; what notification should show: "Notification: chaos, load and the system flows (N5c)")
 make run SVC=catalog                       # catalog (or account, media) with direct connections again
 ```
 
@@ -201,7 +201,7 @@ Load test (WP-S2 increment 5c): the template's `make up-load` builds services th
 ```
 make seed                  # the users of the journeys
 make load-data N=200       # 200 unique 1920x1080 pictures for the uploads profile (loadtest/.data/uploads/); again before EVERY run: a picture already uploaded is rejected as DUPLICATE
-make up-load               # account, media and catalog (real), a mock for notification, the gateway with raised limits
+make up-load               # account, media, catalog and notification (real), the gateway with raised limits
 make load-smoke            # every journey once: does the harness work? (the collections journey needs C7d; before it, its two requests got 404 and checks and http_req_failed were red)
 make load-run P=uploads    # 0.5 uploads/s for 2 minutes; passes when upload_to_ready p95 < 20 s, none rejected or timed out
 docker stats --no-stream   # in another terminal during the run: the MEM USAGE of media against its limit
@@ -564,7 +564,7 @@ To see the lag move, stop MongoDB (`docker stop wallpaperhub-mongo-1`), upload a
 
 ```
 make up-obs && make seed                   # the infrastructure, the users and the seeded wallpapers (schemas included)
-make up-chaos                              # account, media and catalog (real), the gateway behind Toxiproxy, a mock for notification
+make up-chaos                              # account, media, catalog and notification (real), the gateway behind Toxiproxy
 make chaos-run S=account-down              # wallpaper and search still 200 (catalog reads do not call account)
 make chaos-run S=account-slow
 make chaos-run S=elasticsearch-down        # search 200 from the MongoDB fallback within 4 s; browse 200
@@ -865,6 +865,29 @@ curl -s localhost:8025/api/v1/messages | python3 -c "import sys,json; [print(m['
 - Turn the digest off for a user (`"digest":{"enabled":false}` in the preferences, as in the example above), or the e-mail channel (`"email":false`): he gets no mail at the next run (the report in the log counts him under "turned off").
 - A run with `failed` users or without catalog logs `the job digest is incomplete: again in 60 s` and is tried again after 1, 5 and 15 minutes.
 - Stop catalog (`docker stop wallpaperhub-catalog-1`) and wait for the next minute: the log has `the digest is skipped: catalog-service does not answer`, no mail, and `circuit_breaker_state{name="catalog"}` shows the breaker after five failed runs.
+
+### Notification: chaos, load and the system flows (N5c)
+
+Needs `make up-obs && make seed` first (the inboxes and preferences of the seed are in `redis-notification`). `make up-chaos` and `make up-load` now start the real notification (they waited for a Prism mock before).
+
+```bash
+make up-chaos
+make chaos-run S=account-down        # /notifications 200 within 2.5 s: the inbox read does not call account
+make chaos-run S=redis-down          # see the note below: the probe "notifications" expects 200, notification answers 503
+make chaos-run S=keycloak-down       # notification has no probe here; its keys are cached like everybody's
+make chaos C="down notification-smtp"  # the mail worker retries, queue:email:due grows, the inbox and the stream are unaffected
+make chaos C=reset
+make chaos C="down notification-catalog"   # only the weekly digest cares: it is skipped with a warning, circuit_breaker_state{name="catalog"}
+make up-load && make load-smoke      # the inbox journey is now the real notification; budgets: listNotifications p95 250 ms, getNotificationPreferences p95 200 ms
+make load-run P=load
+make e2e-system                     # (with account, media, catalog and notification running) 20-wallpaper-lifecycle.hurl waits (40 s) for a WALLPAPER_MODERATED entry of alice: the event chain through Kafka
+```
+
+What to look at:
+
+- **`redis-down`:** the scenario cuts `*-redis`, which includes `notification-redis`. Redis is the primary database of notification (ADR 0007), not a cache, so the reads of the inbox, the preferences and the stream tickets answer `503 upstream.unavailable` within about 500 ms (`spring.data.redis.timeout`), they do not invent an empty inbox. Expected result: the probes "own profile" and "wallpaper" are met, "notifications" is **not** met (503, not 200). The events that arrive meanwhile go to the retry topics and are processed after Redis is back; open SSE and WebSocket connections are expected to end (their leases cannot be renewed) and the client reconnects with a new ticket; after `make chaos C=reset` the mail worker and the lag drain by themselves (`email_queue_depth`, `kafka_consumer_lag`).
+- **Recovery:** after `make chaos C=reset`, `GET /api/v1/notifications` should be 200 again within a few seconds (Lettuce reconnects; the Pub/Sub listener container of Spring should re-subscribe by itself, check that a stream that is opened afterwards gets a live message; not tried).
+- **Load:** the first things that can go red are `getNotificationPreferences` (a user without stored preferences makes one gRPC call to account per request, to know the language of the profile) and `listNotifications` for users with the large inboxes of the seed.
 
 ## The template
 
