@@ -9,7 +9,7 @@ It is an implementation of [wallpaperhub-template](https://github.com/dsimonov76
 | [`account/`](account) | account-service ([WP-S1](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md#wp-s1-account-service)) | profiles on PostgreSQL with a Redis cache and the gRPC `AccountService` (read, update with ETag, list, soft delete, audit rows), a transactional outbox published to Kafka as Avro, and avatar/banner linking verified with media-service; registration is still a stand-in. See [STATUS](docs/STATUS.md) |
 | [`media/`](media) | media-service ([WP-S2](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md#wp-s2-media-service)) | the read side (`GET /media/{id}`, list) and uploads to object storage (S3 API: AWS SDK v2 against Silo); the image pipeline, idempotency, presigned URLs and delete follow in increments, planned in [STATUS](docs/STATUS.md) |
 | `catalog/` | WP-S3 | done |
-| `notification/` | WP-S4 | in progress: N1 (inbox, preferences), N2 (events make entries), N3a (SSE stream), N3b (WebSocket), N4a (e-mail: queue, SMTP), N4b (HTTP API, failover), N5a (metrics, mail durability, re-queue), N5b (weekly digest), N5c (chaos and load with the real notification) |
+| `notification/` | WP-S4 | done |
 
 ## Toolchain
 
