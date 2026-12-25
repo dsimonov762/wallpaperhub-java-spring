@@ -529,9 +529,9 @@ Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, man
 
 **Confirmed by the owner (N5c, 25 Dec 2026):** `redis-down` (with the changed probe: inbox `503` within 1.8 s during the fault, 200 again after 6 s) and `account-down` meet all expectations; `make load-smoke` misses `getMedia`, `getUser` and `getNotificationPreferences` right after a start and meets everything warm; `make load-run P=load` meets every budget (p95: inbox 31 ms, preferences 37 ms; 0 of 5456 requests failed); `make e2e-system` 41 of 41, with a fresh `WALLPAPER_MODERATED` entry; with `redis-notification` stopped for 60 s a registration event went `retry.1`, `retry.2`, `.dlq` and the inbox stayed empty; through the gateway a ticket opened the SSE stream and the WebSocket, a rejected upload arrived on the stream and as a mail, and the stream was open for 70 s with four heartbeats. **Done-when of WP-S4:** met.
 
-## The gRPC client in `platform` (after WP-S4): in review
+## The gRPC client in `platform` (after WP-S4): confirmed
 
-Branch `fix/grpc-client-platform`. The deviation of WP-S4 N1 (decision 2: a copy of catalog's gRPC client in notification) is gone.
+CI green, make e2e-system 41 of 41, and with account-service stopped GET /notification-preferences stayed 200 (en) with the new log line.
 
 **What it does.** `dev.wallpaperhub.platform.grpc.GrpcClientCall` has what both clients had twice: the token of the service in the `authorization` metadata, a deadline per attempt, retries for `UNAVAILABLE` and `DEADLINE_EXCEEDED` only, the circuit breaker, `NOT_FOUND` as a 404 with a given problem code, every other failure as `503` naming the dependency, and the log line (`account-service did not answer a call: <status code>`, no token). It is generic in the stub (`call(stub, s -> s.getUser(request))`). `GrpcAuthorLookup` (catalog) and `GrpcUserDirectory` (notification) keep their public constructors and only map the messages, so `AccountConfiguration`, `AccountProperties` and the tests of both modules are unchanged.
 
