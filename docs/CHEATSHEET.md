@@ -632,7 +632,7 @@ api 8101 nina DELETE /users/$NINA -o /dev/null -w '%{http_code}\n'    # 204; abo
 docker logs wallpaperhub-notification-1 --since 2m 2>&1 | grep "deleted, " | cut -c1-230   # "event ...: user ... deleted, 5 entries removed, preferences: true"
 ```
 
-The deletion is `DELETE /api/v1/users/{id}` of account with the user's own token (`/users/me` is `400`). Retry: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, start Redis again 10 s later: the log says `an event of account.user.registered.v1 goes to account.user.registered.v1.retry.1: Redis did not answer for the dedupe of an event`, then `... retry.1 goes to ... retry.2` 5 s later (the Redis was still starting), and 30 s after that `event ...: entry ... (WELCOME) for user ...`; nothing reaches `.dlq`. The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock, `WALLPAPER_MODERATED` for the author; it has not been run by hand with the real notification yet.
+The deletion is `DELETE /api/v1/users/{id}` of account with the user's own token (`/users/me` is `400`). Retry: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, start Redis again 10 s later: the log says `an event of account.user.registered.v1 goes to account.user.registered.v1.retry.1: Redis did not answer for the dedupe of an event`, then `... retry.1 goes to ... retry.2` 5 s later (the Redis was still starting), and 30 s after that `event ...: entry ... (WELCOME) for user ...`; nothing reaches `.dlq`. The moderation flow of `make e2e-system` (`20-wallpaper-lifecycle`) ends with the entry that was missing against the mock, `WALLPAPER_MODERATED` for the author; it passed with the real notification on 25 Dec 2026.
 
 ### Notification: the push stream (WP-S4 N3a)
 
@@ -873,7 +873,7 @@ Needs `make up-obs && make seed` first (the inboxes and preferences of the seed 
 ```bash
 make up-chaos
 make chaos-run S=account-down        # /notifications 200 within 2.5 s: the inbox read does not call account
-make chaos-run S=redis-down          # see the note below: the probe "notifications" expects 200, notification answers 503
+make chaos-run S=redis-down          # the probe "notifications" expects 503 during the fault (see below)
 make chaos-run S=keycloak-down       # notification has no probe here; its keys are cached like everybody's
 make chaos C="down notification-smtp"  # the mail worker retries, queue:email:due grows, the inbox and the stream are unaffected
 make chaos C=reset
@@ -885,8 +885,8 @@ make e2e-system                     # (with account, media, catalog and notifica
 
 What to look at:
 
-- **`redis-down`:** the scenario cuts `*-redis`, which includes `notification-redis`. Redis is the primary database of notification (ADR 0007), not a cache, so the reads of the inbox, the preferences and the stream tickets answer `503 upstream.unavailable` within about 500 ms (`spring.data.redis.timeout`), they do not invent an empty inbox. Expected result: the probes "own profile" and "wallpaper" are met, "notifications" is **not** met (503, not 200). The events that arrive meanwhile go to the retry topics and are processed after Redis is back; open SSE and WebSocket connections are expected to end (their leases cannot be renewed) and the client reconnects with a new ticket; after `make chaos C=reset` the mail worker and the lag drain by themselves (`email_queue_depth`, `kafka_consumer_lag`).
-- **Recovery:** after `make chaos C=reset`, `GET /api/v1/notifications` should be 200 again within a few seconds (Lettuce reconnects; the Pub/Sub listener container of Spring should re-subscribe by itself, check that a stream that is opened afterwards gets a live message; not tried).
+- **`redis-down`:** the scenario cuts `*-redis`, which includes `notification-redis`. Redis is the primary database of notification (ADR 0007), not a cache, so the reads of the inbox, the preferences and the stream tickets answer `503 upstream.unavailable` (seen: at most 1.8 s; `spring.data.redis.timeout` is 500 ms), they do not invent an empty inbox. Expected result: every probe is met. The events that arrive meanwhile go to the retry topics; they are processed only if Redis is back within about 35 s (the retries are 5 s and 30 s), after that they are in `<topic>.dlq` and are not processed by themselves; open SSE and WebSocket connections are expected to end (their leases cannot be renewed) and the client reconnects with a new ticket; after `make chaos C=reset` the mail worker and the lag drain by themselves (`email_queue_depth`, `kafka_consumer_lag`).
+- **Recovery:** after `make chaos C=reset`, `GET /api/v1/notifications` should be 200 again within a few seconds (Lettuce reconnects and the Pub/Sub listener container of Spring subscribes again).
 - **Load:** the first things that can go red are `getNotificationPreferences` (a user without stored preferences makes one gRPC call to account per request, to know the language of the profile) and `listNotifications` for users with the large inboxes of the seed.
 
 ## The template
