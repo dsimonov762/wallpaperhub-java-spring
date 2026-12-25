@@ -525,6 +525,8 @@ Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, man
 
 **Verification (N5c):** the Makefile edit was read twice; `make` was not run (no Docker, and the targets start containers). The owner runs: `make up-obs && make seed && make up-chaos`, then the commands of the CHEATSHEET section.
 
+**After the CI run (N5c):** CI is green in full (contracts, build and unit tests, the four conformance jobs, `ok`). That covers the repository only; the chaos, load and e2e runs above are still the owner's.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
