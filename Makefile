@@ -63,42 +63,43 @@ run: ## build the image of SVC (account, media or catalog; default account), sta
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 300
 	bash $(TEMPLATE)/scripts/wait-ready.sh $(SVC) 180
 
-# The template's up-chaos starts all four services of the template (profile apps) and fails here (it builds notification as well, and the real one is not ready for the chaos scenarios before WP-S4 N5).
-# This one starts the real account, media and catalog (built from this repository) and the gateway behind Toxiproxy, and a Prism mock for
-# notification (it answers to the service name notification, like in `make up-mocks`). Every service is started with
-# --no-deps: naming `account` switches the profile apps on, and compose would then also build notification as a
-# dependency of the gateway, and start account-mock, media-mock and catalog-mock, which answer to the names `account`, `media` and `catalog` as well.
+# The template's up-chaos starts all four services of the template (profile apps), and its Makefile does not know how this repository builds them.
+# This one starts the real account, media, catalog and notification (built from this repository, since WP-S4 N5c; before that a Prism mock stood
+# in for notification) and the gateway behind Toxiproxy. Every service is started with --no-deps: naming `account` switches the profile apps
+# on, and compose would then also start account-mock, media-mock, catalog-mock and notification-mock, which answer to the same service names.
 # Needs `make up` or `make up-obs` first (the infrastructure and the schemas), and `make seed` for the rows of alice, her avatar and the wallpapers.
 CHAOS_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.chaos.yml --profile infra
 
-up-chaos: ## account, media and catalog (real) and the gateway behind Toxiproxy, a mock for notification; then: make chaos-run S=elasticsearch-down
+up-chaos: ## account, media, catalog and notification (real) and the gateway behind Toxiproxy; then: make chaos-run S=elasticsearch-down
 	@scripts/template.sh ensure
 	@$(MAKE) --no-print-directory -C $(TEMPLATE) env
 	$(CHAOS_COMPOSE) up -d --no-deps toxiproxy
-	$(CHAOS_COMPOSE) up -d --build --no-deps account media catalog notification-mock gateway
+	$(CHAOS_COMPOSE) up -d --build --no-deps account media catalog notification gateway
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 600
 	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh catalog 180
+	bash $(TEMPLATE)/scripts/wait-ready.sh notification 180
 	@echo "Toxiproxy API: http://localhost:$${PORT_TOXIPROXY:-8474}   try: make chaos-run S=elasticsearch-down   (a service with direct connections again: make run SVC=catalog)"
 
 # The template's up-load has the same problem as its up-chaos (it builds all four services), so this one is the same recipe as up-chaos
-# with the load-test overlay: real account, media and catalog, a Prism mock for notification, and the gateway with the rate limits of
+# with the load-test overlay: real account, media, catalog and notification, and the gateway with the rate limits of
 # its Envoy file multiplied (scripts/loadtest-gateway.py of the template writes infra/loadtest/envoy.generated.yaml, which the overlay mounts).
-# The mock answers with fixed examples, so the inbox journey measures the gateway and the mock, not notification. Catalog has no
-# /collections before WP-S3 C7d; since C7d the journeys run without SKIP=collections.
+# Since WP-S4 N5c the inbox journey measures the real notification (its Redis, `redis-notification`, is filled by `make seed`); before that
+# a Prism mock answered with fixed examples. Since WP-S3 C7d the journeys run without SKIP=collections.
 # Needs `make up` or `make up-obs` first, then `make seed` (the users of the journeys) and `make load-data` (the pictures of `uploads`).
 LOAD_COMPOSE := docker compose --project-directory $(TEMPLATE)/infra -f $(TEMPLATE)/infra/docker-compose.yml -f $(TEMPLATE)/infra/docker-compose.loadtest.yml --profile infra
 
-up-load: ## account, media and catalog (real) and the gateway with raised rate limits, a mock for notification; then: make load-run P=uploads
+up-load: ## account, media, catalog and notification (real) and the gateway with raised rate limits; then: make load-run P=uploads
 	@scripts/template.sh ensure
 	@$(MAKE) --no-print-directory -C $(TEMPLATE) env
 	cd $(TEMPLATE) && { [ -d .venv-validate ] || python3 -m venv .venv-validate; } && .venv-validate/bin/pip install -q -r scripts/validate/requirements.txt && .venv-validate/bin/python scripts/loadtest-gateway.py --factor $(or $(LOAD_RL_FACTOR),100)
-	$(LOAD_COMPOSE) up -d --build --no-deps account media catalog notification-mock gateway
+	$(LOAD_COMPOSE) up -d --build --no-deps account media catalog notification gateway
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 600
 	bash $(TEMPLATE)/scripts/wait-ready.sh account 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh media 180
 	bash $(TEMPLATE)/scripts/wait-ready.sh catalog 180
+	bash $(TEMPLATE)/scripts/wait-ready.sh notification 180
 	@echo "gateway with raised rate limits. Pictures for the upload profile: make load-data N=200. Then: make load-run P=smoke | uploads | load   (production limits again: make run SVC=account)"
 
 github-plan: ## print the repository settings that github-apply would send
