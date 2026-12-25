@@ -347,7 +347,7 @@ Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, man
 
 **My decisions (the contract leaves them open)**
 1. The title of a `TEST` entry is the English text `Test notification` (no key in the i18n bundle); the real text of the other types comes with N2.
-2. `GrpcUserDirectory` is a copy of the catalog client for `GetUser` only. AGENTS.md rule 3 says to move shared code to `platform/` when the second service needs it; it is a deviation on purpose: the gRPC stubs are generated in each module, so moving it means moving the proto generation into `platform` and changing account and catalog too, which I cannot compile here. To do in a PR of its own.
+2. `GrpcUserDirectory` was a copy of the catalog client for `GetUser` only (a deviation from AGENTS.md rule 3 on purpose). **Done afterwards** in `fix/grpc-client-platform`: see "The gRPC client in `platform`" below.
 3. A page of the inbox can hold fewer entries than `size` when an entry has expired but its id is still in the index (the contract has readers drop such ids; the total comes from the index and is corrected on the next read).
 4. `read`/`unread=false` is computed in memory over the (at most 500) ids of the inbox.
 
@@ -528,6 +528,18 @@ Branch `wp/s4-notification-inbox`. The module is `notification/` (port 8104, man
 **After the CI run (N5c):** CI is green in full (contracts, build and unit tests, the four conformance jobs, `ok`).
 
 **Confirmed by the owner (N5c, 25 Dec 2026):** `redis-down` (with the changed probe: inbox `503` within 1.8 s during the fault, 200 again after 6 s) and `account-down` meet all expectations; `make load-smoke` misses `getMedia`, `getUser` and `getNotificationPreferences` right after a start and meets everything warm; `make load-run P=load` meets every budget (p95: inbox 31 ms, preferences 37 ms; 0 of 5456 requests failed); `make e2e-system` 41 of 41, with a fresh `WALLPAPER_MODERATED` entry; with `redis-notification` stopped for 60 s a registration event went `retry.1`, `retry.2`, `.dlq` and the inbox stayed empty; through the gateway a ticket opened the SSE stream and the WebSocket, a rejected upload arrived on the stream and as a mail, and the stream was open for 70 s with four heartbeats. **Done-when of WP-S4:** met.
+
+## The gRPC client in `platform` (after WP-S4): in review
+
+Branch `fix/grpc-client-platform`. The deviation of WP-S4 N1 (decision 2: a copy of catalog's gRPC client in notification) is gone.
+
+**What it does.** `dev.wallpaperhub.platform.grpc.GrpcClientCall` has what both clients had twice: the token of the service in the `authorization` metadata, a deadline per attempt, retries for `UNAVAILABLE` and `DEADLINE_EXCEEDED` only, the circuit breaker, `NOT_FOUND` as a 404 with a given problem code, every other failure as `503` naming the dependency, and the log line (`account-service did not answer a call: <status code>`, no token). It is generic in the stub (`call(stub, s -> s.getUser(request))`). `GrpcAuthorLookup` (catalog) and `GrpcUserDirectory` (notification) keep their public constructors and only map the messages, so `AccountConfiguration`, `AccountProperties` and the tests of both modules are unchanged.
+
+**What I did not move, and why.** The generated stubs stay in each module. Moving them into `platform` would put the proto generation there and change account's server build too (it generates the same classes), and media would get gRPC on its classpath; the duplicated part was the call logic, not the stubs. `grpc-stub` is an `optional` dependency of `platform`, so a module that calls by gRPC declares it (catalog and notification do), and media does not get it. The two `AccountProperties` records (`catalog.account.*`, `notification.account.*`) are still two records with the same fields; they bind different prefixes, and a shared one is a decision for its own change.
+
+**Behavior change.** Only the text of one log line (it said "a user lookup"; the helper does not know what the call is). Nothing in the docs or the dashboards refers to it.
+
+**Verification:** written without a compiler (no Maven here): `check.py` (imports, line length) and `javac` syntax only. The behavior is covered by the two existing suites, `GrpcAuthorLookupTest` and `GrpcUserDirectoryTest` (in-process server: deadline, retries, breaker, `NOT_FOUND`, the `authorization` header, no token in the exception); there is no test of `GrpcClientCall` in `platform` of its own, because it needs the token server of those tests. CI is the first build; conformance of catalog and notification is the check that nothing changed outside.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 

@@ -49,6 +49,13 @@
       <groupId>org.apache.avro</groupId>
       <artifactId>avro</artifactId>
     </dependency>
+    <!-- GrpcClientCall: the deadline, the retries, the breaker and the token of every gRPC client. Optional: only the services that call another service by
+         gRPC (catalog, notification) declare grpc-stub themselves, with the stubs generated from contracts/proto; media does not get it. Version managed by Spring Boot. -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+      <optional>true</optional>
+    </dependency>
     <!-- ConsumedEvents (the dedupe of consumed events) uses StringRedisTemplate; the services bring the starter and the connection (version managed by Spring Boot). -->
     <dependency>
       <groupId>org.springframework.data</groupId>
