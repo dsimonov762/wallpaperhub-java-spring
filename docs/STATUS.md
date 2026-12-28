@@ -551,7 +551,7 @@ Branch `fix/account-client-credentials`. `HttpKeycloakAdmin` no longer has its o
 3. **One small change of behavior:** the token request had the connect timeout of the admin client (`account.keycloak.connect-timeout`, 1 s) and the request timeout; `ClientCredentials` takes one timeout for both, and I gave it the request timeout (3 s). A Keycloak that is not reachable at the token step can now take up to 3 s to answer 503 instead of 1 s.
 4. `HttpKeycloakTokens` (the password-grant client for the login proxy) is a different flow and stays.
 
-**Verification:** written without a compiler (no Maven here): `check.py` and `javac` syntax only. `HttpKeycloakAdminTest` is unchanged and covers it (token form, cache, expiry, retry after `401`, refused credentials, breaker, secret not in a message); CI is the first build, and the account conformance job the check that registration still works.
+**Verification:** written without a compiler (no Maven here): `check.py` and `javac` syntax only. `HttpKeycloakAdminTest` covers it (token form, cache, expiry, retry after `401`, refused credentials, breaker, secret not in a message). The owner ran `./mvnw verify`, CI and the account conformance (without the telemetry and lifecycle checks), and by hand a wrong client secret (503) and a token address that does not answer (503 after 3.7 s, the first request after a start). Added afterwards, not run yet: a test for a half-open trial call that fails at the token.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
