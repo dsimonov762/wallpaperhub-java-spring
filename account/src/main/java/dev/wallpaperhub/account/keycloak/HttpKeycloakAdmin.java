@@ -2,6 +2,7 @@ package dev.wallpaperhub.account.keycloak;
 
 import dev.wallpaperhub.platform.problem.AppException;
 import dev.wallpaperhub.platform.resilience.CircuitBreaker;
+import dev.wallpaperhub.platform.security.ClientCredentials;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -22,8 +23,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The Keycloak admin API over {@code java.net.http.HttpClient}: bounded in time and behind a circuit breaker, like the client to
- * media-service. The calls carry the access token of account-service's own client (client credentials, cached until shortly before
- * it expires; one retry with a fresh token when Keycloak answers 401).
+ * media-service. The calls carry the access token of account-service's own client ({@link ClientCredentials}, cached until shortly
+ * before it expires; one retry with a fresh token when Keycloak answers 401).
  *
  * <p>The client secret, the access token and the password of a new user are never logged, and no exception message or problem
  * response contains them.
@@ -32,26 +33,23 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
 
     private static final Logger LOG = LoggerFactory.getLogger(HttpKeycloakAdmin.class);
 
-    /** A token is replaced this long before it expires. */
-    private static final long TOKEN_SKEW_SECONDS = 30;
-
-    private static final long DEFAULT_TOKEN_SECONDS = 60;
-
     private final HttpClient http;
     private final KeycloakProperties properties;
     private final CircuitBreaker breaker;
     private final JsonMapper mapper;
-    private final LongSupplier nanoTime;
+    private final ClientCredentials credentials;
     private final String usersUrl;
-    private String token;
-    private long tokenFetchedAt;
-    private long tokenLifetimeNanos;
 
     HttpKeycloakAdmin(KeycloakProperties properties, JsonMapper mapper, CircuitBreaker breaker, LongSupplier nanos) {
         this.properties = properties;
         this.mapper = mapper;
         this.breaker = breaker;
-        this.nanoTime = nanos;
+        // its own breaker: the one of the admin calls is asked once per call and must not be asked again for the token
+        CircuitBreaker tokenBreaker =
+                new CircuitBreaker(properties.breakerThreshold(), properties.breakerOpenFor(), nanos);
+        ClientCredentials.Settings settings = new ClientCredentials.Settings(
+                properties.tokenUri(), properties.clientId(), properties.clientSecret(), properties.requestTimeout());
+        this.credentials = new ClientCredentials(settings, mapper, tokenBreaker, nanos);
         String base = properties.baseUrl().endsWith("/")
                 ? properties.baseUrl().substring(0, properties.baseUrl().length() - 1)
                 : properties.baseUrl();
@@ -174,10 +172,10 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
     /** As {@link #call}, for a caller that has asked the breaker already and makes several requests. */
     private HttpResponse<String> send(String method, String url, String json) {
         try {
-            HttpResponse<String> response = exchange(method, url, json, token());
+            HttpResponse<String> response = exchange(method, url, json, bearer());
             if (response.statusCode() == 401) {
-                dropToken();
-                response = exchange(method, url, json, token());
+                credentials.invalidate();
+                response = exchange(method, url, json, bearer());
             }
             return response;
         } catch (IOException e) {
@@ -208,55 +206,16 @@ public class HttpKeycloakAdmin implements KeycloakAdmin {
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    private synchronized void dropToken() {
-        token = null;
-    }
-
-    /** The cached access token, or a new one. Reports its own failures to the breaker. */
-    private synchronized String token() {
-        if (token != null && nanoTime.getAsLong() - tokenFetchedAt < tokenLifetimeNanos) {
-            return token;
-        }
-        String id = encode(properties.clientId());
-        String secret = encode(properties.clientSecret());
-        String form = "grant_type=client_credentials&client_id=" + id + "&client_secret=" + secret;
-        HttpRequest request = HttpRequest.newBuilder(URI.create(properties.tokenUri()))
-                .timeout(properties.requestTimeout())
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(form))
-                .build();
-        HttpResponse<String> response;
+    /**
+     * The access token of this service ({@link ClientCredentials} of {@code platform}, the same as in the other services). A
+     * failure to get one is reported to the breaker of the admin calls, as the failure of the call that needed it.
+     */
+    private String bearer() {
         try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException e) {
+            return credentials.token();
+        } catch (AppException e) {
             breaker.failure();
-            LOG.warn("Keycloak is not reachable: {}", e.getClass().getSimpleName());
-            throw AppException.dependencyDown("keycloak");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            breaker.failure();
-            throw AppException.dependencyDown("keycloak");
-        }
-        if (response.statusCode() != 200) {
-            breaker.failure();
-            LOG.warn("Keycloak refused the credentials of this service: {}", response.statusCode());
-            throw AppException.dependencyDown("keycloak");
-        }
-        try {
-            Map<?, ?> json = mapper.readValue(response.body(), Map.class);
-            if (!(json.get("access_token") instanceof String access) || access.isBlank()) {
-                throw new IllegalStateException("no access_token");
-            }
-            long seconds = json.get("expires_in") instanceof Number n ? n.longValue() : DEFAULT_TOKEN_SECONDS;
-            token = access;
-            tokenFetchedAt = nanoTime.getAsLong();
-            tokenLifetimeNanos = Math.max(0, seconds - TOKEN_SKEW_SECONDS) * 1_000_000_000L;
-            return access;
-        } catch (RuntimeException e) {
-            breaker.failure();
-            LOG.warn("Keycloak sent no usable token: {}", e.getClass().getSimpleName());
-            throw AppException.dependencyDown("keycloak");
+            throw e;
         }
     }
 
