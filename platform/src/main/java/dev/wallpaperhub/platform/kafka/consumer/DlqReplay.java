@@ -194,9 +194,7 @@ public final class DlqReplay {
         headers.put(REPLAYED_AT, Long.toString(clock.millis()));
         String key = record.key() == null ? null : new String(record.key(), StandardCharsets.UTF_8);
         try {
-            publisher
-                    .send(target, key, record.value(), headers)
-                    .get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            publisher.send(target, key, record.value(), headers).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while handing a record to " + target, e);
