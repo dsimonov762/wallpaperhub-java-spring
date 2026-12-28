@@ -20,7 +20,7 @@ export CATALOG_DOCKERFILE := catalog/Dockerfile
 export NOTIFICATION_DIR := $(CURDIR)
 export NOTIFICATION_DOCKERFILE := notification/Dockerfile
 
-.PHONY: help build test package clean fmt otel-agent template-sync template-check run up-chaos up-load github-plan github-apply github-check
+.PHONY: help build test package clean fmt otel-agent template-sync template-check run dlq-replay up-chaos up-load github-plan github-apply github-check
 
 help: ## this list, then the template's
 	@echo "wallpaperhub-java-spring (template pinned to $$(cat .template-version))"
@@ -62,6 +62,13 @@ run: ## build the image of SVC (account, media or catalog; default account), sta
 	$(COMPOSE) up -d --build --no-deps $(SVC)
 	bash $(TEMPLATE)/scripts/wait-healthy.sh 300
 	bash $(TEMPLATE)/scripts/wait-ready.sh $(SVC) 180
+
+# The dead letters of a topic, listed or handed back to <topic>.retry.1 (platform's DlqReplay, docs/CHEATSHEET.md "Dead letters"). It runs inside the
+# container of the service whose consumer group failed, because that container has the broker address (PropertiesLauncher starts a class of the jar other
+# than the application; JAVA_TOOL_OPTIONS is dropped so that the JVM does not announce it).
+dlq-replay: ## list the dead letters of a topic, or with --replay hand them back: make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1 [--group notification] [--replay]"
+	@scripts/template.sh ensure
+	$(COMPOSE) exec -T $(SVC) env -u JAVA_TOOL_OPTIONS java -Xmx96m -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED -cp /app/app.jar -Dloader.main=dev.wallpaperhub.platform.kafka.consumer.DlqReplay org.springframework.boot.loader.launch.PropertiesLauncher $(ARGS)
 
 # The template's up-chaos starts all four services of the template (profile apps), and its Makefile does not know how this repository builds them.
 # This one starts the real account, media, catalog and notification (built from this repository, since WP-S4 N5c; before that a Prism mock stood

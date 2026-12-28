@@ -553,6 +553,22 @@ Branch `fix/account-client-credentials`. `HttpKeycloakAdmin` no longer has its o
 
 **Verification:** written without a compiler (no Maven here): `check.py` and `javac` syntax only. `HttpKeycloakAdminTest` covers it (token form, cache, expiry, retry after `401`, refused credentials, breaker, secret not in a message). The owner ran `./mvnw verify`, CI and the account conformance (without the telemetry and lifecycle checks), and by hand a wrong client secret (503) and a token address that does not answer (503 after 3.7 s, the first request after a start). Added afterwards, not run yet: a test for a half-open trial call that fails at the token.
 
+## Dead letters: list and replay (after WP-S4): in review
+
+Branch `wp/s4-dlq-replay`. One of the gaps named after WP-S4 ("notification has no replay for dead-lettered events"); it is not specific to notification.
+
+**What it is.** `dev.wallpaperhub.platform.kafka.consumer.DlqReplay`, a command-line class in `platform` (plain Kafka clients, no Spring): it reads `<topic>.dlq` from the beginning with a consumer that is assigned its partitions by hand (no group, nothing committed), selects records (`--group`, `--event-id`, `--since`, `--limit`, the oldest first) and, only with `--replay`, hands them to `<topic>.retry.1` through the existing `KafkaEventPublisher` (acks all, idempotent), waiting for each acknowledgement. Without `--replay` it only lists. `make dlq-replay SVC=<service> ARGS="--topic ..."` runs it inside the container of that service with `PropertiesLauncher` (the container has the broker address; the application jar has the class), see CHEATSHEET "Dead letters: list and replay".
+
+**Decisions**
+1. **To `.retry.1`, not to the base topic.** The record keeps its `consumer-group` header, so only the group that failed retries it; on the base topic every group that reads it would handle it again. It also gets the normal path back: retry, second retry, and the dead-letter topic again if it fails again.
+2. **The dead-letter topic is not changed.** Kafka cannot delete single records, and keeping a second "replayed" marker topic would be a new thing to run. The consumers dedupe on `event-id`, so a second replay is safe; the cost is that a record that fails again is a new record in `.dlq`. `--since` helps to see only the new ones.
+3. **Lists first.** The default is to list (partition, offset, time, event id, group, source topic, the error header), never the payload; `--replay` is explicit. A mistyped run cannot send anything.
+4. **Where it lives.** In `platform` because every service has the same retry and dead-letter topics (`RetryingConsumer`), not in notification only.
+
+**Not done / limits.** No read of a dead-letter topic with `--since` through the broker's time index (it reads all and filters by the record time; dead-letter topics are small). A record without the `consumer-group` header (written before it existed) would be retried by every group. The JVM that runs the tool inside the container is a second one next to the service (`-Xmx96m`).
+
+**Tests:** `DlqReplayTest` (a recording publisher and a list as the source: list only, the target topic, key, value and headers, `retry-after` removed, filter by group, by event id, by time, the limit, an empty topic, a broker that refuses). **Not tested:** the reading with a real consumer (`ConsumerSource`: partitions, end offsets, the poll loop), the command line, and `make dlq-replay` itself (`PropertiesLauncher` with `-Dloader.main`, `env -u`): they need a broker and a container. Verification: nothing was compiled or run by me (no Maven, no Docker here); `check.py` and `javac` syntax only; CI is the first build. The owner's check is the "Try it" steps in the CHEATSHEET.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).

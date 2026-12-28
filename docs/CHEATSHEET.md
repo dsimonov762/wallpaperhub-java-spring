@@ -291,6 +291,25 @@ docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstr
 
 `published_at` is set within a second. `last_error` explains a row that stays (a broker that is down, a payload that does not fit the schema). The three metrics: `outbox_pending`, `outbox_oldest_age_seconds`, `outbox_publish_failures_total` (Grafana, Explore, Prometheus). `OUTBOX_RELAY_ENABLED=false` stops publishing and the service no longer waits for Kafka. The container names above are the template's; `docker ps` shows the real ones. Kafka UI (`make up-tools T=kafka-ui`) shows the topics too.
 
+## Dead letters: list and replay
+
+An event that a consumer cannot handle goes through `<topic>.retry.1` (5 s), `.retry.2` (30 s) and then to `<topic>.dlq`; a record that is wrong for good goes to `.dlq` at once. Once the cause is fixed (a service was down for an hour, a bug was rolled back), `DlqReplay` of `platform` hands chosen dead letters back to `<topic>.retry.1`. Only the group that failed reads them again (the `consumer-group` header stays); the others skip them.
+
+```bash
+# list: nothing is sent (the group that read the topic runs it: account, media, catalog or notification)
+make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1"
+# narrow it: --group notification, --event-id <id>, --since 2026-12-28T09:00:00Z, --limit 20 (the oldest first, default 100)
+make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1 --group notification --since 2026-12-28T09:00:00Z"
+# replay what was listed
+make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1 --group notification --replay"
+```
+
+The list shows `partition:offset time event-id=... group=... from=... error=...` (never the payload). A replayed record has the headers `replayed-from` (`<topic>.dlq@partition:offset`) and `replayed-at`; `retry-after` is removed. Exit code 0 done, 1 failed (it prints how many records were sent before), 2 wrong arguments.
+
+- The `.dlq` topic is not emptied (Kafka cannot delete single records). Replaying a record twice is harmless for the consumers (they dedupe on `event-id`), but a record that fails again lands in `.dlq` again as a new record: list with `--since` after a replay to see only the new ones.
+- A mail that gave up is not an event: it is on `queue:email:dead` and has its own script (`requeue-dead-mail.lua`, in "E-mail durability and metrics").
+- Try it: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, wait about 40 s (the event fails at every hop), `make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1"` lists it, start Redis, add `--replay`: the event is handled this time, and the log of notification has no error for it.
+
 ## Catalog
 
 The read side of catalog-service (WP-S3 increment C1) answers from MongoDB; `make seed` loads the development wallpapers (`.template/seed/CATALOG.md`). Port 8103 on the host, 8080 in the container.
