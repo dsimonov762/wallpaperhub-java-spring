@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * {@code KEYCLOAK_REALM}, {@code tokenUri}, {@code clientId} and {@code clientSecret} are {@code OIDC_TOKEN_URI},
  * {@code OIDC_CLIENT_ID} and {@code OIDC_CLIENT_SECRET} (SERVICE-SPEC section 3): the identity of account-service for the admin API.
  *
- * @param requestTimeout the whole call; with {@code connectTimeout} a Keycloak that hangs answers 503 within a few seconds
+ * @param connectTimeout the connect of the admin calls; the token request uses {@code requestTimeout} for its connect
+ * @param requestTimeout one request to Keycloak, so that a Keycloak that hangs answers 503 after a few seconds
  * @param breakerThreshold failures in a row that open the circuit breaker
  * @param breakerOpenFor how long it stays open before one call is tried again
  */

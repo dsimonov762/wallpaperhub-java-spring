@@ -233,6 +233,24 @@ class HttpKeycloakAdminTest {
     }
 
     @Test
+    void aTrialCallThatFailsAtTheTokenDoesNotLeaveTheBreakerStuck() {
+        admin.createUser(USER); // a token is cached
+        for (int i = 0; i < 3; i++) {
+            adminStatuses.add(500);
+            unavailable(() -> admin.createUser(USER));
+        }
+        nanos.addAndGet(Duration.ofMinutes(5).toNanos()); // the breaker is half open and the token is too old
+        tokenStatus = 401;
+        unavailable(() -> admin.createUser(USER)); // the trial call fails before it reaches the admin API
+        assertThat(tokens.get()).isEqualTo(2);
+
+        nanos.addAndGet(Duration.ofSeconds(11).toNanos());
+        tokenStatus = 200;
+
+        assertThat(admin.createUser(USER)).isEqualTo(NEW_ID);
+    }
+
+    @Test
     void aKeycloakThatIsNotThereIsAnUnavailableKeycloak() {
         server.stop(0);
         stopped = true;

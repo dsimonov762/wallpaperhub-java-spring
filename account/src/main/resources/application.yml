@@ -72,7 +72,7 @@ account:
     token-uri: ${OIDC_TOKEN_URI}
     client-id: ${OIDC_CLIENT_ID}
     client-secret: ${OIDC_CLIENT_SECRET}   # from the environment only; never logged (KeycloakProperties.toString leaves it out)
-    connect-timeout: 1s
-    request-timeout: 3s              # with the connect timeout: a Keycloak that hangs answers 503 within 4 s
+    connect-timeout: 1s              # admin calls only: the token request uses request-timeout for its connect as well
+    request-timeout: 3s              # per request: a Keycloak that hangs at the token step answers 503 after about 3 s
     breaker-threshold: 5
     breaker-open-for: 10s
