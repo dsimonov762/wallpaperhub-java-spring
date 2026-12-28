@@ -569,6 +569,8 @@ Branch `wp/s4-dlq-replay`. One of the gaps named after WP-S4 ("notification has 
 
 **Tests:** `DlqReplayTest` (a recording publisher and a list as the source: list only, the target topic, key, value and headers, `retry-after` removed, filter by group, by event id, by time, the limit, an empty topic, a broker that refuses). **Not tested:** the reading with a real consumer (`ConsumerSource`: partitions, end offsets, the poll loop), the command line, and `make dlq-replay` itself (`PropertiesLauncher` with `-Dloader.main`, `env -u`): they need a broker and a container. Verification: nothing was compiled or run by me (no Maven, no Docker here); `check.py` and `javac` syntax only; CI is the first build. The owner's check is the "Try it" steps in the CHEATSHEET.
 
+**After the CI run:** the first run failed in Spotless only (one call chain in `DlqReplay`), fixed; the second is green (build, `DlqReplayTest`, the four conformance jobs). That covers the selection and what is sent, not the broker side.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
