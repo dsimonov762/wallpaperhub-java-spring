@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Only for the command line of DlqReplay (make dlq-replay names this file). It runs without Spring, so the logging of
+     logback-spring.xml is not set up and every INFO line of the Kafka client would bury the list. -->
+<configuration>
+  <appender name="stderr" class="ch.qos.logback.core.ConsoleAppender">
+    <target>System.err</target>
+    <encoder>
+      <pattern>%level %logger{0}: %msg%n</pattern>
+    </encoder>
+  </appender>
+  <root level="WARN">
+    <appender-ref ref="stderr"/>
+  </root>
+</configuration>
