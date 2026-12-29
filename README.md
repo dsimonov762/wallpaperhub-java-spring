@@ -42,4 +42,4 @@ Change the tag in `.template-version`, run `make template-sync` (it refreshes `c
 
 ## Where to read more
 
-[docs/STATUS.md](docs/STATUS.md) what exists and how well it is verified · [docs/HISTORY.md](docs/HISTORY.md) how it got here · [AGENTS.md](AGENTS.md) the rules (for people and AI agents) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · the template's [ROADMAP](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md) for the work packages.
+[docs/STATUS.md](docs/STATUS.md) what exists and how well it is verified · [docs/HISTORY.md](docs/HISTORY.md) how it got here · [docs/RELEASE.md](docs/RELEASE.md) publishing the images · [AGENTS.md](AGENTS.md) the rules (for people and AI agents) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · the template's [ROADMAP](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/ROADMAP.md) for the work packages.

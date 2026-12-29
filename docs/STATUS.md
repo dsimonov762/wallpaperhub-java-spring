@@ -575,6 +575,16 @@ Branch `wp/s4-dlq-replay`. One of the gaps named after WP-S4 ("notification has 
 
 **After the CI run:** the first run failed in Spotless only (one call chain in `DlqReplay`), fixed; the second is green (build, `DlqReplayTest`, the four conformance jobs). That covers the selection and what is sent, not the broker side.
 
+## Release of the Java images (WP-C1, Java side): in review
+
+Branch `wp/c1-release`. The owner's decision D-4: **GHCR, on version tags, no deploy job**.
+
+**What it is.** `.github/workflows/release.yml`: on a tag `vX.Y.Z` (or a manual dry run that pushes nothing) the job *tag is releasable* checks that the commit is on master and that its `ok` check succeeded, then four jobs build `account`, `media`, `catalog` and `notification` from this repository's Dockerfiles (context: the repository root) and push `ghcr.io/<owner>/<repo>/<service>:X.Y.Z` and `:sha-<12>` with an SBOM and a provenance attestation (BuildKit's, no extra action). [docs/RELEASE.md](RELEASE.md) says how to release, look at the result, run a published image in kind, and roll back.
+
+**Decisions.** One version for the four services (a monorepo release); no `latest`; the gateway is not published from here (it is the template's); tags are made by hand, no automatic release on every merge; actions pinned to a major version like `ci.yml` (`docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`, majors read from the actions' README as of today, Renovate keeps them current); the tags are computed in shell, so there is no `docker/metadata-action`.
+
+**Not done.** Deploy, environments, signature, image scanning, secrets for a real environment (the template's O2 and X1). The workflow has no run yet: `actionlint` is clean apart from the runner label `ubuntu-26.04`, which `ci.yml` uses as well and which the actionlint in my environment does not know. **Verification:** nothing ran; the owner's check is a dry run (Actions, *release*, *Run workflow*) and then a tag.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
