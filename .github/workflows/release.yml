@@ -1,0 +1,95 @@
+# Release: builds the four service images from this repository and publishes them to GitHub's container registry (docs/RELEASE.md).
+#   - a tag vX.Y.Z on a commit of master whose CI run was green: builds and pushes ghcr.io/<owner>/<repo>/<service>:X.Y.Z and :sha-<12 characters>
+#   - a manual run (Actions tab, "Run workflow"): builds the images and pushes nothing, to see that the release would work
+# Every image gets an SBOM and a provenance attestation (BuildKit, stored next to the image in the registry). There is no deploy job on purpose.
+# Actions are pinned to a major version; Renovate bumps them (docs/adr/0018 of the template).
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: tag is releasable
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: the commit is on master and its CI run passed
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::$GITHUB_REF_NAME is not a commit of master"; exit 1; }
+          result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '[.check_runs[] | select(.name == "ok")] | last | .conclusion')"
+          [ "$result" = "success" ] || { echo "::error::the check 'ok' of $GITHUB_SHA is '$result', not 'success'"; exit 1; }
+
+  images:
+    name: image ${{ matrix.service }}
+    needs: guard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [account, media, catalog, notification]
+    env:
+      PUBLISH: ${{ startsWith(github.ref, 'refs/tags/') }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: names and tags
+        id: names
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}"
+          short="${GITHUB_SHA::12}"
+          if [ "$PUBLISH" = true ]; then
+            tags="$image:${GITHUB_REF_NAME#v}"$'\n'"$image:sha-$short"
+          else
+            tags="$image:dry-run-$short"
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$tags"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - name: log in to ghcr.io
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The build context is the root of the repository (the parent POM, platform and contracts/ are needed), the Dockerfile is the service's own.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.names.outputs.tags }}
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
