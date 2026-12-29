@@ -587,6 +587,18 @@ Branch `wp/c1-release`. The owner's decision D-4: **GHCR, on version tags, no de
 
 **Verified by the owner (29 Dec).** Tag `v0.1.0` released; the package was public without a change. The guard refused a tag on a commit that is not on `master` (`v0.0.1`, removed afterwards). `account:0.1.0` from GHCR ran in kind in place of the local image (`make k8s-up-apps`, `make k8s-net` all ok, registration through the gateway `201`); `helm rollback` returned it to the local image. Not run: the other three published images, and the guard's check of the `ok` result.
 
+## Chaos scenarios run on 29 Dec (owner)
+
+With the real services on `make up-chaos`, after `make seed`, all expectations met:
+
+| Scenario | Result during the fault |
+|---|---|
+| `kafka-paused` | `set avatar` and `own profile` answer `200` (at most 42 ms) |
+| `media-down` | `set avatar` `503` (at most 165 ms), `own profile` `200`; `set avatar` `200` again after 9 s |
+| `elasticsearch-slow` | search `200` (at most 4028 ms, limit 6500 ms) |
+
+Not checked by the scenarios and not looked at: the dashboards (that `outbox_pending` climbs and drains in `kafka-paused`, that the breaker opens in `media-down`). A first try without seed data failed the baseline with `404`: the volumes were new.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).

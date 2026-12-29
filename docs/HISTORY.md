@@ -103,3 +103,4 @@ Append one line per finished piece of work, newest last.
 - 2026-12-29: `make dlq-replay` checked by the owner on the stack; then `--limit` made to take the oldest across partitions (it took them in reading order), and the Kafka client's INFO lines taken out of the tool's output.
 - 2026-12-29: release workflow for the four images (`release.yml`, `docs/RELEASE.md`): GHCR, on version tags, SBOM and provenance, no deploy job (decision D-4 by the owner). Not run yet.
 - 2026-12-29: release `v0.1.0` confirmed by the owner (guard refusal, `account` from GHCR in kind, rollback); CHEATSHEET, RELEASE and STATUS brought up to date.
+- 2026-12-29: chaos `kafka-paused`, `media-down` and `elasticsearch-slow` passed on the owner's machine (recorded in STATUS).
