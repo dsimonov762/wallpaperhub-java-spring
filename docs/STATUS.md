@@ -575,7 +575,7 @@ Branch `wp/s4-dlq-replay`. One of the gaps named after WP-S4 ("notification has 
 
 **After the CI run:** the first run failed in Spotless only (one call chain in `DlqReplay`), fixed; the second is green (build, `DlqReplayTest`, the four conformance jobs). That covers the selection and what is sent, not the broker side.
 
-## Release of the Java images (WP-C1, Java side): in review
+## Release of the Java images (WP-C1, Java side): confirmed
 
 Branch `wp/c1-release`. The owner's decision D-4: **GHCR, on version tags, no deploy job**.
 
@@ -583,7 +583,9 @@ Branch `wp/c1-release`. The owner's decision D-4: **GHCR, on version tags, no de
 
 **Decisions.** One version for the four services (a monorepo release); no `latest`; the gateway is not published from here (it is the template's); tags are made by hand, no automatic release on every merge; actions pinned to a major version like `ci.yml` (`docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`, majors read from the actions' README as of today, Renovate keeps them current); the tags are computed in shell, so there is no `docker/metadata-action`.
 
-**Not done.** Deploy, environments, signature, image scanning, secrets for a real environment (the template's O2 and X1). The workflow has no run yet: `actionlint` is clean apart from the runner label `ubuntu-26.04`, which `ci.yml` uses as well and which the actionlint in my environment does not know. **Verification:** nothing ran; the owner's check is a dry run (Actions, *release*, *Run workflow*) and then a tag.
+**Not done.** Deploy, environments, signature, image scanning, secrets for a real environment (the template's O2 and X1). `actionlint` is clean apart from the runner label `ubuntu-26.04`, which `ci.yml` uses as well. Nothing was run by the author.
+
+**Verified by the owner (29 Dec).** Tag `v0.1.0` released; the package was public without a change. The guard refused a tag on a commit that is not on `master` (`v0.0.1`, removed afterwards). `account:0.1.0` from GHCR ran in kind in place of the local image (`make k8s-up-apps`, `make k8s-net` all ok, registration through the gateway `201`); `helm rollback` returned it to the local image. Not run: the other three published images, and the guard's check of the `ok` result.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 

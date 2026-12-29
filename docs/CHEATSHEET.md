@@ -308,7 +308,22 @@ The list shows `partition:offset time event-id=... group=... from=... error=...`
 
 - The `.dlq` topic is not emptied (Kafka cannot delete single records). Replaying a record twice is harmless for the consumers (they dedupe on `event-id`), but a record that fails again lands in `.dlq` again as a new record: list with `--since` after a replay to see only the new ones.
 - A mail that gave up is not an event: it is on `queue:email:dead` and has its own script (`requeue-dead-mail.lua`, in "E-mail durability and metrics").
-- Try it: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, wait about 40 s (the event fails at every hop), `make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1"` lists it, start Redis, add `--replay`: the event is handled this time, and the log of notification has no error for it.
+- Try it: stop the notification Redis (`docker stop wallpaperhub-redis-notification-1`), register a user, wait about 40 s (the event fails at every hop), `make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1"` lists it, start Redis, wait until the service has recovered, add `--replay`, and look for `entry ... (WELCOME)` in the log of notification (it can take half a minute).
+- A replayed record starts at `.retry.1`, so it has two attempts before it is back in `.dlq`: replay only when the cause is really gone.
+- `make run` again recreates the container and drops its log: read the log first.
+
+## Release and the local cluster
+
+Releasing, looking at a published image and running it in kind are in [RELEASE.md](RELEASE.md). The two targets used there come from the template (this `Makefile` forwards what it does not define) and need `kind`, `kubectl` and `helm` (`make doctor`):
+
+```bash
+docker compose -p wallpaperhub stop gateway account media catalog notification   # the cluster's gateway takes port 8080
+make k8s-up-apps   # make up, build the images, create the kind cluster, install the gateway and the four services
+make k8s-net       # a probe pod connects to Keycloak, Redis, postgres-account, Kafka and Mongo by name
+make k8s-down      # delete the cluster; the infrastructure in Compose keeps running (make down stops it)
+```
+
+`make k8s-net` checks the databases and Kafka only while `account` runs the local image: run it before swapping in a published one. The warning `couldn't attach to pod/k8s-probe` is harmless (the probe had already finished).
 
 ## Catalog
 
