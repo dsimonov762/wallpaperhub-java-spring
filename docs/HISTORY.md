@@ -99,3 +99,4 @@ Append one line per finished piece of work, newest last.
 - 2026-12-28: account's `HttpKeycloakAdmin` uses `platform`'s `ClientCredentials` instead of its own token code (a separate breaker for the token, the token timeout is the request timeout). Written without a compiler; CI is the first build.
 - 2026-12-28: follow-up: the timeout comments of account's Keycloak client corrected; a test for a half-open trial call that fails at the token (not run yet).
 - 2026-12-28: `DlqReplay` in `platform` and `make dlq-replay`: list the dead letters of a topic and hand chosen ones back to `<topic>.retry.1` (the group that failed retries them). Not compiled or run by me; CI is the first build.
+- 2026-12-29: `DlqReplay` refuses an unknown option (it was ignored, so a mistyped filter widened a replay); the usage text is a text block (Error Prone).

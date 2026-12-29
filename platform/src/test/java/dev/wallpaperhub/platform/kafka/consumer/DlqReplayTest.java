@@ -207,4 +207,13 @@ class DlqReplayTest {
                 .hasMessageContaining("retry.1");
         assertThat(output()).contains("stopped after 0 of 2 record(s)");
     }
+
+    @Test
+    void aMistypedOptionIsRefusedInsteadOfIgnored() {
+        String[] args = {"--topic", "account.user.registered.v1", "--evnt-id", "x", "--replay"};
+
+        assertThatThrownBy(() -> DlqReplay.parse(args))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unknown option --evnt-id");
+    }
 }

@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -224,12 +225,14 @@ public final class DlqReplay {
         return position + " " + time + " event-id=" + eventId + " group=" + group + " from=" + from + " error=" + error;
     }
 
-    private static final String USAGE = String.join(
-            "\n",
-            "usage: DlqReplay --topic <topic> [--group <consumer group>] [--event-id <id>] [--since <ISO instant>]",
-            "                 [--limit <n, default 100>] [--replay]",
-            "                 [--bootstrap <host:port>, default: the variable KAFKA_BOOTSTRAP_SERVERS]",
-            "Lists the records of <topic>.dlq; with --replay hands them to <topic>.retry.1.");
+    private static final String USAGE = """
+            usage: DlqReplay --topic <topic> [--group <consumer group>] [--event-id <id>] [--since <ISO instant>]
+                             [--limit <n, default 100>] [--replay]
+                             [--bootstrap <host:port>, default: the variable KAFKA_BOOTSTRAP_SERVERS]
+            Lists the records of <topic>.dlq; with --replay hands them to <topic>.retry.1.""";
+
+    private static final Set<String> VALUE_OPTIONS =
+            Set.of("topic", "group", "event-id", "since", "limit", "bootstrap");
 
     /** The command line: exit code 0 done, 1 failed, 2 wrong arguments. */
     public static void main(String[] args) {
@@ -277,7 +280,7 @@ public final class DlqReplay {
         }
     }
 
-    private static Map<String, String> parse(String[] args) {
+    static Map<String, String> parse(String[] args) {
         Map<String, String> given = new HashMap<>();
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -287,6 +290,9 @@ public final class DlqReplay {
             String name = arg.substring(2);
             if (name.equals("replay")) {
                 given.put(name, "true");
+            } else if (!VALUE_OPTIONS.contains(name)) {
+                // a mistyped filter must not be ignored: with --replay it would send more than was asked for
+                throw new IllegalArgumentException("unknown option " + arg);
             } else if (i + 1 < args.length) {
                 given.put(name, args[++i]);
             } else {
