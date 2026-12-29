@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,7 +102,8 @@ public final class DlqReplay {
     /** Reads the dead-letter topic, lists the chosen records and, with {@code replay}, hands them to the first retry topic. */
     public Result run(Options options) {
         String dlq = options.topic() + ".dlq";
-        List<ConsumerRecord<byte[], byte[]>> all = source.readAll(dlq);
+        List<ConsumerRecord<byte[], byte[]>> all = new ArrayList<>(source.readAll(dlq));
+        all.sort(Comparator.comparingLong(record -> record.timestamp())); // oldest first across the partitions
         List<ConsumerRecord<byte[], byte[]>> chosen = new ArrayList<>();
         for (ConsumerRecord<byte[], byte[]> record : all) {
             if (chosen.size() < options.limit() && matches(record, options)) {

@@ -173,7 +173,7 @@ class DlqReplayTest {
         Result result = replay.run(options(null, null, OUTAGE, 100, true));
 
         assertThat(result).isEqualTo(new Result(3, 2, 2));
-        assertThat(publisher.sent).extracting(Sent::key).containsExactly("user-1", "user-2");
+        assertThat(publisher.sent).extracting(Sent::key).containsExactly("user-2", "user-1");
     }
 
     @Test
@@ -186,6 +186,16 @@ class DlqReplayTest {
 
         assertThat(result).isEqualTo(new Result(3, 2, 2));
         assertThat(publisher.sent).extracting(Sent::key).containsExactly("user-0", "user-1");
+    }
+
+    @Test
+    void theOldestIsChosenByTimeAndNotByTheOrderOfReading() {
+        deadLetter(0, "evt-later", "notification", NOW);
+        deadLetter(1, "evt-first", "notification", OUTAGE); // read second, as from another partition
+
+        replay.run(options(null, null, null, 1, true));
+
+        assertThat(publisher.sent).extracting(Sent::key).containsExactly("user-1");
     }
 
     @Test

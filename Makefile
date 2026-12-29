@@ -68,7 +68,7 @@ run: ## build the image of SVC (account, media or catalog; default account), sta
 # than the application; JAVA_TOOL_OPTIONS is dropped so that the JVM does not announce it).
 dlq-replay: ## list the dead letters of a topic, or with --replay hand them back: make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1 [--group notification] [--replay]"
 	@scripts/template.sh ensure
-	$(COMPOSE) exec -T $(SVC) env -u JAVA_TOOL_OPTIONS java -Xmx96m -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED -cp /app/app.jar -Dloader.main=dev.wallpaperhub.platform.kafka.consumer.DlqReplay org.springframework.boot.loader.launch.PropertiesLauncher $(ARGS)
+	$(COMPOSE) exec -T $(SVC) env -u JAVA_TOOL_OPTIONS java -Xmx96m -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED -cp /app/app.jar -Dlogback.configurationFile=logback-dlq-replay.xml -Dloader.main=dev.wallpaperhub.platform.kafka.consumer.DlqReplay org.springframework.boot.loader.launch.PropertiesLauncher $(ARGS)
 
 # The template's up-chaos starts all four services of the template (profile apps), and its Makefile does not know how this repository builds them.
 # This one starts the real account, media, catalog and notification (built from this repository, since WP-S4 N5c; before that a Prism mock stood
