@@ -325,6 +325,54 @@ make k8s-down      # delete the cluster; the infrastructure in Compose keeps run
 
 `make k8s-net` checks the databases and Kafka only while `account` runs the local image: run it before swapping in a published one. The warning `couldn't attach to pod/k8s-probe` is harmless (the probe had already finished).
 
+## Exercises: outbox against direct publish, and schema evolution
+
+Two exercises of the template (README 4.3 and 5.6) that you run by hand on the stack; nothing here changes a file. Write what you saw into [STATUS](STATUS.md) (one line per exercise) so that the next reader knows they were done.
+
+### 1. Kafka down: the outbox of account against the direct publish of catalog
+
+Account writes an event in the same transaction as the change and a relay sends it; catalog sends it after the commit and, if Kafka does not answer, drops it (README 4.3, "Deliberate contrast"). Needs the stack with account and catalog (`make up-apps`, `make seed`):
+
+```bash
+TOKEN=$(.template/scripts/token.sh alice); MOD=$(.template/scripts/token.sh mod)
+ID=$(curl -s 'localhost:8103/api/v1/wallpapers?size=1' -H "authorization: Bearer $TOKEN" | jq -r '.items[0].id')
+count() { docker exec wallpaperhub-schema-registry-1 kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic "$1" --from-beginning --property schema.registry.url=http://localhost:8081 --timeout-ms 8000 2>/dev/null | grep -c '^{'; }   # records only: the tool prints its own log lines too
+A=$(count account.user.profile-updated.v1); C=$(count catalog.wallpaper.moderated.v1); echo "before: account $A, catalog $C"
+
+docker stop wallpaperhub-kafka-1
+# account: the change is saved, the event waits in the table
+curl -s -o /dev/null -w '%{http_code}\n' -X PATCH localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"displayName\":\"Alice $(date +%H%M%S)\"}"        # 200
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts, last_error from outbox_event order by id desc limit 2"   # published_at empty; attempts grows after each 10 s send timeout
+# catalog: the change is saved and answered at once; the event is dropped in the background after at most the 5 s send timeout
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"REMOVED","reason":"exercise"}'   # 200
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"APPROVED"}'                      # 200, PUBLISHED again
+sleep 15    # both sends must have given up before Kafka is back, or the event may still get through
+docker logs wallpaperhub-catalog-1 2>&1 | grep -i 'is lost' | tail -2
+
+docker start wallpaperhub-kafka-1
+until [ "$(docker inspect -f '{{.State.Health.Status}}' wallpaperhub-kafka-1)" = healthy ]; do sleep 2; done
+sleep 40    # the relay of account backs off up to 30 s between attempts
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts from outbox_event order by id desc limit 2"   # published_at is set now
+echo "after: account $(count account.user.profile-updated.v1) (was $A), catalog $(count catalog.wallpaper.moderated.v1) (was $C)"
+```
+
+Expected: account is at least one higher than before (the event came when Kafka did; it can be there twice with the same `eventId`, because the outbox delivers at least once and consumers have to allow for that), catalog the same as before (two changes, no events, and nothing sends them later). The consequence: with notification running, the author of that wallpaper gets no `WALLPAPER_MODERATED` entry for those two changes. Media sits between the two: it keeps what Kafka did not take in a Redis queue and sends it later (`queue_depth{queue="events"}`, `outbox_pending{job="media-service"}`); an upload while Kafka is down shows it (not tried yet).
+
+### 2. Schema evolution: what the registry accepts
+
+The registry has `BACKWARD` compatibility (README 5.6) and the subject of a topic is `<topic>-value`. **Test** a change against the registry without registering it:
+
+```bash
+R=http://localhost:8081; S=account.user.profile-updated.v1-value; H='content-type: application/vnd.schemaregistry.v1+json'
+curl -s $R/config | jq .                                   # {"compatibilityLevel":"BACKWARD"}
+curl -s $R/subjects/$S/versions/latest | jq -r .schema > /tmp/profile-updated.avsc
+check() { jq -c "$1" /tmp/profile-updated.avsc | jq -Rs '{schema: .}' | curl -s -X POST $R/compatibility/subjects/$S/versions/latest -H "$H" -d @-; echo; }
+check '.fields += [{"name":"marketingConsent","type":["null","boolean"],"default":null}]'   # {"is_compatible":true}   optional, with a default
+check '.fields += [{"name":"marketingConsent","type":"boolean"}]'                           # {"is_compatible":false}  required, no default
+```
+
+Nothing is registered by this. The real change is made in the template (`contracts/avro/*.avsc` here is a copy and never edited): an additive field with a default, a new tag, then `.template-version` moves, and the `schema-registry-init` job registers version 2; the breaking one makes that job fail with the registry's 409 (and `make contracts-breaking` of the template refuses it earlier).
+
 ## Catalog
 
 The read side of catalog-service (WP-S3 increment C1) answers from MongoDB; `make seed` loads the development wallpapers (`.template/seed/CATALOG.md`). Port 8103 on the host, 8080 in the container.

@@ -599,6 +599,15 @@ With the real services on `make up-chaos`, after `make seed`, all expectations m
 
 Not checked by the scenarios and not looked at: the dashboards (that `outbox_pending` climbs and drains in `kafka-paused`, that the breaker opens in `media-down`). A first try without seed data failed the baseline with `404`: the volumes were new.
 
+## Exercises of README 4.3 and 5.6: run on 30 Dec (owner)
+
+[CHEATSHEET, "Exercises"](CHEATSHEET.md#exercises-outbox-against-direct-publish-and-schema-evolution).
+
+- Kafka stopped (four outages on 30 Dec): account's row in `outbox_event` waited and the event arrived after every restart. Catalog's moderation events were logged as lost and its topic did not grow, in the three runs that included them.
+- **Duplicates:** in two of the four (09:59, 10:29) account's event is in the topic twice with the same `eventId`. The relay's second attempt reached its 10 s limit as Kafka came back (10:29: `no acknowledgement from Kafka within PT10S`), Kafka stored the record anyway, and the third attempt sent it again (record timestamps; `kafka-dump-log`: producer epochs 0 and 1). This is at-least-once delivery, no defect: consumers must allow for repeats. The other two runs delivered once.
+- Not looked at: the notification side. The record counts of the very first run included log lines of the console consumer; the command is corrected.
+- Schema evolution: compatibility `BACKWARD`; an optional field with a default `is_compatible: true`, a required one `false`. Nothing registered.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
