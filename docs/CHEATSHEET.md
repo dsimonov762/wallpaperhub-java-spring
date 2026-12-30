@@ -342,7 +342,7 @@ A=$(count account.user.profile-updated.v1); C=$(count catalog.wallpaper.moderate
 docker stop wallpaperhub-kafka-1
 # account: the change is saved, the event waits in the table
 curl -s -o /dev/null -w '%{http_code}\n' -X PATCH localhost:8101/api/v1/users/me -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"displayName\":\"Alice $(date +%H%M%S)\"}"        # 200
-docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts, last_error from outbox_event order by id desc limit 2"   # published_at empty; attempts grows after each 10 s send timeout
+docker exec wallpaperhub-postgres-account-1 psql -U account -d account -c "select id, event_type, published_at, attempts, last_error from outbox_event order by id desc limit 2"   # published_at empty; attempts can stay 0 while the producer keeps trying (up to 45 s)
 # catalog: the change is saved and answered at once; the event is dropped in the background after at most the 5 s send timeout
 curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"REMOVED","reason":"exercise"}'   # 200
 curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8103/api/v1/wallpapers/$ID/moderation -H "authorization: Bearer $MOD" -H 'content-type: application/json' -d '{"decision":"APPROVED"}'                      # 200, PUBLISHED again

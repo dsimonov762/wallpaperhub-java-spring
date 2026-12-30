@@ -618,7 +618,15 @@ Branch `fix/outbox-relay-ack-grace`. **Found by the owner** in the exercise "Kaf
 
 **Cost.** With Kafka really away, one batch holds its transaction and the rows it took for up to 47 s (before about 12 s) before the relay backs off; writes to account are not affected (they insert new rows), and a record that is not delivered within 45 s is still sent again later, as before.
 
-**What it does not change.** Delivery stays **at-least-once**: an outage longer than the delivery timeout, or a relay that dies between the acknowledgement and the `update`, still gives a repeat; consumers dedupe on `event-id`. **Verification: not run by me** (no Maven, no Docker; `check.py` only; CI is the first build). The test is the owner's: the same `docker pause` of Kafka for 15 s (and 30 s) with a warmed producer, then count the `eventId` in the topic.
+**What it does not change.** Delivery stays **at-least-once**: an outage longer than the delivery timeout, or a relay that dies between the acknowledgement and the `update`, still gives a repeat; consumers dedupe on `event-id`. Not compiled or run by the author. **Verified by the owner (30 Dec)** with `docker pause` of Kafka and a warmed producer, the running producer reporting `delivery.timeout.ms = 45000`:
+
+| Pause | Copies of the event | Before the change |
+|---|---|---|
+| 15 s | 1 | 2 |
+| 30 s | 1 | not run |
+| 50 s | 2 (the producer expired the record at 45 s) | not run |
+
+The 50 s run is the expected limit, not a failure.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
