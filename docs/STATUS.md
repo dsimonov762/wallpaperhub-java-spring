@@ -599,6 +599,10 @@ With the real services on `make up-chaos`, after `make seed`, all expectations m
 
 Not checked by the scenarios and not looked at: the dashboards (that `outbox_pending` climbs and drains in `kafka-paused`, that the breaker opens in `media-down`). A first try without seed data failed the baseline with `404`: the volumes were new.
 
+## Exercises of README 4.3 and 5.6: steps written, not yet run
+
+[CHEATSHEET, "Exercises"](CHEATSHEET.md#exercises-outbox-against-direct-publish-and-schema-evolution): (1) Kafka stopped, a change in account (event waits in `outbox_event`, arrives when Kafka is back) against a change in catalog (event dropped, nothing sends it later); (2) the schema-evolution check through the registry's compatibility endpoint (an optional field with a default is compatible, a required one is not). I did not run them (no Docker here). **Owner:** run them and add one line each here ("done on <date>: what you saw").
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
