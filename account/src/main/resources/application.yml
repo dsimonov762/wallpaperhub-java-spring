@@ -41,7 +41,8 @@ outbox:
     schema-registry-url: ${SCHEMA_REGISTRY_URL}
     poll-interval: 500ms
     batch-size: 100
-    send-timeout: 10s                # the producer's delivery.timeout.ms; a batch waits 2 s longer for the answer
+    send-timeout: 5s                 # the producer's request.timeout.ms and max.block.ms
+    delivery-timeout: 45s            # the producer's delivery.timeout.ms (it retries through a restart of Kafka); a batch waits 2 s longer
     max-backoff: 30s
     schema-cache-ttl: 60s
 

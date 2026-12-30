@@ -32,13 +32,26 @@ public class KafkaEventPublisher implements EventPublisher {
     private final String bootstrapServers;
     private final String clientId;
     private final Duration deliveryTimeout;
+    private final Duration requestTimeout;
     private KafkaProducer<byte[], byte[]> producer;
 
     /** {@code clientId} names the producer in the broker's logs and metrics ({@code account-outbox-relay}, {@code media-events}). */
     public KafkaEventPublisher(String bootstrapServers, String clientId, Duration deliveryTimeout) {
+        this(bootstrapServers, clientId, deliveryTimeout, deliveryTimeout.dividedBy(2));
+    }
+
+    /**
+     * Like the constructor above, with the time of one request to the broker (and the longest {@code send()} blocks for metadata) set on
+     * its own. A {@code deliveryTimeout} much longer than that lets the producer retry, with the same sequence number (the broker drops what
+     * it already has), through a pause of the broker; at the end of the delivery timeout the producer drops the record although the
+     * broker may still store it, and a caller that sends it again makes a duplicate.
+     */
+    public KafkaEventPublisher(
+            String bootstrapServers, String clientId, Duration deliveryTimeout, Duration requestTimeout) {
         this.bootstrapServers = bootstrapServers;
         this.clientId = clientId;
         this.deliveryTimeout = deliveryTimeout;
+        this.requestTimeout = requestTimeout;
     }
 
     private synchronized KafkaProducer<byte[], byte[]> producer() {
@@ -51,8 +64,8 @@ public class KafkaEventPublisher implements EventPublisher {
             props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
             props.put(ProducerConfig.ACKS_CONFIG, "all");
             props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, Long.toString(deliveryTimeout.toMillis()));
-            props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, Long.toString(deliveryTimeout.toMillis() / 2));
-            props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Long.toString(deliveryTimeout.toMillis() / 2));
+            props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
+            props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
             props.put(ProducerConfig.LINGER_MS_CONFIG, "5"); // a batch of 100 events leaves in a few requests, not 100
             producer = new KafkaProducer<>(props);
         }
