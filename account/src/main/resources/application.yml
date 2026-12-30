@@ -41,7 +41,7 @@ outbox:
     schema-registry-url: ${SCHEMA_REGISTRY_URL}
     poll-interval: 500ms
     batch-size: 100
-    send-timeout: 10s                # how long a batch waits for the broker; also the producer's delivery.timeout.ms
+    send-timeout: 10s                # the producer's delivery.timeout.ms; a batch waits 2 s longer for the answer
     max-backoff: 30s
     schema-cache-ttl: 60s
 

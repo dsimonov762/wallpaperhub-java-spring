@@ -608,6 +608,14 @@ Not checked by the scenarios and not looked at: the dashboards (that `outbox_pen
 - Not looked at: the notification side. The record counts of the very first run included log lines of the console consumer; the command is corrected.
 - Schema evolution: compatibility `BACKWARD`; an optional field with a default `is_compatible: true`, a required one `false`. Nothing registered.
 
+## Outbox relay: duplicate delivery after a Kafka outage (after the exercises): in review
+
+Branch `fix/outbox-relay-ack-grace`. **Found by the owner** in the exercise "Kafka down" (30 Dec): in 2 of 4 outages the same `eventId` was in the topic twice. The relay's second attempt hit its 10 s limit just as Kafka came back; Kafka stored the record anyway, and the third attempt sent it again (`last_error`: "no acknowledgement from Kafka within PT10S"; the producer's `delivery.timeout.ms` was the same 10 s).
+
+**Cause.** The batch waited for the acknowledgements exactly as long as the producer's delivery timeout, so the relay gave up in the moment the producer was about to succeed or fail on its own. **Fix:** the batch waits `send-timeout` plus 2 s (`ACK_GRACE` in `OutboxRelay`), so the producer's verdict (acknowledged, or `ExecutionException` at its delivery timeout) arrives first and the relay's own timeout is only a safety net. The test `OutboxRelayKafkaTest` already used a relay wait (8 s) longer than the producer's (4 s), the production values did not.
+
+**What it does not change.** Delivery stays **at-least-once**: a relay that dies between the acknowledgement and the `update` still sends the row again, and consumers dedupe on `event-id` as before. The change makes the common case (a broker coming back during a batch) rarer, not impossible. **Verification:** not compiled or run by me; CI is the first build; the owner can repeat the exercise ("Kafka down", several outages) and count duplicates again.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).

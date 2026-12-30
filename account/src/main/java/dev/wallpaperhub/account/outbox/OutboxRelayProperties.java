@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param enabled the feature toggle: with {@code false} nothing is published, the rows wait in the table, and the service does not need Kafka
  * @param pollInterval the wait between two batches when there was nothing to do
  * @param batchSize rows per batch ({@code LIMIT} of the relay query)
- * @param sendTimeout how long a batch waits for the broker's acknowledgements, also the {@code delivery.timeout.ms} of the producer
+ * @param sendTimeout the {@code delivery.timeout.ms} of the producer; a batch waits for the acknowledgements 2 s longer, so that the producer's verdict comes first
  * @param maxBackoff the longest wait after failures; it starts at {@code pollInterval} and doubles
  * @param schemaCacheTtl how long a schema from Schema Registry is used before it is asked again
  */

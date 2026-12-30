@@ -56,6 +56,13 @@ public class OutboxRelay {
             for update skip locked
             """;
 
+    /**
+     * The batch waits this much longer than the producer's {@code delivery.timeout.ms} (the same {@code sendTimeout}): the producer gives
+     * its own verdict first. With equal times the relay gave up in the very moment a broker that was just back took the record, and the
+     * next attempt sent it a second time.
+     */
+    private static final Duration ACK_GRACE = Duration.ofSeconds(2);
+
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     private final SchemaLookup schemas;
@@ -120,7 +127,7 @@ public class OutboxRelay {
             }
         }
 
-        long deadline = System.nanoTime() + sendTimeout.toNanos();
+        long deadline = System.nanoTime() + sendTimeout.plus(ACK_GRACE).toNanos();
         List<Long> published = new ArrayList<>();
         for (Sent s : sent) {
             Row row = s.row();
