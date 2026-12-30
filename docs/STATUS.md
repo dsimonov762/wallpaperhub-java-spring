@@ -599,9 +599,14 @@ With the real services on `make up-chaos`, after `make seed`, all expectations m
 
 Not checked by the scenarios and not looked at: the dashboards (that `outbox_pending` climbs and drains in `kafka-paused`, that the breaker opens in `media-down`). A first try without seed data failed the baseline with `404`: the volumes were new.
 
-## Exercises of README 4.3 and 5.6: steps written, not yet run
+## Exercises of README 4.3 and 5.6: run on 30 Dec (owner)
 
-[CHEATSHEET, "Exercises"](CHEATSHEET.md#exercises-outbox-against-direct-publish-and-schema-evolution): (1) Kafka stopped, a change in account (event waits in `outbox_event`, arrives when Kafka is back) against a change in catalog (event dropped, nothing sends it later); (2) the schema-evolution check through the registry's compatibility endpoint (an optional field with a default is compatible, a required one is not). I did not run them (no Docker here). **Owner:** run them and add one line each here ("done on <date>: what you saw").
+[CHEATSHEET, "Exercises"](CHEATSHEET.md#exercises-outbox-against-direct-publish-and-schema-evolution).
+
+- Kafka stopped (four outages on 30 Dec): account's row in `outbox_event` waited and the event arrived after every restart. Catalog's moderation events were logged as lost and its topic did not grow, in the three runs that included them.
+- **Duplicates:** in two of the four (09:59, 10:29) account's event is in the topic twice with the same `eventId`. The relay's second attempt reached its 10 s limit as Kafka came back (10:29: `no acknowledgement from Kafka within PT10S`), Kafka stored the record anyway, and the third attempt sent it again (record timestamps; `kafka-dump-log`: producer epochs 0 and 1). This is at-least-once delivery, no defect: consumers must allow for repeats. The other two runs delivered once.
+- Not looked at: the notification side. The record counts of the very first run included log lines of the console consumer; the command is corrected.
+- Schema evolution: compatibility `BACKWARD`; an optional field with a default `is_compatible: true`, a required one `false`. Nothing registered.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 

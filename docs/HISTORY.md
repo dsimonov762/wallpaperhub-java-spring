@@ -105,3 +105,5 @@ Append one line per finished piece of work, newest last.
 - 2026-12-29: release `v0.1.0` confirmed by the owner (guard refusal, `account` from GHCR in kind, rollback); CHEATSHEET, RELEASE and STATUS brought up to date.
 - 2026-12-29: chaos `kafka-paused`, `media-down` and `elasticsearch-slow` passed on the owner's machine (recorded in STATUS).
 - 2026-12-30: CHEATSHEET "Exercises": the outbox-against-direct-publish exercise (Kafka stopped) and the schema-evolution check with the registry, as steps for the owner to run. Not run by me.
+- 2026-12-30: both exercises run by the owner and recorded in STATUS; the record count of exercise 1 corrected in CHEATSHEET.
+- 2026-12-30: exercise 1 showed account's event delivered twice (same `eventId`); CHEATSHEET and STATUS say so.
