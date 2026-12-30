@@ -357,7 +357,7 @@ Expected: account is one higher than before (the event came when Kafka did), cat
 
 ### 2. Schema evolution: what the registry accepts
 
-The registry has `BACKWARD` compatibility, subject `<topic>-value` ([ADR 0003](https://github.com/dsimonov762/wallpaperhub-template/blob/master/docs/adr/0003-outbox-stores-json-and-serializes-avro-at-publish-time.md) is about the outbox, the rule is README 5.6). **Test** a change against the registry without registering it:
+The registry has `BACKWARD` compatibility (README 5.6) and the subject of a topic is `<topic>-value`. **Test** a change against the registry without registering it:
 
 ```bash
 R=http://localhost:8081; S=account.user.profile-updated.v1-value; H='content-type: application/vnd.schemaregistry.v1+json'
@@ -368,7 +368,7 @@ check '.fields += [{"name":"marketingConsent","type":["null","boolean"],"default
 check '.fields += [{"name":"marketingConsent","type":"boolean"}]'                           # {"is_compatible":false}  required, no default
 ```
 
-Nothing is registered by this. The real change is made in the template (`contracts/avro/*.avsc` here is a copy and never edited): an additive field with a default, a new tag, then `.template-version` moves, and the `schema-registry-init` job registers version 2; the breaking one makes that job fail with the registry's 409 (and `make contracts-breaking` of the template refuses it earlier). To see the 409 itself, post the incompatible schema to `$R/subjects/$S/versions` instead of `/compatibility/...`: that **registers it if it were accepted**, so do it only with the second `check` above (it is refused) and never with the first.
+Nothing is registered by this. The real change is made in the template (`contracts/avro/*.avsc` here is a copy and never edited): an additive field with a default, a new tag, then `.template-version` moves, and the `schema-registry-init` job registers version 2; the breaking one makes that job fail with the registry's 409 (and `make contracts-breaking` of the template refuses it earlier).
 
 ## Catalog
 
