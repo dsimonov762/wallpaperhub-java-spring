@@ -56,13 +56,19 @@ public class OutboxRelay {
             for update skip locked
             """;
 
+    /**
+     * The batch waits this much longer than the producer's {@code delivery.timeout.ms}, so that the producer's own verdict comes first.
+     * (That alone does not prevent a duplicate: a producer that gives up may have a record in flight that the broker still stores.)
+     */
+    private static final Duration ACK_GRACE = Duration.ofSeconds(2);
+
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     private final SchemaLookup schemas;
     private final EventPublisher publisher;
     private final JsonMapper mapper;
     private final int batchSize;
-    private final Duration sendTimeout;
+    private final Duration deliveryTimeout;
 
     public OutboxRelay(
             JdbcClient jdbc,
@@ -71,14 +77,14 @@ public class OutboxRelay {
             EventPublisher publisher,
             JsonMapper mapper,
             int batchSize,
-            Duration sendTimeout) {
+            Duration deliveryTimeout) {
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.schemas = schemas;
         this.publisher = publisher;
         this.mapper = mapper;
         this.batchSize = batchSize;
-        this.sendTimeout = sendTimeout;
+        this.deliveryTimeout = deliveryTimeout;
     }
 
     public BatchResult publishBatch() {
@@ -120,7 +126,7 @@ public class OutboxRelay {
             }
         }
 
-        long deadline = System.nanoTime() + sendTimeout.toNanos();
+        long deadline = System.nanoTime() + deliveryTimeout.plus(ACK_GRACE).toNanos();
         List<Long> published = new ArrayList<>();
         for (Sent s : sent) {
             Row row = s.row();
@@ -135,7 +141,7 @@ public class OutboxRelay {
                 infrastructureDown = true;
             } catch (TimeoutException e) {
                 blocked.add(row.aggregateId());
-                errors.put(row.id(), "no acknowledgement from Kafka within " + sendTimeout);
+                errors.put(row.id(), "no acknowledgement from Kafka within " + deliveryTimeout);
                 infrastructureDown = true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

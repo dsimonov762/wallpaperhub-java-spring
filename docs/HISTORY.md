@@ -107,3 +107,5 @@ Append one line per finished piece of work, newest last.
 - 2026-12-30: CHEATSHEET "Exercises": the outbox-against-direct-publish exercise (Kafka stopped) and the schema-evolution check with the registry, as steps for the owner to run. Not run by me.
 - 2026-12-30: both exercises run by the owner and recorded in STATUS; the record count of exercise 1 corrected in CHEATSHEET.
 - 2026-12-30: exercise 1 showed account's event delivered twice (same `eventId`); CHEATSHEET and STATUS say so.
+- 2026-12-30: duplicate events after Kafka outages (found by the owner in the exercise). A relay that waits 2 s longer did not prevent it (the owner's `docker pause` test): the producer expires the record at `delivery.timeout.ms` while the broker may still store it. Now `delivery-timeout` (45 s) is set apart from `send-timeout` (5 s, the request timeout) and the relay waits 2 s longer than it. Not run by me.
+- 2026-12-30: the owner checked the relay change with `docker pause`: one copy at 15 s and 30 s, two at 50 s (past the 45 s delivery timeout, as expected).

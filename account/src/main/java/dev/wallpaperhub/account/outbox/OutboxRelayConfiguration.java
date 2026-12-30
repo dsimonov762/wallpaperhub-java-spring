@@ -36,7 +36,11 @@ class OutboxRelayConfiguration {
 
     @Bean
     EventPublisher eventPublisher(OutboxRelayProperties properties) {
-        return new KafkaEventPublisher(properties.bootstrapServers(), "account-outbox-relay", properties.sendTimeout());
+        return new KafkaEventPublisher(
+                properties.bootstrapServers(),
+                "account-outbox-relay",
+                properties.deliveryTimeout(),
+                properties.sendTimeout());
     }
 
     @Bean
@@ -59,7 +63,7 @@ class OutboxRelayConfiguration {
                 publisher,
                 mapper,
                 properties.batchSize(),
-                properties.sendTimeout());
+                properties.deliveryTimeout());
     }
 
     @Bean

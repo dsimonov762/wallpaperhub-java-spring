@@ -608,6 +608,26 @@ Not checked by the scenarios and not looked at: the dashboards (that `outbox_pen
 - Not looked at: the notification side. The record counts of the very first run included log lines of the console consumer; the command is corrected.
 - Schema evolution: compatibility `BACKWARD`; an optional field with a default `is_compatible: true`, a required one `false`. Nothing registered.
 
+## Outbox relay: duplicate delivery after a Kafka outage (after the exercises): in review
+
+Branch `fix/outbox-relay-ack-grace`. **Found by the owner** in the exercise "Kafka down" (30 Dec): in 2 of 4 outages the same `eventId` was in the topic twice.
+
+**First attempt, and why it was wrong.** I read the evidence (`last_error`: "no acknowledgement from Kafka within PT10S", relay wait and `delivery.timeout.ms` both 10 s) as a race between the relay's timeout and the producer's, and made the relay wait 2 s longer. The owner tested it (`docker pause` of Kafka for 15 s with a warmed producer): **the duplicate still happened** (the same `eventId` at offset 1, producer epoch 0 sequence 1, and at offset 2, epoch 1 sequence 0). The producer itself gives up on the record at `delivery.timeout.ms` (10 s) although the paused broker can still store it after it wakes up; the relay then sends it again, as a new record of a new producer epoch. The relay's wait was never the cause.
+
+**What this branch does now** (the owner's suggestion): the producer's `delivery.timeout.ms` is set **apart** from its `request.timeout.ms` and `max.block.ms`. `outbox.relay.delivery-timeout` (default 45 s, was 10 s) is how long the producer keeps trying; during that time it retries the same record with the same sequence number, and the broker drops what it already has, so a pause or a restart of Kafka shorter than that gives no duplicate. `outbox.relay.send-timeout` (now 5 s) is the time of one request and how long `send()` waits for metadata when the broker is away (before: both were half of the one 10 s value). The batch waits `delivery-timeout` + 2 s (`ACK_GRACE`) for the acknowledgements, so the producer's verdict comes first. In `platform`, `KafkaEventPublisher` has a constructor with its own request timeout; the others (media, catalog, notification) are unchanged.
+
+**Cost.** With Kafka really away, one batch holds its transaction and the rows it took for up to 47 s (before about 12 s) before the relay backs off; writes to account are not affected (they insert new rows), and a record that is not delivered within 45 s is still sent again later, as before.
+
+**What it does not change.** Delivery stays **at-least-once**: an outage longer than the delivery timeout, or a relay that dies between the acknowledgement and the `update`, still gives a repeat; consumers dedupe on `event-id`. Not compiled or run by the author. **Verified by the owner (30 Dec)** with `docker pause` of Kafka and a warmed producer, the running producer reporting `delivery.timeout.ms = 45000`:
+
+| Pause | Copies of the event | Before the change |
+|---|---|---|
+| 15 s | 1 | 2 |
+| 30 s | 1 | not run |
+| 50 s | 2 (the producer expired the record at 45 s) | not run |
+
+The 50 s run is the expected limit, not a failure.
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).
