@@ -60,7 +60,8 @@ dockerfiles() {
   echo "security: Dockerfiles ($TRIVY_IMAGE)"
   # The checks that ship inside Trivy (--skip-check-update): the same on every run, and no download that can answer 429.
   # .template is the template's own checkout (its lane, scanned there); target/ is build output.
-  trivy -v "$ROOT:/repo:ro" -- fs /repo --scanners misconfig --severity "$SEVERITY" --exit-code 1 --skip-check-update \
+  # `trivy config` looks at configuration files only: unlike `fs --scanners misconfig` it does not read the POMs (and so does not ask Maven Central).
+  trivy -v "$ROOT:/repo:ro" -- config /repo --severity "$SEVERITY" --exit-code 1 --skip-check-update \
     --skip-dirs '**/.template' --skip-dirs '**/target' --skip-dirs '**/.git'
 }
 

@@ -113,7 +113,8 @@ jobs:
         env:
           SERVICE: ${{ matrix.service }}
         run: |
-          container="$(docker ps --quiet --filter "label=com.docker.compose.service=$SERVICE")"
+          # --all: the lifecycle checks of conformance have stopped the service by now, the container and its image are still there
+          container="$(docker ps --all --quiet --filter "label=com.docker.compose.service=$SERVICE" | head -n 1)"
           scripts/security.sh image "$(docker inspect --format '{{.Image}}' "$container")"
       - name: Stop
         if: always()

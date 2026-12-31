@@ -20,4 +20,13 @@ vulnerabilities:
   - id: CVE-2026-150246
     statement: "the vulnerable path needs AccountsService, which is not in the image; fixed by the next eclipse-temurin tag"
     expired_at: 2027-01-31
+  # Guava 32.1.2-jre, a copy inside graphql-java 26.1 (catalog): the POM pin of Guava does not reach it. The flaw is a memory exhaustion while
+  # deserializing Guava collections from Java serialization; graphql-java does not read serialized objects from requests. Goes with the graphql-java
+  # that Spring Boot or Spring GraphQL brings next (Renovate); the same CVE in other jars is fixed by the pin in the parent POM, this entry names
+  # the jar so that it does not hide those.
+  - id: CVE-2026-102554
+    paths:
+      - "app/app.jar/BOOT-INF/lib/graphql-java-26.1.jar"
+    statement: "a shaded copy in graphql-java; no serialized objects are read from requests; goes with the next graphql-java"
+    expired_at: 2027-02-28
 misconfigurations: []

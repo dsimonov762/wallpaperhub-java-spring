@@ -7,7 +7,7 @@ This is the Java side of the template's [WP-X1](https://github.com/dsimonov762/w
 | Scan | Tool | Looks at | Runs |
 |---|---|---|---|
 | Secrets | gitleaks | every commit of the git history | `ci.yml` job `secrets and Dockerfiles` (part of `ok`), `make security`, weekly |
-| Dockerfiles | Trivy `fs` | misconfiguration of the four Dockerfiles (checks that ship inside Trivy: no network) | the same |
+| Dockerfiles | Trivy `config` | misconfiguration of the four Dockerfiles (checks that ship inside Trivy: no network) | the same |
 | Images | Trivy `image` | the built image: Ubuntu packages and the jars inside it, which is where vulnerable dependencies show | the end of each `conformance` job of `ci.yml` (part of `ok`), `release.yml` before anything is pushed, weekly and on a pull request that touches a POM or Dockerfile (`security.yml`), `make security-images` |
 
 The POMs are not scanned on their own. Trivy would resolve them through Maven Central, which answers 429 to shared CI addresses (the reason `docker/mvnw-retry.sh` exists), and the image shows what is really shipped, shaded copies included. When an image scan fails, the script prints where in the image each package lies: a copy shaded into another jar cannot be pinned in a POM.
