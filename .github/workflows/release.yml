@@ -1,7 +1,7 @@
 # Release: builds the four service images from this repository and publishes them to GitHub's container registry (docs/RELEASE.md).
 #   - a tag vX.Y.Z on a commit of master whose CI run was green: builds and pushes ghcr.io/<owner>/<repo>/<service>:X.Y.Z and :sha-<12 characters>
 #   - a manual run (Actions tab, "Run workflow"): builds the images and pushes nothing, to see that the release would work
-# Every image gets an SBOM and a provenance attestation (BuildKit, stored next to the image in the registry). There is no deploy job on purpose.
+# Every image is scanned for vulnerabilities (Trivy) before it is pushed, and gets an SBOM and a provenance attestation (BuildKit, stored next to the image in the registry). There is no deploy job on purpose.
 # Actions are pinned to a major version; Renovate bumps them (docs/adr/0018 of the template).
 name: release
 
@@ -79,7 +79,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # The image is built once for a scan and only then for the registry (the second build finds every layer in the cache): a HIGH or CRITICAL
+      # vulnerability with a fix stops the release before anything is pushed (scripts/security.sh, docs/SECURITY-SCANNING.md).
       # The build context is the root of the repository (the parent POM, platform and contracts/ are needed), the Dockerfile is the service's own.
+      - name: build for the scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          push: false
+          load: true
+          tags: wallpaperhub-scan/${{ matrix.service }}:release
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+      - name: scan the image
+        run: scripts/security.sh image "wallpaperhub-scan/${{ matrix.service }}:release"
       - uses: docker/build-push-action@v7
         with:
           context: .

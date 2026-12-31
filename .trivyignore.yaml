@@ -1,0 +1,17 @@
+# Exceptions for Trivy (scripts/security.sh deps and image, docs/SECURITY-SCANNING.md). Empty on purpose.
+# An entry needs the id, a statement that says why it is acceptable and what would remove it, and an expiry date (expired_at, yyyy-mm-dd): after
+# that day the scan fails again, so that an exception is looked at and not forgotten. Example:
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths:
+#       - "app/app.jar"
+#     statement: "the vulnerable class is not on a code path of the service; Boot 4.2.1 carries the fix (Renovate PR open)"
+#     expired_at: 2027-02-01
+#
+# misconfigurations:
+#   - id: DS-0000
+#     statement: "..."
+#     expired_at: 2027-02-01
+vulnerabilities: []
+misconfigurations: []

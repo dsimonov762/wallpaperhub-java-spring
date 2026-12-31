@@ -630,6 +630,18 @@ The 50 s run is the expected limit, not a failure.
 
 **After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
+## Security scanning (WP-X1, Java side): in review
+
+Branch `wp/x1-scanning`. The template's roadmap names the package; the Java repository gets its own part (the template has the stack's images to scan). [docs/SECURITY-SCANNING.md](SECURITY-SCANNING.md) is the description; this is the state.
+
+**What it adds.** `scripts/security.sh` (`secrets`, `deps`, `image <ref>`, `all`) runs gitleaks and Trivy from pinned container images, so a laptop and CI run the same commands; `make security` and `make security-images`. In `ci.yml` a job `secrets and dependencies` (every commit of the history for secrets; the POMs for vulnerabilities; the Dockerfiles for misconfiguration), part of `ok`. `security.yml` runs weekly (new CVEs appear without a commit), on a pull request that touches a POM or Dockerfile, and by hand: the repository again and the four images built from the branch. `release.yml` builds each image once for a scan and only then pushes it (the second build uses the cache), so a HIGH or CRITICAL vulnerability with a fix stops a release before anything is in the registry. `.gitleaks.toml` (default rules plus the made-up values of tests and examples), `.trivyignore.yaml` (empty; an entry needs a statement and an expiry), a Renovate manager for the two image lines.
+
+**The policy** (decided here, for the template to turn into an ADR if it wants): HIGH or CRITICAL with a fix fails; unfixed and lower severities are reported, not blocking; any secret fails and is never printed.
+
+**Verification.** `actionlint` is clean apart from the runner label `ubuntu-26.04`; `bash -n` on the script; `make github-check` passes (the required check `ok` still exists). **Nothing was run by the author:** no Docker, and the container registry of the tools is not reachable from the sandbox. The versions (gitleaks `v8.30.1`, Trivy `0.76.1`) were read from release pages that may be a few weeks old; Renovate will move them. The first real run is CI: expect findings to fix, most likely in `.gitleaks.toml` (a made-up value I did not predict) or in `.trivyignore.yaml` (a base-image CVE with a fix). The planted-secret and planted-pin check of the roadmap is recorded below once it has run.
+
+**Not done.** Image signing (cosign); digest pins for the tool images; a hook for staged files; scanning of the template's own images (its X1).
+
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 
 The owner chose catalog as the next package. The contract is `contracts/openapi/catalog.yaml`, the collections `wallpapers` and `favorites` (and `collections`, optional) are `contracts/db-schema/mongo/catalog.json`, the seed is `.template/seed/CATALOG.md`. Every operation needs a token (`x-access: authenticated`).

@@ -1,0 +1,18 @@
+# gitleaks (scripts/security.sh secrets, docs/SECURITY-SCANNING.md): the default rules, plus the values below.
+# The development defaults of the stack (Keycloak realm, passwords of the seed) live in the template and are never copied into this repository;
+# what is here are the made-up values of unit tests and of the examples in the documentation. Each one must stay obviously fake.
+# A real credential is never allowed here: rotate it, then remove it from the history.
+title = "wallpaperhub-java-spring"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "made-up values of unit tests and of the curl examples in the documentation"
+regexes = [
+  '''Correct-horse-1''',
+  '''very-secret-value''',
+  '''silo-test-secret''',
+  '''secret-token-value''',
+  '''the-callers-token''',
+]

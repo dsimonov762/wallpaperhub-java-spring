@@ -1,5 +1,6 @@
-# Pull requests and pushes to master. Jobs: build (Maven), template (contracts/ is the pinned copy), conformance (the service in Docker, held to
-# docs/SERVICE-SPEC.md of the template by its conformance suite), and ok, the one check the ruleset of master requires (docs/adr/0023 of the template).
+# Pull requests and pushes to master. Jobs: build (Maven), template (contracts/ is the pinned copy), security (secrets in the history, vulnerable
+# dependencies, Dockerfile misconfiguration: docs/SECURITY-SCANNING.md), conformance (the service in Docker, held to docs/SERVICE-SPEC.md of the
+# template by its conformance suite), and ok, the one check the ruleset of master requires (docs/adr/0023 of the template).
 # Actions are pinned to a major version; Renovate bumps them.
 name: ci
 
@@ -43,6 +44,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/template.sh check
+
+  security:
+    name: secrets and dependencies
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      # the whole history: gitleaks looks at every commit, not at the checkout only
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Secrets in the history (gitleaks)
+        run: scripts/security.sh secrets
+      - name: Dependencies and Dockerfiles (Trivy)
+        run: scripts/security.sh deps
 
   conformance:
     name: conformance ${{ matrix.service }}
@@ -99,7 +114,7 @@ jobs:
   ok:
     name: ok
     if: always()
-    needs: [build, template, conformance]
+    needs: [build, template, security, conformance]
     runs-on: ubuntu-26.04
     steps:
       - name: Every job succeeded or was skipped

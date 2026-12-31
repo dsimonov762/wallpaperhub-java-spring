@@ -20,7 +20,7 @@ export CATALOG_DOCKERFILE := catalog/Dockerfile
 export NOTIFICATION_DIR := $(CURDIR)
 export NOTIFICATION_DOCKERFILE := notification/Dockerfile
 
-.PHONY: help build test package clean fmt otel-agent template-sync template-check run dlq-replay up-chaos up-load github-plan github-apply github-check
+.PHONY: help build test package clean fmt otel-agent security security-images template-sync template-check run dlq-replay up-chaos up-load github-plan github-apply github-check
 
 help: ## this list, then the template's
 	@echo "wallpaperhub-java-spring (template pinned to $$(cat .template-version))"
@@ -50,6 +50,15 @@ fmt: ## format the Java code (Spotless, palantir-java-format); `make build` fail
 otel-agent: ## download the OpenTelemetry Java agent to target/otel/ (to run a service in the IDE with telemetry: docs/CHEATSHEET.md)
 	$(MVNW) -N dependency:copy
 	@echo "VM option for the IDE: -javaagent:$(CURDIR)/target/otel/opentelemetry-javaagent.jar"
+
+security: ## scan for secrets (whole git history, gitleaks) and for vulnerable dependencies and Dockerfile problems (Trivy); needs Docker, see docs/SECURITY-SCANNING.md
+	scripts/security.sh all
+
+security-images: ## build the four images and scan them with Trivy (slow: four Maven builds in Docker)
+	@set -e; for s in account media catalog notification; do \
+	  docker build --file $$s/Dockerfile --tag wallpaperhub-scan/$$s:local . ; \
+	  scripts/security.sh image wallpaperhub-scan/$$s:local ; \
+	done
 
 template-sync: ## fetch the pinned template and refresh contracts/
 	scripts/template.sh sync
