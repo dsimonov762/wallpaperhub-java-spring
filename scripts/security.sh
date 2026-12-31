@@ -2,12 +2,14 @@
 # Security scans: the same commands on a laptop (make security) and in CI (ci.yml job "security", security.yml, release.yml). WP-X1, Java side.
 #
 #   scripts/security.sh secrets       gitleaks over the whole git history, rules and allow-list in .gitleaks.toml
-#   scripts/security.sh deps          Trivy over the working tree: known vulnerabilities of the dependencies in the POMs, misconfiguration of the Dockerfiles
-#   scripts/security.sh image <ref>   Trivy over a built image: operating-system packages and the jars inside (make security-images builds all four)
-#   scripts/security.sh all           secrets, then deps
+#   scripts/security.sh dockerfiles   Trivy over the working tree: misconfiguration of the Dockerfiles (no network, no database)
+#   scripts/security.sh image <ref>   Trivy over a built image: operating-system packages and the jars inside, which is where the vulnerable
+#                                     dependencies show (make security-images builds all four; ci.yml scans the image of each conformance job)
+#   scripts/security.sh all           secrets, then dockerfiles
 #
-# What fails: a vulnerability of severity HIGH or CRITICAL that has a fixed version (unfixed ones are not actionable: they are in the report of a
-# scheduled run, not in the way of a merge), a misconfiguration of that severity, any secret that the rules find. An exception goes into
+# What fails: a vulnerability of severity HIGH or CRITICAL that has a fixed version (unfixed ones are not actionable), a misconfiguration of that
+# severity, any secret that the rules find. The POMs are not scanned on their own: Trivy resolves them through Maven Central, which answers 429 to
+# shared CI addresses (docker/mvnw-retry.sh exists for that), and the image shows what is really shipped, shaded copies included. An exception goes into
 # .trivyignore.yaml (with a statement and an expiry date) or .gitleaks.toml (with a description); docs/SECURITY-SCANNING.md says how.
 #
 # Both tools run from pinned container images, so nobody needs a Go toolchain and every machine runs the same version. Renovate keeps the two
@@ -54,17 +56,16 @@ download() {
   return 1
 }
 
-deps() {
-  echo "security: dependencies and Dockerfiles ($TRIVY_IMAGE)"
-  download db
+dockerfiles() {
+  echo "security: Dockerfiles ($TRIVY_IMAGE)"
+  # The checks that ship inside Trivy (--skip-check-update): the same on every run, and no download that can answer 429.
   # .template is the template's own checkout (its lane, scanned there); target/ is build output.
-  trivy -v "$ROOT:/repo:ro" -- fs /repo --scanners vuln,misconfig --severity "$SEVERITY" --ignore-unfixed --exit-code 1 \
-    --skip-db-update --skip-java-db-update --ignorefile /ignore.yaml \
+  trivy -v "$ROOT:/repo:ro" -- fs /repo --scanners misconfig --severity "$SEVERITY" --exit-code 1 --skip-check-update \
     --skip-dirs '**/.template' --skip-dirs '**/target' --skip-dirs '**/.git'
 }
 
 image() {
-  local ref="${1:?usage: scripts/security.sh image <image reference>}" dir
+  local ref="${1:?usage: scripts/security.sh image <image reference>}" dir status=0
   echo "security: image $ref ($TRIVY_IMAGE)"
   download db
   download java-db
@@ -72,14 +73,22 @@ image() {
   dir="$(mktemp -d)"
   trap 'rm -rf "$dir"' RETURN
   docker save "$ref" -o "$dir/image.tar"
-  trivy -v "$dir:/scan:ro" -- image --input /scan/image.tar --scanners vuln --severity "$SEVERITY" --ignore-unfixed --exit-code 1 \
-    --skip-db-update --skip-java-db-update --ignorefile /ignore.yaml
+  local args=(image --input /scan/image.tar --scanners vuln --severity "$SEVERITY" --ignore-unfixed
+    --skip-db-update --skip-java-db-update --ignorefile /ignore.yaml)
+  trivy -v "$dir:/scan:ro" -- "${args[@]}" --exit-code 1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    # The table names a jar by its file name only; this says where inside the image each package lies (a shaded copy cannot be pinned in a POM).
+    echo "security: where the packages above are (id, package, installed version, path):"
+    trivy -v "$dir:/scan:ro" -- "${args[@]}" --exit-code 0 --quiet --format template \
+      --template '{{ range . }}{{ range .Vulnerabilities }}{{ .VulnerabilityID }} {{ .PkgName }} {{ .InstalledVersion }} {{ .PkgPath }}{{ println }}{{ end }}{{ end }}' || true
+  fi
+  return "$status"
 }
 
 case "${1:-}" in
   secrets) secrets ;;
-  deps) deps ;;
+  dockerfiles) dockerfiles ;;
   image) shift; image "$@" ;;
-  all) secrets; deps ;;
+  all) secrets; dockerfiles ;;
   *) sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

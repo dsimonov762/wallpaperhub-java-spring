@@ -1,5 +1,5 @@
-# Pull requests and pushes to master. Jobs: build (Maven), template (contracts/ is the pinned copy), security (secrets in the history, vulnerable
-# dependencies, Dockerfile misconfiguration: docs/SECURITY-SCANNING.md), conformance (the service in Docker, held to docs/SERVICE-SPEC.md of the
+# Pull requests and pushes to master. Jobs: build (Maven), template (contracts/ is the pinned copy), security (secrets in the history, Dockerfile
+# misconfiguration; each conformance job also scans its image for vulnerable dependencies: docs/SECURITY-SCANNING.md), conformance (the service in Docker, held to docs/SERVICE-SPEC.md of the
 # template by its conformance suite), and ok, the one check the ruleset of master requires (docs/adr/0023 of the template).
 # Actions are pinned to a major version; Renovate bumps them.
 name: ci
@@ -46,7 +46,7 @@ jobs:
       - run: scripts/template.sh check
 
   security:
-    name: secrets and dependencies
+    name: secrets and Dockerfiles
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -56,8 +56,8 @@ jobs:
           fetch-depth: 0
       - name: Secrets in the history (gitleaks)
         run: scripts/security.sh secrets
-      - name: Dependencies and Dockerfiles (Trivy)
-        run: scripts/security.sh deps
+      - name: Dockerfiles (Trivy)
+        run: scripts/security.sh dockerfiles
 
   conformance:
     name: conformance ${{ matrix.service }}
@@ -107,6 +107,14 @@ jobs:
         with:
           name: logs-${{ matrix.service }}
           path: ci-logs/
+      # The image that conformance just ran, by its id (the name Compose gives it is the template's business): operating-system packages and the
+      # jars inside. A HIGH or CRITICAL vulnerability with a fix fails the job.
+      - name: Scan the image (Trivy)
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          container="$(docker ps --quiet --filter "label=com.docker.compose.service=$SERVICE")"
+          scripts/security.sh image "$(docker inspect --format '{{.Image}}' "$container")"
       - name: Stop
         if: always()
         run: make down

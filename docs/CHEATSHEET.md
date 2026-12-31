@@ -977,9 +977,9 @@ Details and the policy: [SECURITY-SCANNING.md](SECURITY-SCANNING.md). Needs Dock
 
 | What | Command |
 |---|---|
-| secrets in the history, dependencies, Dockerfiles (what CI runs) | `make security` |
-| only the secrets / only the dependencies | `scripts/security.sh secrets` / `scripts/security.sh deps` |
-| the four images, built here and scanned | `make security-images` |
+| secrets in the history and Dockerfiles | `make security` |
+| only the secrets / only the Dockerfiles | `scripts/security.sh secrets` / `scripts/security.sh dockerfiles` |
+| the four images, built here and scanned (vulnerable dependencies and packages) | `make security-images` |
 | one image | `scripts/security.sh image wallpaperhub-scan/account:local` |
 | a finding that is a made-up value | add it to `.gitleaks.toml` with a description |
 | a vulnerability that cannot be fixed now | `.trivyignore.yaml`: id, statement, `expired_at` |

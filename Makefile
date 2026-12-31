@@ -51,10 +51,10 @@ otel-agent: ## download the OpenTelemetry Java agent to target/otel/ (to run a s
 	$(MVNW) -N dependency:copy
 	@echo "VM option for the IDE: -javaagent:$(CURDIR)/target/otel/opentelemetry-javaagent.jar"
 
-security: ## scan for secrets (whole git history, gitleaks) and for vulnerable dependencies and Dockerfile problems (Trivy); needs Docker, see docs/SECURITY-SCANNING.md
+security: ## scan for secrets (whole git history, gitleaks) and Dockerfile problems (Trivy); needs Docker, see docs/SECURITY-SCANNING.md
 	scripts/security.sh all
 
-security-images: ## build the four images and scan them with Trivy (slow: four Maven builds in Docker)
+security-images: ## build the four images and scan them with Trivy for vulnerable packages (slow: four Maven builds in Docker)
 	@set -e; for s in account media catalog notification; do \
 	  docker build --file $$s/Dockerfile --tag wallpaperhub-scan/$$s:local . ; \
 	  scripts/security.sh image wallpaperhub-scan/$$s:local ; \
