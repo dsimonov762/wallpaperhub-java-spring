@@ -585,7 +585,7 @@ Branch `wp/c1-release`. The owner's decision D-4: **GHCR, on version tags, no de
 
 **Not done.** Deploy, environments, signature, image scanning, secrets for a real environment (the template's O2 and X1). `actionlint` is clean apart from the runner label `ubuntu-26.04`, which `ci.yml` uses as well. Nothing was run by the author.
 
-**Verified by the owner (29 Dec).** Tag `v0.1.0` released; the package was public without a change. The guard refused a tag on a commit that is not on `master` (`v0.0.1`, removed afterwards). `account:0.1.0` from GHCR ran in kind in place of the local image (`make k8s-up-apps`, `make k8s-net` all ok, registration through the gateway `201`); `helm rollback` returned it to the local image. Not run: the other three published images, and the guard's check of the `ok` result.
+**Verified by the owner (29 Dec).** Tag `v0.1.0` released; the package was public without a change. The guard refused a tag on a commit that is not on `master` (`v0.0.1`, removed afterwards). `account:0.1.0` from GHCR ran in kind in place of the local image (`make k8s-up-apps`, `make k8s-net` all ok, registration through the gateway `201`); `helm rollback` returned it to the local image. Not run: the other three published images, and the guard's check of the `ok` result. **Update 31 Dec:** `v0.1.1` was released from `f0a76eb` after a green `ok`; the guard let it through and all four images were pushed (see the relay section below).
 
 ## Chaos scenarios run on 29 Dec (owner)
 
@@ -608,9 +608,9 @@ Not checked by the scenarios and not looked at: the dashboards (that `outbox_pen
 - Not looked at: the notification side. The record counts of the very first run included log lines of the console consumer; the command is corrected.
 - Schema evolution: compatibility `BACKWARD`; an optional field with a default `is_compatible: true`, a required one `false`. Nothing registered.
 
-## Outbox relay: duplicate delivery after a Kafka outage (after the exercises): in review
+## Outbox relay: duplicate delivery after a Kafka outage (after the exercises): confirmed
 
-Branch `fix/outbox-relay-ack-grace`. **Found by the owner** in the exercise "Kafka down" (30 Dec): in 2 of 4 outages the same `eventId` was in the topic twice.
+Branch `fix/outbox-relay-ack-grace` (pull request #71, merged). **Found by the owner** in the exercise "Kafka down" (30 Dec): in 2 of 4 outages the same `eventId` was in the topic twice.
 
 **First attempt, and why it was wrong.** I read the evidence (`last_error`: "no acknowledgement from Kafka within PT10S", relay wait and `delivery.timeout.ms` both 10 s) as a race between the relay's timeout and the producer's, and made the relay wait 2 s longer. The owner tested it (`docker pause` of Kafka for 15 s with a warmed producer): **the duplicate still happened** (the same `eventId` at offset 1, producer epoch 0 sequence 1, and at offset 2, epoch 1 sequence 0). The producer itself gives up on the record at `delivery.timeout.ms` (10 s) although the paused broker can still store it after it wakes up; the relay then sends it again, as a new record of a new producer epoch. The relay's wait was never the cause.
 
@@ -627,6 +627,8 @@ Branch `fix/outbox-relay-ack-grace`. **Found by the owner** in the exercise "Kaf
 | 50 s | 2 (the producer expired the record at 45 s) | not run |
 
 The 50 s run is the expected limit, not a failure.
+
+**After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
 ## WP-S3 (catalog-service): plan, increments C1 to C7d confirmed
 

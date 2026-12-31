@@ -109,3 +109,4 @@ Append one line per finished piece of work, newest last.
 - 2026-12-30: exercise 1 showed account's event delivered twice (same `eventId`); CHEATSHEET and STATUS say so.
 - 2026-12-30: duplicate events after Kafka outages (found by the owner in the exercise). A relay that waits 2 s longer did not prevent it (the owner's `docker pause` test): the producer expires the record at `delivery.timeout.ms` while the broker may still store it. Now `delivery-timeout` (45 s) is set apart from `send-timeout` (5 s, the request timeout) and the relay waits 2 s longer than it. Not run by me.
 - 2026-12-30: the owner checked the relay change with `docker pause`: one copy at 15 s and 30 s, two at 50 s (past the 45 s delivery timeout, as expected).
+- 2026-12-31: CI on `master` (`f0a76eb`) green after the stuck queue of 30 Dec; release `v0.1.1` made from it, the `release` run built and pushed the four images (owner's report, run result read with `gh`). Recorded in STATUS.
