@@ -13,5 +13,11 @@
 #   - id: DS-0000
 #     statement: "..."
 #     expired_at: 2027-02-01
-vulnerabilities: []
+vulnerabilities:
+  # shadow-utils (login, passwd) of the Ubuntu 24.04 base image eclipse-temurin:25.0.5.1_2-jre-noble; the fix is in the Ubuntu archive, not yet in
+  # that image tag. The flaw is a privilege escalation through AccountsService, which an image of this kind does not contain, and the process runs as
+  # user 10001 with no shell login. Goes with the next base image tag (Renovate bumps eclipse-temurin).
+  - id: CVE-2026-150246
+    statement: "the vulnerable path needs AccountsService, which is not in the image; fixed by the next eclipse-temurin tag"
+    expired_at: 2027-01-31
 misconfigurations: []

@@ -15,4 +15,8 @@ regexes = [
   '''silo-test-secret''',
   '''secret-token-value''',
   '''the-callers-token''',
+  # the idempotency key that the controller tests send (a random UUID written into the test, it protects nothing)
+  '''6b0a3f6e-91c4-4f3a-8d2b-0c1f5e7a9d44''',
+  # the example Sec-WebSocket-Key of RFC 6455, section 1.3 ("the sample nonce"), used in the curl examples
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
 ]
