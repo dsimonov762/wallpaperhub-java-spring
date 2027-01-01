@@ -23,6 +23,12 @@
   <properties>
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Coverage (docs/COVERAGE.md). JaCoCo's prepare-agent puts its agent into this property; the surefire argLine of every module starts with
+         @{argLine}, and the property is empty here so that it resolves when the agent is switched off (-Djacoco.skip=true). Spring Boot manages
+         the plugin version (jacoco.version). coverage.minimum is the lowest share of covered lines that `verify` accepts, per module: 0 means
+         only a report; a module raises it in its own <properties> to what its tests reach today, and it only ever goes up. -->
+    <argLine></argLine>
+    <coverage.minimum>0.00</coverage.minimum>
     <!-- The OpenTelemetry Java agent is not a library of the services but a file next to them (account/Dockerfile, make otel-agent): Spring Boot does not
          manage it, so its version is written here, and Renovate moves it (.github/renovate.json5). Agent 3.x changes telemetry defaults: read its notes first. -->
     <opentelemetry-javaagent.version>2.33.1</opentelemetry-javaagent.version>
@@ -137,6 +143,46 @@
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
         <artifactId>spotless-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>agent</id>
+            <goals>
+              <goal>prepare-agent</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>report</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>minimum</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${coverage.minimum}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
