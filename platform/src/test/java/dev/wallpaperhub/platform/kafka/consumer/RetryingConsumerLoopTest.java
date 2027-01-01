@@ -167,6 +167,27 @@ class RetryingConsumerLoopTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked") // a mock of a generic class
+    void afterAFailedHandOverTheRestOfTheBatchIsNeitherHandledNorCommitted() {
+        doThrow(new RetryableException("storage is down", null)).when(handler).handle(any(), any(), eq("evt-1"));
+        CompletableFuture<Object> refused = CompletableFuture.failedFuture(new KafkaException("not enough replicas"));
+        doReturn(refused).when(publisher).send(any(), any(), any(), any());
+        when(kafka.assignment()).thenReturn(Set.of(PARTITION));
+        when(kafka.committed(Set.of(PARTITION))).thenReturn(Map.of(PARTITION, new OffsetAndMetadata(5L)));
+        ConsumerRecord<byte[], byte[]> second = record(6L);
+        second.headers().remove("event-id").add("event-id", "evt-2".getBytes(StandardCharsets.UTF_8));
+        ConsumerRecords<byte[], byte[]> batch = mock(ConsumerRecords.class);
+        when(batch.iterator()).thenReturn(List.of(record(5L), second).iterator());
+        batches.add(batch);
+
+        consumer.start();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> polls.get() >= 2); // the loop is past the batch
+        verify(handler, never()).handle(any(), any(), eq("evt-2"));
+        verify(kafka, never()).commitSync(anyMap()); // a commit of offset 7 would lose the first record
+    }
+
+    @Test
     void aWakeupDoesNotStopTheLoop() {
         doThrow(new WakeupException())
                 .doAnswer(invocation -> {
