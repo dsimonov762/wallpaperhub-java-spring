@@ -61,6 +61,12 @@
       <artifactId>grpc-stub</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- GrpcClientCallTest: a server and a channel in the same process (version managed by Spring Boot through the grpc-java BOM) -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-inprocess</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- ConsumedEvents (the dedupe of consumed events) uses StringRedisTemplate; the services bring the starter and the connection (version managed by Spring Boot). -->
     <dependency>
       <groupId>org.springframework.data</groupId>
