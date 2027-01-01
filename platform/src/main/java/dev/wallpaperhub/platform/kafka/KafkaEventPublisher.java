@@ -9,8 +9,10 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -29,11 +31,8 @@ public class KafkaEventPublisher implements EventPublisher {
     private static final TextMapGetter<Map<String, String>> HEADERS =
             (carrier, key) -> carrier == null ? null : carrier.get(key);
 
-    private final String bootstrapServers;
-    private final String clientId;
-    private final Duration deliveryTimeout;
-    private final Duration requestTimeout;
-    private KafkaProducer<byte[], byte[]> producer;
+    private final Supplier<Producer<byte[], byte[]>> producers;
+    private Producer<byte[], byte[]> producer;
 
     /** {@code clientId} names the producer in the broker's logs and metrics ({@code account-outbox-relay}, {@code media-events}). */
     public KafkaEventPublisher(String bootstrapServers, String clientId, Duration deliveryTimeout) {
@@ -48,26 +47,33 @@ public class KafkaEventPublisher implements EventPublisher {
      */
     public KafkaEventPublisher(
             String bootstrapServers, String clientId, Duration deliveryTimeout, Duration requestTimeout) {
-        this.bootstrapServers = bootstrapServers;
-        this.clientId = clientId;
-        this.deliveryTimeout = deliveryTimeout;
-        this.requestTimeout = requestTimeout;
+        this(() -> new KafkaProducer<>(config(bootstrapServers, clientId, deliveryTimeout, requestTimeout)));
     }
 
-    private synchronized KafkaProducer<byte[], byte[]> producer() {
+    /** What the tests use: the producer comes from {@code producers}, on first use and again after {@link #close()}. */
+    KafkaEventPublisher(Supplier<Producer<byte[], byte[]>> producers) {
+        this.producers = producers;
+    }
+
+    static Properties config(
+            String bootstrapServers, String clientId, Duration deliveryTimeout, Duration requestTimeout) {
+        Properties props = new Properties();
+        props.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        props.put(CommonClientConfigs.CLIENT_ID_CONFIG, clientId);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
+        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, Long.toString(deliveryTimeout.toMillis()));
+        props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
+        props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "5"); // a batch of 100 events leaves in a few requests, not 100
+        return props;
+    }
+
+    private synchronized Producer<byte[], byte[]> producer() {
         if (producer == null) {
-            Properties props = new Properties();
-            props.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
-            props.put(CommonClientConfigs.CLIENT_ID_CONFIG, clientId);
-            props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
-            props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
-            props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
-            props.put(ProducerConfig.ACKS_CONFIG, "all");
-            props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, Long.toString(deliveryTimeout.toMillis()));
-            props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
-            props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Long.toString(requestTimeout.toMillis()));
-            props.put(ProducerConfig.LINGER_MS_CONFIG, "5"); // a batch of 100 events leaves in a few requests, not 100
-            producer = new KafkaProducer<>(props);
+            producer = producers.get();
         }
         return producer;
     }
