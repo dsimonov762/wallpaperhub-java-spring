@@ -137,6 +137,21 @@ class GrpcClientCallTest {
     }
 
     @Test
+    void aCallCountsOnceForTheBreakerNotOncePerAttempt() {
+        answers.add(Status.UNAVAILABLE);
+        CircuitBreaker opensAfterTwo = new CircuitBreaker(2, Duration.ofMinutes(1), System::nanoTime);
+        GrpcClientCall caller =
+                new GrpcClientCall("account", "user.not-found", credentials, opensAfterTwo, Duration.ofSeconds(5), 2);
+
+        assertThatThrownBy(() -> caller.call(stub, s -> s.say("hi"))).isInstanceOf(AppException.class);
+        assertThat(calls).hasValue(3);
+        assertThat(opensAfterTwo.isOpen()).isFalse(); // three attempts, one failure
+
+        assertThatThrownBy(() -> caller.call(stub, s -> s.say("hi"))).isInstanceOf(AppException.class);
+        assertThat(opensAfterTwo.isOpen()).isTrue();
+    }
+
+    @Test
     void triesAgainWhenTheDeadlineIsExceeded() {
         answers.add(Status.UNKNOWN.withDescription(HANG));
 
