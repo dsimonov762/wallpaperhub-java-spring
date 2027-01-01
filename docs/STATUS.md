@@ -630,7 +630,15 @@ The 50 s run is the expected limit, not a failure.
 
 **After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
-## GrpcClientCall unit tests (WP-Q2): in review
+## RetryingConsumer loop tests (WP-Q3): in review
+
+Branch `wp/q3-retrying-consumer-test`, pull request #77. The loop of `RetryingConsumer` (poll, handle, commit, rewind after a failed hand-over, lag, stop) was the bulk of the 41 %: the tests of what happens to one record (`RetryingConsumerTest`) never ran it. **One production change:** the consumer comes from a `Supplier<Consumer<byte[], byte[]>>` (the interface, not `KafkaConsumer`), and the pause after a failure is a field; the public constructor is unchanged and still creates a `KafkaConsumer` of the settings, a package-private one is for the test. `RetryingConsumerLoopTest` (12 tests, consumer and publisher are mocks, no broker): subscription to the topic and both retry topics; next offset committed after the handler; a record handed on to a retry topic is committed; a failed hand-over commits nothing, seeks back to the last commit (or to the beginning without one) and keeps running; a wakeup does not stop the loop; lag at most every 10 s and not before assignment; a lag that cannot be measured changes nothing; `stop` wakes up, ends the thread, closes; `start` twice is one thread; a consumer that cannot be created ends the thread.
+
+**Result (CI, 1 Jan 2027):** 12 new tests green on the first run; platform 61.5 to 67.0 % of lines, its minimum raised from 59 to 65 %. **Not covered by this:** the real Kafka path (the media test against a broker and the owner's chaos runs do that). Nothing ran on my machine.
+
+**Not done.** `EventReader`, `KafkaEventPublisher`, `PlatformConfiguration`, `DlqReplay.ConsumerSource`.
+
+## GrpcClientCall unit tests (WP-Q2): merged
 
 Branch `wp/q2-grpc-call-test`, pull request #76. `GrpcClientCallTest` (14 tests) runs the class against a gRPC server in the same process with a hand-written stub (strings on the wire; the generated stubs belong to the modules that call): the token goes out as `Bearer`; UNAVAILABLE and DEADLINE_EXCEEDED are tried again, up to the configured retries; INTERNAL, PERMISSION_DENIED, INVALID_ARGUMENT and FAILED_PRECONDITION are not; NOT_FOUND is a 404 with the given problem code and not a failure of the dependency; UNAUTHENTICATED invalidates the cached token; a call that fails counts once for the breaker, not once per attempt; an open breaker does not reach the server; a failing token fetch is passed on as it is; the token and the server's own error text do not appear in the exception. New test dependency `grpc-inprocess` (version from the Spring Boot BOM). No production code changed.
 
