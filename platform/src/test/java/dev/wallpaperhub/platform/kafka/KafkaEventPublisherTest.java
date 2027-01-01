@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
-import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,7 +87,7 @@ class KafkaEventPublisherTest {
 
     @Test
     void aNullKeyStaysNull() {
-        publisher.send("t", null, new byte[] {1}, Map.of());
+        var _ = publisher.send("t", null, new byte[] {1}, Map.of());
 
         assertThat(sent.get(0).key()).isNull();
         assertThat(sent.get(0).headers().toArray()).isEmpty();
@@ -96,7 +95,7 @@ class KafkaEventPublisherTest {
 
     @Test
     void theTraceOfTheHeaderIsTheCurrentOneWhileTheProducerSends() {
-        publisher.send("t", "k", new byte[] {1}, Map.of("traceparent", TRACEPARENT));
+        var _ = publisher.send("t", "k", new byte[] {1}, Map.of("traceparent", TRACEPARENT));
 
         assertThat(traceIdsInSend).containsExactly(TRACE_ID);
         assertThat(Span.current().getSpanContext().isValid()).isFalse(); // the scope is closed again
@@ -104,15 +103,15 @@ class KafkaEventPublisherTest {
 
     @Test
     void withoutATraceHeaderThereIsNoCurrentTrace() {
-        publisher.send("t", "k", new byte[] {1}, Map.of());
+        var _ = publisher.send("t", "k", new byte[] {1}, Map.of());
 
         assertThat(traceIdsInSend).containsExactly("00000000000000000000000000000000");
     }
 
     @Test
     void oneProducerServesEverySend() {
-        publisher.send("t", "a", new byte[] {1}, Map.of());
-        publisher.send("t", "b", new byte[] {2}, Map.of());
+        var _ = publisher.send("t", "a", new byte[] {1}, Map.of());
+        var _ = publisher.send("t", "b", new byte[] {2}, Map.of());
 
         assertThat(created).hasValue(1);
         assertThat(sent).hasSize(2);
@@ -134,13 +133,13 @@ class KafkaEventPublisherTest {
 
     @Test
     void closeClosesTheProducerOnceAndASendAfterwardsMakesANewOne() {
-        publisher.send("t", "k", new byte[] {1}, Map.of());
+        var _ = publisher.send("t", "k", new byte[] {1}, Map.of());
 
         publisher.close();
         publisher.close();
 
         verify(producer, times(1)).close(Duration.ofSeconds(5));
-        publisher.send("t", "k", new byte[] {1}, Map.of());
+        var _ = publisher.send("t", "k", new byte[] {1}, Map.of());
         assertThat(created).hasValue(2);
     }
 
@@ -163,10 +162,10 @@ class KafkaEventPublisherTest {
     @Test
     void theRealProducerIsBuiltFromThatConfigAndAProbeOfAMissingBrokerTimesOut() {
         // port 9 (discard) refuses connections; the request timeout is half of the delivery timeout, so this takes
-        // about 200 ms, and a config that the Kafka client rejects would fail the test with another exception
+        // about 200 ms. Only a TimeoutException will do: a config that the client rejects is a KafkaException as well
         KafkaEventPublisher real = new KafkaEventPublisher("localhost:9", "test", Duration.ofMillis(400));
         try {
-            assertThatThrownBy(() -> real.probe("t")).isInstanceOf(KafkaException.class);
+            assertThatThrownBy(() -> real.probe("t")).isInstanceOf(TimeoutException.class);
         } finally {
             real.close();
         }
