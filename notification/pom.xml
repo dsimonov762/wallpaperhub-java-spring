@@ -14,6 +14,11 @@
   <name>notification-service</name>
   <description>notification-service (WP-S4): inbox, preferences, e-mail and real-time push; Redis is its primary database.</description>
 
+  <properties>
+    <!-- The lowest share of covered lines `verify` accepts (unit tests only, docs/COVERAGE.md): what the tests reached on 1 Jan 2027 (CI run, generated classes left out) minus two points. It only goes up. -->
+    <coverage.minimum>0.85</coverage.minimum>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>dev.wallpaperhub</groupId>
@@ -111,7 +116,7 @@
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <argLine>-javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
         </configuration>
       </plugin>
     </plugins>

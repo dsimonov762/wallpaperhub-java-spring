@@ -36,6 +36,16 @@ jobs:
           vips --version
       - name: ./mvnw verify
         run: ./mvnw -B -ntp verify
+      # JaCoCo's reports (docs/COVERAGE.md): a table in the summary of the run, the HTML reports as an artifact
+      - name: Coverage
+        if: always()
+        run: python3 scripts/coverage-summary.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: "*/target/site/jacoco/"
+          if-no-files-found: ignore
 
   template:
     name: contracts match the pinned template

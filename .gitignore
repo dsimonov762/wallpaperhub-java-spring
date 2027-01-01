@@ -15,3 +15,4 @@ target/
 .env
 .DS_Store
 javac.*.args
+__pycache__/

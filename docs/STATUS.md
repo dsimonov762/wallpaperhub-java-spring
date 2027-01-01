@@ -630,7 +630,19 @@ The 50 s run is the expected limit, not a failure.
 
 **After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
-## Security scanning (WP-X1, Java side): in review, CI green
+## Test coverage (WP-Q1): in review
+
+Branch `wp/q1-coverage`, pull request #75. [docs/COVERAGE.md](COVERAGE.md) describes it. JaCoCo 0.8.16 (Spring Boot does not manage the plugin, so the version is a property in the parent POM) instruments the unit tests of every module; the reports are in `<module>/target/site/jacoco/`. The job `build and unit tests` prints a table (lines, branches, least covered classes) into the run summary and uploads the HTML as the artifact `coverage`. `verify` fails when a module is below its `coverage.minimum`. The surefire `argLine` of each module starts with `@{argLine}` so that the agent and the Mockito agent run together.
+
+**Measurement (CI, 1 Jan 2027, unit tests only):** account 80.7 %, catalog 89.4 %, media 91.5 %, notification 87.9 %, platform 58.8 % of lines, with the protoc-generated classes left out (the first measurement counted them: 51 / 59 / 92 / 51 / 59 %, which measured the generator). The minimums are those numbers minus two points (78, 87, 89, 85, 56 %); a module raises its minimum when its number rises, never lowers it without a reason in the pull request. The least covered classes (listed in the run summary) show where the unit tests stop: platform's `GrpcClientCall`, `EventReader`, `KafkaEventPublisher` and `PlatformConfiguration` at 0 %, `RetryingConsumer` 41 %, `DlqReplay` 52 %; account's `UsersController` (covered by e2e only) and `OutboxRelayLoop`.
+
+**Verification.** CI ran the build three times on this branch: report only (green, the source of the first numbers), with the minimums (cancelled by my next push), and with the generated classes excluded (green, the numbers above). The last commit, which sets the minimums from these numbers and updates the docs, is checked by the run that follows it. Mistakes on the way, caught by CI or the log: a plugin without a version (Maven took the newest itself and warned; now pinned), a compiled Python file committed by accident (removed, `__pycache__/` ignored), the generated classes in the numbers.
+
+**Owner's run (1 Jan 2027, his machine):** `./mvnw verify` gave BUILD SUCCESS with "All coverage checks have been met" for all five modules and no warnings; `scripts/coverage-summary.py` printed the same table as CI; `./mvnw -pl platform verify -Dcoverage.minimum=0.99` failed with "lines covered ratio is 0.58, but expected minimum is 0.99", so the gate does stop the build. He also found one stale sentence in `docs/COVERAGE.md` (services "near 50 %", from the first measurement): corrected.
+
+**Not done.** A gate on branches or on the changed lines; coverage of the conformance runs (they exercise the adapters, but run against containers); unit tests for `GrpcClientCall` (the most logic for a 0 %), `EventReader` and `DlqReplay.ConsumerSource`.
+
+## Security scanning (WP-X1, Java side): merged, CI green
 
 Branch `wp/x1-scanning`. The template's roadmap names the package; the Java repository gets its own part (the template has the stack's images to scan). [docs/SECURITY-SCANNING.md](SECURITY-SCANNING.md) is the description; this is the state.
 
