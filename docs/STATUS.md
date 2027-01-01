@@ -638,6 +638,8 @@ Branch `wp/q1-coverage`, pull request #75. [docs/COVERAGE.md](COVERAGE.md) descr
 
 **Verification.** CI ran the build three times on this branch: report only (green, the source of the first numbers), with the minimums (cancelled by my next push), and with the generated classes excluded (green, the numbers above). The last commit, which sets the minimums from these numbers and updates the docs, is checked by the run that follows it. Mistakes on the way, caught by CI or the log: a plugin without a version (Maven took the newest itself and warned; now pinned), a compiled Python file committed by accident (removed, `__pycache__/` ignored), the generated classes in the numbers.
 
+**Owner's run (1 Jan 2027, his machine):** `./mvnw verify` gave BUILD SUCCESS with "All coverage checks have been met" for all five modules and no warnings; `scripts/coverage-summary.py` printed the same table as CI; `./mvnw -pl platform verify -Dcoverage.minimum=0.99` failed with "lines covered ratio is 0.58, but expected minimum is 0.99", so the gate does stop the build. He also found one stale sentence in `docs/COVERAGE.md` (services "near 50 %", from the first measurement): corrected.
+
 **Not done.** A gate on branches or on the changed lines; coverage of the conformance runs (they exercise the adapters, but run against containers); unit tests for `GrpcClientCall` (the most logic for a 0 %), `EventReader` and `DlqReplay.ConsumerSource`.
 
 ## Security scanning (WP-X1, Java side): merged, CI green
