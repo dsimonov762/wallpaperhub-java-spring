@@ -971,6 +971,18 @@ What to look at:
 - **Recovery:** after `make chaos C=reset`, `GET /api/v1/notifications` should be 200 again within a few seconds (Lettuce reconnects and the Pub/Sub listener container of Spring subscribes again).
 - **Load:** the first things that can go red are `getNotificationPreferences` (a user without stored preferences makes one gRPC call to account per request, to know the language of the profile) and `listNotifications` for users with the large inboxes of the seed.
 
+## Test coverage
+
+Details: [COVERAGE.md](COVERAGE.md). Unit tests only.
+
+| What | Command |
+|---|---|
+| tests and coverage of everything | `./mvnw verify`, then `<module>/target/site/jacoco/index.html` |
+| the table of all modules | `python3 scripts/coverage-summary.py` (after `verify`) |
+| one module | `./mvnw -pl notification -am verify` |
+| switch the agent off | `./mvnw verify -Djacoco.skip=true` |
+| raise the minimum of a module | `coverage.minimum` in that module's POM (a fraction, 0.55 is 55 %) |
+
 ## Security scans
 
 Details and the policy: [SECURITY-SCANNING.md](SECURITY-SCANNING.md). Needs Docker.

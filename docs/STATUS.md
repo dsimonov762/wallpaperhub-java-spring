@@ -630,7 +630,17 @@ The 50 s run is the expected limit, not a failure.
 
 **After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
-## Security scanning (WP-X1, Java side): in review, CI green
+## Test coverage (WP-Q1): in review
+
+Branch `wp/q1-coverage`, pull request #75. [docs/COVERAGE.md](COVERAGE.md) describes it. JaCoCo 0.8.16 (Spring Boot does not manage the plugin, so the version is a property in the parent POM) instruments the unit tests of every module; the reports are in `<module>/target/site/jacoco/`. The job `build and unit tests` prints a table (lines, branches, least covered classes) into the run summary and uploads the HTML as the artifact `coverage`. `verify` fails when a module is below its `coverage.minimum`. The surefire `argLine` of each module starts with `@{argLine}` so that the agent and the Mockito agent run together.
+
+**First measurement (CI, 1 Jan 2027, unit tests only):** account 51.2 %, catalog 59.1 %, media 91.5 %, notification 50.7 %, platform 58.8 % of lines. The minimums are those numbers minus two points (49, 57, 89, 48, 56 %); a module raises its minimum when its number rises, never lowers it without a reason in the pull request.
+
+**Verification.** The first CI run (report only, minimum 0) was green and produced the numbers above; the commit with the minimums and the docs is checked by the next run. The mistake of the first commit was a plugin without a version (Maven took the newest itself and warned): now pinned.
+
+**Not done.** A gate on branches or on the changed lines; coverage of the conformance runs (they exercise the adapters, but run against containers); tests for `GrpcClientCall` and `DlqReplay.ConsumerSource`, which the table will show if they are large enough.
+
+## Security scanning (WP-X1, Java side): merged, CI green
 
 Branch `wp/x1-scanning`. The template's roadmap names the package; the Java repository gets its own part (the template has the stack's images to scan). [docs/SECURITY-SCANNING.md](SECURITY-SCANNING.md) is the description; this is the state.
 

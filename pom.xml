@@ -24,11 +24,12 @@
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Coverage (docs/COVERAGE.md). JaCoCo's prepare-agent puts its agent into this property; the surefire argLine of every module starts with
-         @{argLine}, and the property is empty here so that it resolves when the agent is switched off (-Djacoco.skip=true). Spring Boot manages
-         the plugin version (jacoco.version). coverage.minimum is the lowest share of covered lines that `verify` accepts, per module: 0 means
+         @{argLine}, and the property is empty here so that it resolves when the agent is switched off (-Djacoco.skip=true). coverage.minimum is the lowest share of covered lines that `verify` accepts, per module: 0 means
          only a report; a module raises it in its own <properties> to what its tests reach today, and it only ever goes up. -->
     <argLine></argLine>
     <coverage.minimum>0.00</coverage.minimum>
+    <!-- Spring Boot does not manage jacoco-maven-plugin (Maven warned and took the newest release, 0.8.16, by itself: a build must not do that). -->
+    <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <!-- The OpenTelemetry Java agent is not a library of the services but a file next to them (account/Dockerfile, make otel-agent): Spring Boot does not
          manage it, so its version is written here, and Renovate moves it (.github/renovate.json5). Agent 3.x changes telemetry defaults: read its notes first. -->
     <opentelemetry-javaagent.version>2.33.1</opentelemetry-javaagent.version>
@@ -147,6 +148,7 @@
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco-maven-plugin.version}</version>
         <executions>
           <execution>
             <id>agent</id>
