@@ -2,6 +2,7 @@ package dev.wallpaperhub.platform.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -125,13 +126,11 @@ class GrpcClientCallTest {
     void givesUpAfterTheRetriesNamesTheDependencyAndCountsOneFailure() {
         answers.add(Status.UNAVAILABLE.withDescription("detail of the other side"));
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 2).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(503);
-                    assertThat(e.code()).isEqualTo("upstream.unavailable");
-                    assertThat(e.args()).containsEntry("service", "account");
-                    assertThat(e.toString()).doesNotContain(TOKEN).doesNotContain("detail of the other side");
-                });
+        AppException e = failingCall(Duration.ofSeconds(5), 2);
+        assertThat(e.status()).isEqualTo(503);
+        assertThat(e.code()).isEqualTo("upstream.unavailable");
+        assertThat(e.args()).containsEntry("service", "account");
+        assertThat(e.toString()).doesNotContain(TOKEN).doesNotContain("detail of the other side");
 
         assertThat(calls).hasValue(3); // the first attempt and two retries
         assertThat(breaker.isOpen()).isTrue(); // one failure of the whole call, not one per attempt
@@ -141,8 +140,7 @@ class GrpcClientCallTest {
     void triesAgainWhenTheDeadlineIsExceeded() {
         answers.add(Status.UNKNOWN.withDescription(HANG));
 
-        assertThatThrownBy(() -> caller(Duration.ofMillis(150), 1).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(failingCall(Duration.ofMillis(150), 1).status()).isEqualTo(503);
 
         assertThat(calls).hasValue(2);
         assertThat(breaker.isOpen()).isTrue();
@@ -155,8 +153,7 @@ class GrpcClientCallTest {
     void doesNotTryAgainWhatIsNotAMomentsTrouble(Status.Code code) {
         answers.add(code.toStatus());
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 2).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(failingCall(Duration.ofSeconds(5), 2).status()).isEqualTo(503);
 
         assertThat(calls).hasValue(1);
         assertThat(breaker.isOpen()).isTrue();
@@ -166,11 +163,9 @@ class GrpcClientCallTest {
     void notFoundBecomesA404WithTheGivenCodeAndIsNotAFailureOfTheDependency() {
         answers.add(Status.NOT_FOUND);
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 2).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(404);
-                    assertThat(e.code()).isEqualTo("user.not-found");
-                });
+        AppException e = failingCall(Duration.ofSeconds(5), 2);
+        assertThat(e.status()).isEqualTo(404);
+        assertThat(e.code()).isEqualTo("user.not-found");
 
         assertThat(calls).hasValue(1);
         assertThat(breaker.isOpen()).isFalse();
@@ -180,8 +175,7 @@ class GrpcClientCallTest {
     void aRejectedTokenIsForgottenSoTheNextCallAsksForANewOne() {
         answers.add(Status.UNAUTHENTICATED);
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 2).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.status()).isEqualTo(503));
+        assertThat(failingCall(Duration.ofSeconds(5), 2).status()).isEqualTo(503);
 
         verify(credentials).invalidate();
         assertThat(calls).hasValue(1);
@@ -191,8 +185,7 @@ class GrpcClientCallTest {
     void otherFailuresLeaveTheTokenAlone() {
         answers.add(Status.UNAVAILABLE);
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 0).call(stub, s -> s.say("hi")))
-                .isInstanceOf(AppException.class);
+        failingCall(Duration.ofSeconds(5), 0);
 
         verify(credentials, never()).invalidate();
     }
@@ -201,11 +194,9 @@ class GrpcClientCallTest {
     void anOpenBreakerAnswers503WithoutCallingTheService() {
         breaker.failure();
 
-        assertThatThrownBy(() -> caller(Duration.ofSeconds(5), 2).call(stub, s -> s.say("hi")))
-                .isInstanceOfSatisfying(AppException.class, e -> {
-                    assertThat(e.status()).isEqualTo(503);
-                    assertThat(e.args()).containsEntry("service", "account");
-                });
+        AppException e = failingCall(Duration.ofSeconds(5), 2);
+        assertThat(e.status()).isEqualTo(503);
+        assertThat(e.args()).containsEntry("service", "account");
 
         assertThat(calls).hasValue(0);
     }
@@ -220,6 +211,13 @@ class GrpcClientCallTest {
 
         assertThat(calls).hasValue(0);
         assertThat(breaker.isOpen()).isFalse();
+    }
+
+    /** Runs a call that must fail with a problem and returns it. */
+    private AppException failingCall(Duration deadline, int retries) {
+        Throwable thrown = catchThrowable(() -> caller(deadline, retries).call(stub, s -> s.say("hi")));
+        assertThat(thrown).isInstanceOf(AppException.class);
+        return (AppException) thrown;
     }
 
     private GrpcClientCall caller(Duration deadline, int retries) {
