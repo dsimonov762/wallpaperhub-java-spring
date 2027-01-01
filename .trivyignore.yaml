@@ -1,0 +1,32 @@
+# Exceptions for Trivy (scripts/security.sh deps and image, docs/SECURITY-SCANNING.md). Empty on purpose.
+# An entry needs the id, a statement that says why it is acceptable and what would remove it, and an expiry date (expired_at, yyyy-mm-dd): after
+# that day the scan fails again, so that an exception is looked at and not forgotten. Example:
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths:
+#       - "app/app.jar"
+#     statement: "the vulnerable class is not on a code path of the service; Boot 4.2.1 carries the fix (Renovate PR open)"
+#     expired_at: 2027-02-01
+#
+# misconfigurations:
+#   - id: DS-0000
+#     statement: "..."
+#     expired_at: 2027-02-01
+vulnerabilities:
+  # shadow-utils (login, passwd) of the Ubuntu 24.04 base image eclipse-temurin:25.0.5.1_2-jre-noble; the fix is in the Ubuntu archive, not yet in
+  # that image tag. The flaw is a privilege escalation through AccountsService, which an image of this kind does not contain, and the process runs as
+  # user 10001 with no shell login. Goes with the next base image tag (Renovate bumps eclipse-temurin).
+  - id: CVE-2026-150246
+    statement: "the vulnerable path needs AccountsService, which is not in the image; fixed by the next eclipse-temurin tag"
+    expired_at: 2027-01-31
+  # Guava 32.1.2-jre, a copy inside graphql-java 26.1 (catalog): the POM pin of Guava does not reach it. The flaw is a memory exhaustion while
+  # deserializing Guava collections from Java serialization; graphql-java does not read serialized objects from requests. Goes with the graphql-java
+  # that Spring Boot or Spring GraphQL brings next (Renovate); the same CVE in other jars is fixed by the pin in the parent POM, this entry names
+  # the jar so that it does not hide those.
+  - id: CVE-2026-102554
+    paths:
+      - "app/app.jar/BOOT-INF/lib/graphql-java-26.1.jar"
+    statement: "a shaded copy in graphql-java; no serialized objects are read from requests; goes with the next graphql-java"
+    expired_at: 2027-02-28
+misconfigurations: []

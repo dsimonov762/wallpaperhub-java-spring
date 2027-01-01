@@ -1,0 +1,56 @@
+# The scans that need an image, and the ones that look at what changed in the world and not in the code (docs/SECURITY-SCANNING.md).
+#   - every Monday: the repository again and the four images built from master (a vulnerability is published for a library that was fine last week)
+#   - a pull request that touches a POM, a Dockerfile, the entrypoint or the scan itself: the four images of that branch
+#   - a manual run
+# ci.yml gates every pull request on the secret scan, the Dockerfile check and the scan of the image of each conformance job; this one is not part
+# of the required check `ok`: it is the schedule, and the images of a branch that touches a POM or a Dockerfile. A red run is an e-mail from
+# GitHub and a reason to look at the report. The release workflow scans the images again before it pushes them.
+# Actions are pinned to a major version; Renovate bumps them (docs/adr/0018 of the template).
+name: security
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  pull_request:
+    paths:
+      - "**/pom.xml"
+      - "**/Dockerfile"
+      - "docker/**"
+      - "scripts/security.sh"
+      - ".trivyignore.yaml"
+      - ".github/workflows/security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository:
+    name: secrets and Dockerfiles
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: scripts/security.sh all
+
+  images:
+    name: image ${{ matrix.service }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [account, media, catalog, notification]
+    steps:
+      - uses: actions/checkout@v7
+      # the build context is the root of the repository (the parent POM, platform and contracts/ are needed), the Dockerfile is the service's own
+      - name: Build the image
+        run: docker build --file "${{ matrix.service }}/Dockerfile" --tag "wallpaperhub-scan/${{ matrix.service }}:ci" .
+      - name: Scan the image (Trivy)
+        run: scripts/security.sh image "wallpaperhub-scan/${{ matrix.service }}:ci"

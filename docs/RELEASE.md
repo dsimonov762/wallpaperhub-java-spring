@@ -8,7 +8,8 @@ The four Java services (account, media, catalog, notification) are published as 
 | Tags | `X.Y.Z` (the git tag without the `v`) and `sha-<12 characters of the commit>`. Never `latest` (pin rule, ADR 0018 of the template) |
 | Version | one version for all four: the repository is released as a whole, a tag `v0.2.0` publishes four images `0.2.0` |
 | Attached | an SBOM and a provenance attestation per image (BuildKit, stored in the registry next to the image) |
-| Not there | a deploy job, dev/staging/production values, a signature (cosign), scanning of the images (the template's X1) |
+| Scanned | every image with Trivy before it is pushed: a HIGH or CRITICAL vulnerability with a fix stops the release ([SECURITY-SCANNING.md](SECURITY-SCANNING.md)) |
+| Not there | a deploy job, dev/staging/production values, a signature (cosign) |
 
 ## Make a release
 
@@ -86,4 +87,4 @@ or `helm upgrade` as above with the previous `V`. On a new cluster revision 1 is
 
 ## What is proven, and what is not
 
-Run by the owner on 2026-12-29: the tag `v0.1.0`; the guard refusing a tag outside `master`; `account:0.1.0` from GHCR in kind (registration `201`) and `helm rollback` to the local image. Not run: the other three published images, and the guard refusing a commit whose `ok` check did not succeed. The template says of its own C1 that the first run on a real cluster is still to come. Open for later work: the environments (`deploy/helm/environments`, the template's lane), a deploy job, a signature, image scanning (X1), and the secrets of a real environment (O2).
+Run by the owner on 2026-12-29: the tag `v0.1.0`; the guard refusing a tag outside `master`; `account:0.1.0` from GHCR in kind (registration `201`) and `helm rollback` to the local image. Not run: the other three published images, and the guard refusing a commit whose `ok` check did not succeed. The template says of its own C1 that the first run on a real cluster is still to come. Open for later work: the environments (`deploy/helm/environments`, the template's lane), a deploy job, a signature, and the secrets of a real environment (O2).

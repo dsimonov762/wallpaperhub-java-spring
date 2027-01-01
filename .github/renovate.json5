@@ -19,6 +19,14 @@
       datasourceTemplate: "github-tags",
     },
     {
+      // The container images of the two scanners, named in scripts/security.sh (the Dockerfile manager does not read shell scripts).
+      customType: "regex",
+      description: "the images of gitleaks and Trivy",
+      managerFilePatterns: ["/^scripts/security\\.sh$/"],
+      matchStrings: ["_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^\"]+)\""],
+      datasourceTemplate: "docker",
+    },
+    {
       // The OpenTelemetry Java agent: a property of the root pom.xml (Spring Boot does not manage it).
       customType: "regex",
       description: "the OpenTelemetry Java agent",

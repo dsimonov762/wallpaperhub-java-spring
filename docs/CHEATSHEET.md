@@ -971,6 +971,21 @@ What to look at:
 - **Recovery:** after `make chaos C=reset`, `GET /api/v1/notifications` should be 200 again within a few seconds (Lettuce reconnects and the Pub/Sub listener container of Spring subscribes again).
 - **Load:** the first things that can go red are `getNotificationPreferences` (a user without stored preferences makes one gRPC call to account per request, to know the language of the profile) and `listNotifications` for users with the large inboxes of the seed.
 
+## Security scans
+
+Details and the policy: [SECURITY-SCANNING.md](SECURITY-SCANNING.md). Needs Docker.
+
+| What | Command |
+|---|---|
+| secrets in the history and Dockerfiles | `make security` |
+| only the secrets / only the Dockerfiles | `scripts/security.sh secrets` / `scripts/security.sh dockerfiles` |
+| the four images, built here and scanned (vulnerable dependencies and packages) | `make security-images` |
+| one image | `scripts/security.sh image wallpaperhub-scan/account:local` |
+| a finding that is a made-up value | add it to `.gitleaks.toml` with a description |
+| a vulnerability that cannot be fixed now | `.trivyignore.yaml`: id, statement, `expired_at` |
+
+A finding of gitleaks names the file, the line and the rule; the value is hidden on purpose. To see what a rule matched, open the line in the file.
+
 ## The template
 
 | What | Command |
