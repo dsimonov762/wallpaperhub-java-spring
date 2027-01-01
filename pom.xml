@@ -149,6 +149,12 @@
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <version>${jacoco-maven-plugin.version}</version>
+        <configuration>
+          <excludes>
+            <!-- the classes protoc generates from contracts/proto (account, catalog and notification hold copies): about 1,200 lines nobody writes -->
+            <exclude>dev/wallpaperhub/account/v1/**</exclude>
+          </excludes>
+        </configuration>
         <executions>
           <execution>
             <id>agent</id>
