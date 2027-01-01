@@ -15,6 +15,8 @@ import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -61,9 +63,11 @@ public class RetryingConsumer implements SmartLifecycle {
     private final EventPublisher publisher;
     private final Clock clock;
     private final LagListener lagListener;
+    private final Supplier<Consumer<byte[], byte[]>> consumers;
+    private final Duration pauseAfterFailure;
 
     private volatile boolean running;
-    private volatile KafkaConsumer<byte[], byte[]> active;
+    private volatile Consumer<byte[], byte[]> active;
     private Thread thread;
     private Instant lagMeasuredAt; // only the consumer thread reads and writes it
 
@@ -73,11 +77,30 @@ public class RetryingConsumer implements SmartLifecycle {
             EventPublisher publisher,
             Clock clock,
             LagListener lagListener) {
+        this(settings, handler, publisher, clock, lagListener, null, PAUSE_AFTER_FAILURE);
+    }
+
+    /**
+     * For the tests of the loop, which hand over a consumer that needs no broker and a short pause.
+     *
+     * @param consumers where the consumer comes from; {@code null} is a {@link KafkaConsumer} of the settings
+     * @param pauseAfterFailure how long the loop waits before it tries again after a failure
+     */
+    RetryingConsumer(
+            ConsumerSettings settings,
+            EventHandler handler,
+            EventPublisher publisher,
+            Clock clock,
+            LagListener lagListener,
+            Supplier<Consumer<byte[], byte[]>> consumers,
+            Duration pauseAfterFailure) {
         this.settings = settings;
         this.handler = handler;
         this.publisher = publisher;
         this.clock = clock;
         this.lagListener = lagListener;
+        this.consumers = consumers != null ? consumers : () -> new KafkaConsumer<>(config());
+        this.pauseAfterFailure = pauseAfterFailure;
     }
 
     @Override
@@ -94,7 +117,7 @@ public class RetryingConsumer implements SmartLifecycle {
     @Override
     public synchronized void stop() {
         running = false;
-        KafkaConsumer<byte[], byte[]> consumer = active;
+        Consumer<byte[], byte[]> consumer = active;
         if (consumer != null) {
             consumer.wakeup();
         }
@@ -136,7 +159,7 @@ public class RetryingConsumer implements SmartLifecycle {
     }
 
     /** At most every 10 s: how far behind the consumer is on each topic it reads, for {@code kafka_consumer_lag}. */
-    private void measureLag(KafkaConsumer<byte[], byte[]> consumer) {
+    private void measureLag(Consumer<byte[], byte[]> consumer) {
         Instant now = clock.instant();
         if (lagMeasuredAt != null && Duration.between(lagMeasuredAt, now).compareTo(LAG_INTERVAL) < 0) {
             return;
@@ -163,7 +186,7 @@ public class RetryingConsumer implements SmartLifecycle {
     }
 
     private void run() {
-        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(config())) {
+        try (Consumer<byte[], byte[]> consumer = consumers.get()) {
             active = consumer;
             consumer.subscribe(subscription());
             while (running) {
@@ -198,7 +221,7 @@ public class RetryingConsumer implements SmartLifecycle {
         }
     }
 
-    private static void rewind(KafkaConsumer<byte[], byte[]> consumer) {
+    private static void rewind(Consumer<byte[], byte[]> consumer) {
         for (TopicPartition partition : consumer.assignment()) {
             OffsetAndMetadata committed = consumer.committed(Set.of(partition)).get(partition);
             if (committed == null) {
@@ -211,7 +234,7 @@ public class RetryingConsumer implements SmartLifecycle {
 
     private void pause() {
         try {
-            Thread.sleep(PAUSE_AFTER_FAILURE.toMillis());
+            Thread.sleep(pauseAfterFailure.toMillis());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             running = false;
