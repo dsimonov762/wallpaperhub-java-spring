@@ -630,7 +630,15 @@ The 50 s run is the expected limit, not a failure.
 
 **After the CI run (31 Dec):** CI on `master` at the merge of #71 (`f0a76eb`) is green (build, unit tests, Error Prone, Spotless, conformance for all four services, `ok`). The runs of 30 Dec had sat in the queue for hours (GitHub runner capacity, no change in the repository); they completed later. The tag `v0.1.1` was made on that commit and the `release` run succeeded: the guard (`tag is releasable`, so the `ok` check was seen as successful) and the images `account`, `media`, `catalog` and `notification` were built and pushed. Reported by the owner; I read the run's result with `gh`. Not run: the published `v0.1.1` images in kind, and the guard's refusal of a commit whose `ok` check failed.
 
-## Test coverage (WP-Q1): in review
+## GrpcClientCall unit tests (WP-Q2): in review
+
+Branch `wp/q2-grpc-call-test`, pull request #76. `GrpcClientCallTest` (13 tests) runs the class against a gRPC server in the same process with a hand-written stub (strings on the wire; the generated stubs belong to the modules that call): the token goes out as `Bearer`; UNAVAILABLE and DEADLINE_EXCEEDED are tried again, up to the configured retries; INTERNAL, PERMISSION_DENIED, INVALID_ARGUMENT and FAILED_PRECONDITION are not; NOT_FOUND is a 404 with the given problem code and not a failure of the dependency; UNAUTHENTICATED invalidates the cached token; a call that fails counts once for the breaker, not once per attempt; an open breaker does not reach the server; a failing token fetch is passed on as it is; the token and the server's own error text do not appear in the exception. New test dependency `grpc-inprocess` (version from the Spring Boot BOM). No production code changed.
+
+**Result (CI, 1 Jan 2027):** the 13 tests pass; platform line coverage went from 58.8 % to 61.5 % and `GrpcClientCall` left the list of least covered classes; the minimum of platform is raised from 56 to 59 %. The first CI run failed only on Spotless (three assertions too long for one line), now in a helper. Nothing ran on my machine.
+
+**Not done.** Tests for `EventReader`, `KafkaEventPublisher` (needs a broker or a mock producer), `PlatformConfiguration`, more branches of `RetryingConsumer`.
+
+## Test coverage (WP-Q1): merged
 
 Branch `wp/q1-coverage`, pull request #75. [docs/COVERAGE.md](COVERAGE.md) describes it. JaCoCo 0.8.16 (Spring Boot does not manage the plugin, so the version is a property in the parent POM) instruments the unit tests of every module; the reports are in `<module>/target/site/jacoco/`. The job `build and unit tests` prints a table (lines, branches, least covered classes) into the run summary and uploads the HTML as the artifact `coverage`. `verify` fails when a module is below its `coverage.minimum`. The surefire `argLine` of each module starts with `@{argLine}` so that the agent and the Mockito agent run together.
 

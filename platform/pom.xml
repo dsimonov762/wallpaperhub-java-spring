@@ -17,7 +17,7 @@
 
   <properties>
     <!-- The lowest share of covered lines `verify` accepts (unit tests only, docs/COVERAGE.md): what the tests reached on 1 Jan 2027 (CI run, generated classes left out) minus two points. It only goes up. -->
-    <coverage.minimum>0.56</coverage.minimum>
+    <coverage.minimum>0.59</coverage.minimum>
   </properties>
 
   <dependencies>
