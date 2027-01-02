@@ -1,6 +1,7 @@
 package dev.wallpaperhub.account.outbox;
 
 import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.Meter;
 import java.time.Clock;
@@ -31,9 +32,14 @@ public class OutboxMetrics {
     private Instant takenAt; // null until the first read
 
     public OutboxMetrics(JdbcClient jdbc, Clock clock) {
+        this(jdbc, clock, GlobalOpenTelemetry.get());
+    }
+
+    /** What the tests use: the meter comes from {@code openTelemetry} (an SDK with a reader in memory), not from the global one. */
+    OutboxMetrics(JdbcClient jdbc, Clock clock, OpenTelemetry openTelemetry) {
         this.jdbc = jdbc;
         this.clock = clock;
-        Meter meter = GlobalOpenTelemetry.getMeter("dev.wallpaperhub.account.outbox");
+        Meter meter = openTelemetry.getMeter("dev.wallpaperhub.account.outbox");
         meter.gaugeBuilder("outbox.pending")
                 .ofLongs()
                 .setUnit("{event}")
@@ -67,16 +73,21 @@ public class OutboxMetrics {
     synchronized Snapshot snapshot() {
         Instant now = clock.instant();
         if (takenAt == null || Duration.between(takenAt, now).compareTo(MAX_AGE_OF_SNAPSHOT) >= 0) {
-            snapshot = jdbc.sql("""
-                            select count(*) as pending,
-                                   coalesce(extract(epoch from (now() - min(created_at))), 0) as oldest
-                              from outbox_event
-                             where published_at is null
-                            """)
-                    .query((rs, n) -> new Snapshot(rs.getLong("pending"), rs.getDouble("oldest")))
-                    .single();
+            snapshot = query();
             takenAt = now;
         }
         return snapshot;
+    }
+
+    /** The one read of the table; the tests replace it. */
+    Snapshot query() {
+        return jdbc.sql("""
+                        select count(*) as pending,
+                               coalesce(extract(epoch from (now() - min(created_at))), 0) as oldest
+                          from outbox_event
+                         where published_at is null
+                        """)
+                .query((rs, n) -> new Snapshot(rs.getLong("pending"), rs.getDouble("oldest")))
+                .single();
     }
 }

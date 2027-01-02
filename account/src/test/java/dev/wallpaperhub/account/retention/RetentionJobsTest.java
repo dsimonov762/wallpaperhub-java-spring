@@ -1,5 +1,6 @@
 package dev.wallpaperhub.account.retention;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import dev.wallpaperhub.platform.lock.RedisLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /** The lock around the two jobs: one instance does the work, and the lock is always given back. */
 class RetentionJobsTest {
@@ -79,5 +81,49 @@ class RetentionJobsTest {
         jobs.cleanOutbox();
 
         verify(lock).release("outbox-cleanup", "token-2");
+    }
+
+    @Test
+    void theScheduledPurgeIsThePurgeUnderItsLock() {
+        jobs.scheduledPurge();
+
+        verify(service).purgeUsers();
+        verify(lock).release("purge-users", "token-1");
+    }
+
+    @Test
+    void theScheduledCleanupIsTheCleanupUnderItsLock() {
+        jobs.scheduledOutboxCleanup();
+
+        verify(service).cleanOutbox();
+        verify(lock).release("outbox-cleanup", "token-2");
+    }
+
+    @Test
+    void aPurgeThatRemovedOrFailedOnUsersStillGivesTheLockBack() {
+        when(service.purgeUsers()).thenReturn(new RetentionService.Purge(3, 1));
+
+        jobs.purgeUsers();
+
+        verify(lock).release("purge-users", "token-1");
+    }
+
+    @Test
+    void aCleanupThatRemovedRowsStillGivesTheLockBack() {
+        when(service.cleanOutbox()).thenReturn(5);
+
+        jobs.cleanOutbox();
+
+        verify(lock).release("outbox-cleanup", "token-2");
+    }
+
+    @Test
+    void bothJobsRunEveryDayAfterAFirstDelayOfFiveMinutesUnlessTheConfigSaysOtherwise() throws NoSuchMethodException {
+        for (String name : new String[] {"scheduledPurge", "scheduledOutboxCleanup"}) {
+            Scheduled scheduled = RetentionJobs.class.getDeclaredMethod(name).getAnnotation(Scheduled.class);
+
+            assertThat(scheduled.fixedDelayString()).as(name).isEqualTo("${account.retention.interval:PT24H}");
+            assertThat(scheduled.initialDelayString()).as(name).isEqualTo("${account.retention.initial-delay:PT5M}");
+        }
     }
 }
