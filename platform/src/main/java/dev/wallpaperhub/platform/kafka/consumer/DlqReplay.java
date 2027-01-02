@@ -28,6 +28,8 @@ import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Puts the dead letters of a topic back into the game: reads {@code <topic>.dlq} and hands the chosen records to
@@ -49,6 +51,8 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer;
  * {@code docs/CHEATSHEET.md}: {@code make dlq-replay SVC=notification ARGS="--topic account.user.registered.v1"}.
  */
 public final class DlqReplay {
+
+    private static final Logger LOG = LoggerFactory.getLogger(DlqReplay.class);
 
     static final String REPLAYED_FROM = "replayed-from";
     static final String REPLAYED_AT = "replayed-at";
@@ -156,7 +160,16 @@ public final class DlqReplay {
             Map<TopicPartition, Long> ends = consumer.endOffsets(partitions, LOOKUP_TIMEOUT);
             List<ConsumerRecord<byte[], byte[]>> records = new ArrayList<>();
             int empty = 0;
-            while (!allRead(partitions, ends) && empty < EMPTY_POLLS_BEFORE_GIVING_UP) {
+            while (!allRead(partitions, ends)) {
+                if (empty >= EMPTY_POLLS_BEFORE_GIVING_UP) {
+                    // retention may have deleted records, or the broker does not answer: say that the list can be short
+                    LOG.warn(
+                            "gave up on {} after {} polls without a record: {} record(s) read, there may be more",
+                            dlq,
+                            empty,
+                            records.size());
+                    break;
+                }
                 ConsumerRecords<byte[], byte[]> polled = consumer.poll(POLL);
                 empty = polled.isEmpty() ? empty + 1 : 0;
                 for (ConsumerRecord<byte[], byte[]> record : polled) {
