@@ -118,3 +118,4 @@ Append one line per finished piece of work, newest last.
 - 2027-01-02: PR #78 (EventReader and KafkaEventPublisher tests) merged and tested by the owner. WP-Q5: tests of the `OutboxRelayLoop` thread (probe, backoff, full batch, stop); account 80.7 to 84.9 %, minimum 78 to 82 %.
 - 2027-01-02: PR #80 (OutboxRelayLoop tests) merged and tested by the owner. WP-Q6: tests of `DlqReplay.ConsumerSource` (positions, end offsets, give-up after 30 empty polls); platform 72.6 to 74.7 %, minimum 70 to 72 %.
 - 2027-01-02: `DlqReplay` warns when it gives up reading after 30 empty polls (it returned a short list without a word).
+- 2027-01-02: PR #81 (DlqReplay.ConsumerSource tests) merged and tested by the owner. WP-Q7: tests of `ProblemExceptionHandler`, `Startup` and, on a real server with its own JWKS, the wiring of `PlatformApplication`; platform 74.7 to 86.6 %, minimum 72 to 84 %.
