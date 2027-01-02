@@ -92,14 +92,12 @@ class PlatformWiringTest {
 
     @Test
     void theContextHasWhatThePlatformBrings() {
-        assertThat(context.getBean(PlatformProperties.class))
-                .satisfies(properties -> {
-                    assertThat(properties.serviceName()).isEqualTo("wiring-test");
-                    assertThat(properties.profile()).isEqualTo("test");
-                    assertThat(properties.oidc().issuerUri()).isEqualTo(TestIdentityProvider.ISSUER);
-                    assertThat(properties.oidc().clientId()).isEqualTo(TestIdentityProvider.AUDIENCE);
-                    assertThat(properties.oidc().jwksUri()).isEqualTo(IDP.jwksUri());
-                });
+        PlatformProperties properties = context.getBean(PlatformProperties.class);
+        assertThat(properties.serviceName()).isEqualTo("wiring-test");
+        assertThat(properties.profile()).isEqualTo("test");
+        assertThat(properties.oidc().issuerUri()).isEqualTo(TestIdentityProvider.ISSUER);
+        assertThat(properties.oidc().clientId()).isEqualTo(TestIdentityProvider.AUDIENCE);
+        assertThat(properties.oidc().jwksUri()).isEqualTo(IDP.jwksUri());
         assertThat(context.getBean(ProblemExceptionHandler.class)).isNotNull();
         assertThat(context.getBean(PlatformRequestFilter.class)).isNotNull();
         assertThat(context.getBean(JwtDecoder.class)).isNotNull();
@@ -107,7 +105,9 @@ class PlatformWiringTest {
 
     @Test
     void aValidTokenGetsThroughWithItsSubjectAndItsRealmRoles() throws IOException {
-        HttpResponse<String> response = call("GET", "/api/me", IDP.token().roles("editor", "admin").sign());
+        String token = IDP.token().roles("editor", "admin").sign();
+
+        HttpResponse<String> response = call("GET", "/api/me", token);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("user-42").contains("ROLE_admin").contains("ROLE_editor");
@@ -154,14 +154,20 @@ class PlatformWiringTest {
 
     @Test
     void aPublicPathNeedsNoTokenButRefusesABadOne() throws IOException {
-        assertThat(call("GET", "/open/ping", null).statusCode()).isEqualTo(200);
-        assertThat(call("GET", "/open/ping", "this.is.not-a-jwt").statusCode()).isEqualTo(401);
+        HttpResponse<String> withoutToken = call("GET", "/open/ping", null);
+        HttpResponse<String> withBadToken = call("GET", "/open/ping", "this.is.not-a-jwt");
+
+        assertThat(withoutToken.statusCode()).isEqualTo(200);
+        assertThat(withBadToken.statusCode()).isEqualTo(401);
     }
 
     @Test
     void methodSecurityGivesA403ProblemWithoutTheRoleAndLetsTheRoleThrough() throws IOException {
-        HttpResponse<String> without = call("GET", "/api/admin", IDP.token().roles("editor").sign());
-        HttpResponse<String> with = call("GET", "/api/admin", IDP.token().roles("admin").sign());
+        String editor = IDP.token().roles("editor").sign();
+        String admin = IDP.token().roles("admin").sign();
+
+        HttpResponse<String> without = call("GET", "/api/admin", editor);
+        HttpResponse<String> with = call("GET", "/api/admin", admin);
 
         assertThat(without.statusCode()).isEqualTo(403);
         assertThat(contentType(without)).startsWith("application/problem+json");
@@ -185,7 +191,9 @@ class PlatformWiringTest {
 
     @Test
     void anUnexpectedFailureIsA500ProblemWithoutTheCause() throws IOException {
-        HttpResponse<String> response = call("GET", "/api/boom", IDP.token().sign());
+        String token = IDP.token().sign();
+
+        HttpResponse<String> response = call("GET", "/api/boom", token);
 
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(contentType(response)).startsWith("application/problem+json");
@@ -203,7 +211,7 @@ class PlatformWiringTest {
             assertThat(response.statusCode()).as(path).isEqualTo(200);
             assertThat(response.body()).as(path).isEqualTo("{\"status\":\"UP\"}");
         }
-        assertThat(call("GET", managementPort, "/health/nothing", null, Map.of()).statusCode())
-                .isEqualTo(404);
+        HttpResponse<String> unknown = call("GET", managementPort, "/health/nothing", null, Map.of());
+        assertThat(unknown.statusCode()).isEqualTo(404);
     }
 }

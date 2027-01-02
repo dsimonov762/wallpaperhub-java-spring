@@ -314,8 +314,7 @@ class ProblemExceptionHandlerTest {
 
     @Test
     void aPathThatDoesNotExistIsA404() {
-        var response = new ProblemExceptionHandler(problems)
-                .noSuchPath(mock(NoResourceFoundException.class), request);
+        var response = new ProblemExceptionHandler(problems).noSuchPath(mock(NoResourceFoundException.class), request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/not-found");
@@ -353,8 +352,8 @@ class ProblemExceptionHandlerTest {
 
     @Test
     void aBodyThatIsTooLargeIsA413() {
-        var response = new ProblemExceptionHandler(problems)
-                .tooLarge(mock(MaxUploadSizeExceededException.class), request);
+        var response =
+                new ProblemExceptionHandler(problems).tooLarge(mock(MaxUploadSizeExceededException.class), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
         assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/payload-too-large");
