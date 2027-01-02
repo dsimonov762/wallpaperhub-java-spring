@@ -29,4 +29,38 @@ class StartupTest {
                 .contains("\"level\":\"error\"")
                 .contains("OIDC_ISSUER_URI");
     }
+
+    @Test
+    void theErrorLineEscapesWhatWouldBreakTheJson() {
+        String line = Startup.errorLine("a\"b\\c", "tab\there\nnew \"quoted\" back\\slash \u0001");
+
+        assertThat(line)
+                .contains("\"service\":\"a\\\"b\\\\c\"")
+                .contains("tab\\there\\nnew \\\"quoted\\\" back\\\\slash \\u0001")
+                .doesNotContain("\n")
+                .doesNotContain("\t");
+    }
+
+    @Test
+    void theErrorLineCarriesATimestampAndOneLineOnly() {
+        String line = Startup.errorLine("svc", "m");
+
+        assertThat(line).matches("\\{\"timestamp\":\"\\d{4}-\\d{2}-\\d{2}T[^\"]+Z\",.*\\}");
+        assertThat(line.lines().count()).isEqualTo(1);
+    }
+
+    @Test
+    void theCommonVariablesAreTheOnesOfTheServiceSpec() {
+        assertThat(Startup.COMMON_REQUIRED)
+                .containsExactly(
+                        "OIDC_ISSUER_URI", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OTEL_SERVICE_NAME", "APP_PROFILE");
+    }
+
+    @Test
+    void aVariableOfTheServiceIsCheckedLikeTheCommonOnes() {
+        Map<String, String> env = Map.of("DB_URL", "jdbc:postgresql://db/x", "DB_PASSWORD", " ");
+
+        assertThat(Startup.missing(env::get, List.of("DB_URL", "DB_PASSWORD", "REDIS_URL")))
+                .containsExactly("DB_PASSWORD", "REDIS_URL");
+    }
 }

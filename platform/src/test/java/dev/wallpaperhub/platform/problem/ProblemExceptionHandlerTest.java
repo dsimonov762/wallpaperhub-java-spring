@@ -6,16 +6,35 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import dev.wallpaperhub.platform.i18n.Messages;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.validation.DirectFieldBindingResult;
+import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -200,5 +219,159 @@ class ProblemExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).doesNotContainKey("errors");
+    }
+
+    // the other handlers
+
+    private static final Validator VALIDATOR =
+            Validation.buildDefaultValidatorFactory().getValidator();
+
+    record Form(
+            @NotBlank String username,
+            @Size(min = 3, max = 20) String displayName,
+            @Min(1) int page,
+            @Max(100) int size) {}
+
+    /** A form that breaks all four rules. */
+    private static Form badForm() {
+        return new Form("", "ab", 0, 500);
+    }
+
+    /** Only here to give {@link MethodArgumentNotValidException} a parameter. */
+    static void submit(Form form) {}
+
+    private static MethodParameter formParameter() throws NoSuchMethodException {
+        return new MethodParameter(ProblemExceptionHandlerTest.class.getDeclaredMethod("submit", Form.class), 0);
+    }
+
+    @Test
+    void anAppExceptionIsItsOwnStatusAndCode() {
+        var response = new ProblemExceptionHandler(problems).app(AppException.notFound("asset.not-found"), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(response.getBody())
+                .containsEntry("type", "https://wallpaperhub.dev/problems/not-found")
+                .containsEntry("code", "asset.not-found")
+                .containsEntry("instance", "/api/v1/users/me");
+    }
+
+    @Test
+    void aBodyThatBreaksTheRulesNamesEveryFieldWithItsRuleAndItsLimits() throws NoSuchMethodException {
+        Form form = badForm();
+        var result = new DirectFieldBindingResult(form, "form");
+        new SpringValidatorAdapter(VALIDATOR).validate(form, result);
+
+        var response = new ProblemExceptionHandler(problems)
+                .invalidBody(new MethodArgumentNotValidException(formParameter(), result), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/validation-failed");
+        assertThat((List<?>) response.getBody().get("errors")).hasSize(4);
+        assertThat(response.getBody().get("errors").toString())
+                .contains("Username must not be blank.")
+                .contains("Display name must be between 3 and 20 characters long.")
+                .contains("Page must be at least 1.")
+                .contains("Page size must be at most 100.")
+                .contains("code=NotBlank", "code=Size", "code=Min", "code=Max");
+    }
+
+    @Test
+    void aFieldErrorWithoutAConstraintStillGetsItsMessage() throws NoSuchMethodException {
+        var result = new DirectFieldBindingResult(badForm(), "form");
+        result.rejectValue("username", "NotBlank");
+
+        var response = new ProblemExceptionHandler(problems)
+                .invalidBody(new MethodArgumentNotValidException(formParameter(), result), request);
+
+        assertThat(response.getBody().get("errors").toString()).contains("Username must not be blank.");
+    }
+
+    @Test
+    void aFieldThatHasNoTextOfItsOwnIsNamedByItsPath() throws NoSuchMethodException {
+        var result = new DirectFieldBindingResult(badForm(), "form");
+        result.rejectValue("displayName", "NoSuchRule");
+
+        var response = new ProblemExceptionHandler(problems)
+                .invalidBody(new MethodArgumentNotValidException(formParameter(), result), request);
+
+        assertThat(response.getBody().get("errors").toString()).contains("field=displayName", "code=NoSuchRule");
+    }
+
+    @Test
+    void parametersThatBreakTheRulesAreListedInTheCallersLanguage() {
+        request.addHeader("Accept-Language", "de");
+        var violations = new ConstraintViolationException(VALIDATOR.validate(badForm()));
+
+        var response = new ProblemExceptionHandler(problems).invalidParameters(violations, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getHeaders().getFirst("Content-Language")).isEqualTo("de");
+        assertThat((List<?>) response.getBody().get("errors")).hasSize(4);
+        assertThat(response.getBody().get("errors").toString())
+                .contains("code=Size", "code=Min", "muss mindestens 1 sein.");
+    }
+
+    @Test
+    void aPathThatDoesNotExistIsA404() {
+        var response = new ProblemExceptionHandler(problems)
+                .noSuchPath(mock(NoResourceFoundException.class), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/not-found");
+    }
+
+    @Test
+    void aWrongMethodIsA405ThatSaysWhichMethodsAreAllowed() {
+        var exception = new HttpRequestMethodNotSupportedException("POST", List.of("GET", "PUT"));
+
+        var response = new ProblemExceptionHandler(problems).wrongMethod(exception, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(405);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(response.getHeaders().getAllow()).containsExactlyInAnyOrder(HttpMethod.GET, HttpMethod.PUT);
+        assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/forbidden");
+    }
+
+    @Test
+    void aWrongMethodWithoutAListOfAllowedOnesHasNoAllowHeader() {
+        var response = new ProblemExceptionHandler(problems)
+                .wrongMethod(new HttpRequestMethodNotSupportedException("POST"), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(405);
+        assertThat(response.getHeaders().getAllow()).isEmpty();
+    }
+
+    @Test
+    void aMediaTypeThatIsNotSupportedIsA415() {
+        var response = new ProblemExceptionHandler(problems)
+                .unsupportedMediaType(mock(HttpMediaTypeNotSupportedException.class), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/unsupported-media");
+    }
+
+    @Test
+    void aBodyThatIsTooLargeIsA413() {
+        var response = new ProblemExceptionHandler(problems)
+                .tooLarge(mock(MaxUploadSizeExceededException.class), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(response.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/payload-too-large");
+    }
+
+    @Test
+    void methodSecurityThatRefusesIsA401OrA403WithoutTheReason() {
+        var handler = new ProblemExceptionHandler(problems);
+
+        var unauthenticated = handler.unauthenticated(new BadCredentialsException("the token of ada"), request);
+        var denied = handler.denied(new AccessDeniedException("ada may not"), request);
+
+        assertThat(unauthenticated.getStatusCode().value()).isEqualTo(401);
+        assertThat(unauthenticated.getBody())
+                .containsEntry("type", "https://wallpaperhub.dev/problems/unauthorized")
+                .doesNotContainValue("the token of ada");
+        assertThat(denied.getStatusCode().value()).isEqualTo(403);
+        assertThat(denied.getBody().toString()).doesNotContain("ada may not");
     }
 }
