@@ -36,7 +36,7 @@ class StartupTest {
 
         assertThat(line)
                 .contains("\"service\":\"a\\\"b\\\\c\"")
-                .contains("tab\\there\\nnew \\\"quoted\\\" back\\\\slash \\u0001")
+                .contains("tab\\u0009here\\u000anew \\\"quoted\\\" back\\\\slash \\u0001")
                 .doesNotContain("\n")
                 .doesNotContain("\t");
     }
