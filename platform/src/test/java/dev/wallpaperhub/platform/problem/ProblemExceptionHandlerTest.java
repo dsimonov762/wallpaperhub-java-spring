@@ -367,9 +367,8 @@ class ProblemExceptionHandlerTest {
         var denied = handler.denied(new AccessDeniedException("ada may not"), request);
 
         assertThat(unauthenticated.getStatusCode().value()).isEqualTo(401);
-        assertThat(unauthenticated.getBody())
-                .containsEntry("type", "https://wallpaperhub.dev/problems/unauthorized")
-                .doesNotContainValue("the token of ada");
+        assertThat(unauthenticated.getBody()).containsEntry("type", "https://wallpaperhub.dev/problems/unauthorized");
+        assertThat(unauthenticated.getBody().toString()).doesNotContain("the token of ada");
         assertThat(denied.getStatusCode().value()).isEqualTo(403);
         assertThat(denied.getBody().toString()).doesNotContain("ada may not");
     }
