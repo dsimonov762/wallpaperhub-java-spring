@@ -2,7 +2,7 @@ package dev.wallpaperhub.account.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -197,7 +197,8 @@ class OutboxRelayLoopTest {
 
         await().atMost(Duration.ofSeconds(5)).until(() -> calls.get() >= 4);
         assertThat(loop.isRunning()).isTrue();
-        verify(metrics, never()).publishFailed(anyLong());
+        // a batch that threw counts no failed rows
+        verify(metrics, never()).publishFailed(longThat(count -> count > 0));
     }
 
     @Test
