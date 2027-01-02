@@ -9,6 +9,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,8 +25,10 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /** The reading of a whole dead-letter topic with a consumer that has no group: where it starts, where it stops. */
 class DlqReplayConsumerSourceTest {
@@ -39,6 +45,9 @@ class DlqReplayConsumerSourceTest {
     private final Deque<ConsumerRecords<byte[], byte[]>> polls = new ArrayDeque<>();
 
     private int pollCount;
+
+    private final Logger replayLogger = (Logger) LoggerFactory.getLogger(DlqReplay.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
     @SuppressWarnings("unchecked") // a mock of a generic interface
     @BeforeEach
@@ -61,6 +70,17 @@ class DlqReplayConsumerSourceTest {
             }
             return next;
         });
+    }
+
+    @BeforeEach
+    void captureTheLog() {
+        logs.start();
+        replayLogger.addAppender(logs);
+    }
+
+    @AfterEach
+    void releaseTheLog() {
+        replayLogger.detachAppender(logs);
     }
 
     private void endsAt(long partition0, long partition1) {
@@ -151,6 +171,29 @@ class DlqReplayConsumerSourceTest {
 
         assertThat(source.readAll(DLQ)).isEmpty();
         assertThat(pollCount).isEqualTo(30);
+    }
+
+    @Test
+    void givingUpIsSaidWithTheNumberOfRecordsRead() {
+        endsAt(2, 0);
+        poll(List.of(record(0, 0)));
+
+        source.readAll(DLQ);
+
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains(DLQ).contains("1 record(s) read");
+        });
+    }
+
+    @Test
+    void aTopicReadToItsEndGivesNoWarning() {
+        endsAt(1, 0);
+        poll(List.of(record(0, 0)));
+
+        source.readAll(DLQ);
+
+        assertThat(logs.list).isEmpty();
     }
 
     @Test
