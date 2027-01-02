@@ -79,7 +79,7 @@ class ProcessingWorkerTest {
 
     @Test
     void theThreadTakesJobsFromTheQueueUntilItIsStopped() {
-        when(queue.poll()).thenReturn(Optional.of(new Job("ast_A", 1)), Optional.empty());
+        when(queue.poll()).thenReturn(Optional.of(new Job("ast_A", 1))).thenReturn(Optional.empty());
         when(service.process("ast_A")).thenReturn(Result.READY);
 
         worker.start();
@@ -94,7 +94,8 @@ class ProcessingWorkerTest {
     void aQueueThatCannotBeReadDoesNotStopTheThread() {
         when(queue.poll())
                 .thenThrow(new IllegalStateException("redis"))
-                .thenReturn(Optional.of(new Job("ast_A", 1)), Optional.empty());
+                .thenReturn(Optional.of(new Job("ast_A", 1)))
+                .thenReturn(Optional.empty());
         when(service.process("ast_A")).thenReturn(Result.READY);
 
         worker.start();

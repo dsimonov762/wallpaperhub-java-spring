@@ -32,7 +32,9 @@ class EventRetryJobTest {
     @Test
     void everyWaitingEventIsDeliveredUntilTheQueueIsEmpty() {
         when(queue.poll())
-                .thenReturn(Optional.of(new Job("ast_A", 1)), Optional.of(new Job("ast_B", 2)), Optional.empty());
+                .thenReturn(Optional.of(new Job("ast_A", 1)))
+                .thenReturn(Optional.of(new Job("ast_B", 2)))
+                .thenReturn(Optional.empty());
 
         assertThat(job.retry()).isEqualTo(2);
 
@@ -43,7 +45,7 @@ class EventRetryJobTest {
 
     @Test
     void anEventThatStillFailsGoesBackOneAttemptFurtherAndTheRunStops() {
-        when(queue.poll()).thenReturn(Optional.of(new Job("ast_A", 1)), Optional.of(new Job("ast_B", 1)));
+        when(queue.poll()).thenReturn(Optional.of(new Job("ast_A", 1))).thenReturn(Optional.of(new Job("ast_B", 1)));
         doThrow(new IllegalStateException("broker is away")).when(events).deliver("ast_A");
 
         assertThat(job.retry()).isZero();
