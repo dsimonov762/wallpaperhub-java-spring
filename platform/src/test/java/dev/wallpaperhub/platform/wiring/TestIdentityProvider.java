@@ -120,7 +120,7 @@ final class TestIdentityProvider implements AutoCloseable {
                         .issuer(issuer)
                         .subject("user-42")
                         .audience(audience)
-                        .issueTime(new Date())
+                        .issueTime(Date.from(Instant.now()))
                         .expirationTime(Date.from(expires))
                         .claim("typ", type)
                         .claim("realm_access", Map.of("roles", roles))
