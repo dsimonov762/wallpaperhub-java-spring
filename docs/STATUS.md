@@ -644,6 +644,8 @@ Branch `wp/q7-platform-tests`, pull request #82 (merged and tested by the owner,
 
 **Result (CI, 2 Jan 2027):** platform 74.7 to 86.6 % of lines (branches 76.8 %), its minimum raised from 72 to 84 %. Three red runs on the way, all mine and all formatting or a wrong expectation: the escaping of control characters in `Startup.errorLine`, and two rounds of Spotless layout (long chains with nested chains in arguments: locals are stable). Nothing ran on my machine. **Not covered:** `Startup.run` with a missing variable calls `System.exit` (conformance check C1 does it on the real containers); the real identity provider (Keycloak) is the owner's and the conformance suite's.
 
+**Added by the owner (2 Jan 2027):** `JwksReadinessTest` (1 test): not ready until the keys have been fetched, and ready from then on. The check that the 401 body does not carry the reason now searches the whole body. Both passed.
+
 **Not done.** In account `UsersController`, `OutboxMetrics`, `RetentionJobs` (WP-Q8).
 
 ## DlqReplay.ConsumerSource tests (WP-Q6): merged
