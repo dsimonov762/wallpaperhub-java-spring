@@ -2,6 +2,7 @@ package dev.wallpaperhub.platform.wiring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nimbusds.jose.jwk.RSAKey;
 import dev.wallpaperhub.platform.PlatformProperties;
 import dev.wallpaperhub.platform.management.ManagementServer;
 import dev.wallpaperhub.platform.problem.ProblemExceptionHandler;
@@ -136,12 +137,14 @@ class PlatformWiringTest {
 
     @Test
     void aTokenThatBreaksAnyOfTheRulesIsRefused() throws IOException {
+        Instant tenMinutesAgo = Instant.now().minusSeconds(600);
+        RSAKey stranger = TestIdentityProvider.strangerKey();
         Map<String, String> tokens = new LinkedHashMap<>();
         tokens.put("another issuer", IDP.token().issuer("http://evil.test/").sign());
         tokens.put("another audience", IDP.token().audience("some-other-api").sign());
         tokens.put("an id token", IDP.token().type("ID").sign());
-        tokens.put("expired", IDP.token().expires(Instant.now().minusSeconds(600)).sign());
-        tokens.put("signed by a stranger", IDP.token().signedWith(TestIdentityProvider.strangerKey()).sign());
+        tokens.put("expired", IDP.token().expires(tenMinutesAgo).sign());
+        tokens.put("signed by a stranger", IDP.token().signedWith(stranger).sign());
         tokens.put("not a token", "this.is.not-a-jwt");
 
         for (Map.Entry<String, String> token : tokens.entrySet()) {
