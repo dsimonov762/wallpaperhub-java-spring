@@ -21,6 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.awaitility.core.ThrowingRunnable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,10 +55,21 @@ class OutboxRelayLoopTest {
 
     private OutboxRelayLoop loop(Duration pollInterval, Duration maxBackoff) {
         OutboxRelayProperties properties = new OutboxRelayProperties(
-                true, "kafka:9092", "http://registry:8081", pollInterval, 10, FAST, Duration.ofSeconds(45), maxBackoff,
+                true,
+                "kafka:9092",
+                "http://registry:8081",
+                pollInterval,
+                10,
+                FAST,
+                Duration.ofSeconds(45),
+                maxBackoff,
                 Duration.ofMinutes(1));
         loop = new OutboxRelayLoop(relay, publisher, readiness, metrics, properties);
         return loop;
+    }
+
+    private static void eventually(ThrowingRunnable assertion) {
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(assertion);
     }
 
     private static OutboxRelay.BatchResult batch(int selected, int published, int failed) {
@@ -96,7 +108,7 @@ class OutboxRelayLoopTest {
         loop(FAST, FAST).start();
 
         await().atMost(Duration.ofSeconds(5)).until(readiness::reached);
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(relay, atLeastOnce()).publishBatch());
+        eventually(() -> verify(relay, atLeastOnce()).publishBatch());
         verify(publisher, times(1)).probe(PROBE_TOPIC);
     }
 
@@ -121,8 +133,7 @@ class OutboxRelayLoopTest {
 
         loop(FAST, FAST).start();
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(publisher, atLeastOnce())
-                .probe(PROBE_TOPIC));
+        eventually(() -> verify(publisher, atLeastOnce()).probe(PROBE_TOPIC));
         Thread.sleep(50);
         verify(relay, never()).publishBatch();
         assertThat(readiness.reached()).isFalse();
@@ -135,7 +146,7 @@ class OutboxRelayLoopTest {
 
         loop(FAST, FAST).start();
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(relay, atLeastOnce()).publishBatch());
+        eventually(() -> verify(relay, atLeastOnce()).publishBatch());
         verify(publisher, never()).probe(PROBE_TOPIC);
         assertThat(readiness.reached()).isTrue();
     }
@@ -168,7 +179,7 @@ class OutboxRelayLoopTest {
 
         loop(Duration.ofMinutes(1), Duration.ofMinutes(1)).start();
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(relay, times(4)).publishBatch());
+        eventually(() -> verify(relay, times(4)).publishBatch());
         verify(metrics, timeout(2000).times(4)).publishFailed(0);
     }
 
@@ -178,7 +189,7 @@ class OutboxRelayLoopTest {
 
         loop(Duration.ofMinutes(1), Duration.ofMinutes(1)).start();
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(relay, times(1)).publishBatch());
+        eventually(() -> verify(relay, times(1)).publishBatch());
         Thread.sleep(100);
         verify(relay, times(1)).publishBatch();
     }
@@ -218,7 +229,7 @@ class OutboxRelayLoopTest {
         when(relay.publishBatch()).thenReturn(batch(0, 0, 0));
         OutboxRelayLoop started = loop(Duration.ofMinutes(1), Duration.ofMinutes(1));
         started.start();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(relay).publishBatch());
+        eventually(() -> verify(relay).publishBatch());
 
         started.stop();
 
