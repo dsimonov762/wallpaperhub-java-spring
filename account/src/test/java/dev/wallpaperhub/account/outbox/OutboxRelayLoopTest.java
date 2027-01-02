@@ -140,7 +140,7 @@ class OutboxRelayLoopTest {
     }
 
     @Test
-    void aBatchThatPublishedMarksKafkaReachedWithoutAProbe() {
+    void aReachedKafkaNeedsNoProbe() {
         readiness.markReached(); // an earlier probe or batch
         when(relay.publishBatch()).thenReturn(batch(1, 1, 0));
 
@@ -170,6 +170,19 @@ class OutboxRelayLoopTest {
             assertThat(gap).isGreaterThanOrEqualTo(Duration.ofMillis(minimum[i]));
         }
         verify(metrics, atLeastOnce()).publishFailed(2);
+    }
+
+    @Test
+    void aSuccessfulBatchStartsTheBackoffAgain() {
+        // ten failures make the waits 2, 4, ... 1024 ms, about two seconds together. After the success the next
+        // failures start at 2 ms again; a backoff that was not reset would go on with 2, 4 and 8 seconds
+        AtomicInteger calls = new AtomicInteger();
+        when(relay.publishBatch())
+                .thenAnswer(invocation -> calls.incrementAndGet() == 11 ? batch(10, 10, 0) : batch(1, 0, 1));
+
+        loop(Duration.ofMillis(1), Duration.ofMinutes(1)).start();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> calls.get() >= 21);
     }
 
     @Test
