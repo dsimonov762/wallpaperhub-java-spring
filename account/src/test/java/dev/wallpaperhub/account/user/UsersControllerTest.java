@@ -254,7 +254,7 @@ class UsersControllerTest {
     // GET /
 
     private Page<UserEntity> onePage() {
-        return new PageImpl<>(List.of(alice), PageRequest.of(2, 10), 25);
+        return new PageImpl<>(List.of(alice), PageRequest.of(2, 10), 21);
     }
 
     @Test
@@ -280,7 +280,7 @@ class UsersControllerTest {
                 .andExpect(jsonPath("$.items[0].username").value("alice"))
                 .andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.size").value(10))
-                .andExpect(jsonPath("$.totalItems").value(25))
+                .andExpect(jsonPath("$.totalItems").value(21))
                 .andExpect(jsonPath("$.totalPages").value(3));
 
         ArgumentCaptor<Sort> sort = ArgumentCaptor.forClass(Sort.class);
